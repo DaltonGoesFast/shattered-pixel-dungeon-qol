@@ -33,6 +33,7 @@ public class Mod_Changes {
 
 	public static void addAllChanges( ArrayList<ChangeInfo> changeInfos ){
 		addOverview(changeInfos);
+		add_v4_0_3_QoL_31(changeInfos);
 		add_v4_0_3_QoL_30(changeInfos);
 		add_v4_0_3_QoL_29(changeInfos);
 		add_v4_0_3_QoL_28(changeInfos);
@@ -57,6 +58,28 @@ public class Mod_Changes {
 		add_v4_0_0_QoL_6(changeInfos);
 		add_v4_0_0_QoL_5(changeInfos);
 		add_v4_0_0(changeInfos);
+	}
+
+	private static void add_v4_0_3_QoL_31( ArrayList<ChangeInfo> changeInfos ) {
+		ChangeInfo changes = new ChangeInfo("4.0.3-QoL-31", true, "");
+		changes.hardlight(Window.TITLE_COLOR);
+		changeInfos.add(changes);
+
+		changes = new ChangeInfo(Messages.get(ChangesScene.class, "new"), false, null);
+		changes.hardlight(Window.TITLE_COLOR);
+		changeInfos.add(changes);
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.ENTER), "Play Along Catch-up Kits",
+				"**-** Late drop-ins get geared kits: +1…+4 weapon/armor, wand, supplies, and deeper-zone trinkets\n" +
+				"**-** City and Halls wear a full set (artifacts + rings); class cloak/tome keep their level curve\n" +
+				"**-** Catch-up rows retuned (higher level/STR, fewer SoU early, stronger late tiers)"));
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.RANKINGS), "Shatter Grace and Caps",
+				"**-** Floor-1 join grace drops when every living racer is still on floor 1 (opening race is fair)\n" +
+				"**-** Charge cap raised 50% (6 in Sewers → 18 in Halls)"));
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.JOURNAL), "Journal Fill",
+				"**-** Fresh installs and wiped journals get a one-time full catalog / bestiary / documents fill"));
 	}
 
 	private static void add_v4_0_3_QoL_30( ArrayList<ChangeInfo> changeInfos ) {

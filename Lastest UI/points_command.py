@@ -336,10 +336,10 @@ def sanitize_play_along_rewards(raw) -> dict:
 
 
 DEFAULT_PLAY_ALONG_CATCHUP_ROWS = {
-    "goo": {"spawn_floor": 6, "level": 6, "str": 11, "sou": 2, "weapon_tier": 2, "armor_tier": 2, "bonus_items": ""},
-    "tengu": {"spawn_floor": 11, "level": 11, "str": 12, "sou": 4, "weapon_tier": 3, "armor_tier": 3, "bonus_items": ""},
-    "dm300": {"spawn_floor": 16, "level": 16, "str": 13, "sou": 6, "weapon_tier": 4, "armor_tier": 4, "bonus_items": ""},
-    "king": {"spawn_floor": 21, "level": 21, "str": 14, "sou": 8, "weapon_tier": 4, "armor_tier": 4, "bonus_items": ""},
+    "goo": {"spawn_floor": 6, "level": 7, "str": 13, "sou": 2, "weapon_tier": 2, "armor_tier": 2, "bonus_items": ""},
+    "tengu": {"spawn_floor": 11, "level": 12, "str": 15, "sou": 2, "weapon_tier": 3, "armor_tier": 3, "bonus_items": ""},
+    "dm300": {"spawn_floor": 16, "level": 17, "str": 17, "sou": 2, "weapon_tier": 4, "armor_tier": 4, "bonus_items": ""},
+    "king": {"spawn_floor": 21, "level": 22, "str": 19, "sou": 3, "weapon_tier": 5, "armor_tier": 5, "bonus_items": ""},
 }
 
 

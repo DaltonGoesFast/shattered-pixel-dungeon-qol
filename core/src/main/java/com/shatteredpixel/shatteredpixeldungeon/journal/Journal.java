@@ -43,18 +43,24 @@ public class Journal {
 		if (!FileUtils.fileExists(JOURNAL_FILE)) {
 			fullGrantApplied = false;
 			loaded = true;
-			return;
+		} else {
+			try {
+				Bundle bundle = FileUtils.bundleFromFile( JOURNAL_FILE );
+				Catalog.restore( bundle );
+				Bestiary.restore( bundle );
+				Document.restore( bundle );
+				fullGrantApplied = bundle.getBoolean( FULL_GRANT );
+				loaded = true;
+			} catch (IOException e){
+				ShatteredPixelDungeon.reportException(e);
+				return;
+			}
 		}
 
-		try {
-			Bundle bundle = FileUtils.bundleFromFile( JOURNAL_FILE );
-			Catalog.restore( bundle );
-			Bestiary.restore( bundle );
-			Document.restore( bundle );
-			fullGrantApplied = bundle.getBoolean( FULL_GRANT );
-			loaded = true;
-		} catch (IOException e){
-			ShatteredPixelDungeon.reportException(e);
+		// Fresh installs and profiles whose journal was wiped both land here with the flag unset.
+		if (!fullGrantApplied) {
+			grantFullCompletion();
+			saveGlobal(true);
 		}
 	}
 
@@ -72,7 +78,7 @@ public class Journal {
 	//package-private
 	static boolean saveNeeded = false;
 
-	/** Written into journal.dat once an existing profile has been filled in. */
+	/** Written into journal.dat once the catalog, bestiary, and documents have been filled in. */
 	static final String FULL_GRANT = "journal_full_grant";
 	private static boolean fullGrantApplied = false;
 	/** Filled in memory, not yet confirmed by a successful write of journal.dat. */
@@ -83,11 +89,11 @@ public class Journal {
 	}
 
 	/**
-	 * Existing profiles recorded a previous version. Fresh installs (version 0) must not
-	 * be filled, and a grant that already ran must not run again.
+	 * Every profile is filled once, including a fresh install (version 0).
+	 * A grant that already ran must not run again.
 	 */
 	public static boolean shouldGrantFullJournal(int previousVersion, boolean alreadyGranted){
-		return previousVersion > 0 && !alreadyGranted;
+		return previousVersion >= 0 && !alreadyGranted;
 	}
 
 	/** Mark every catalog, bestiary, and document entry complete. Keeps higher counts. */

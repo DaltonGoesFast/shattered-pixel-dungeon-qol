@@ -139,10 +139,10 @@ public final class ShatterCommands {
 		clampCharges();
 	}
 
-	/** Cap from deepest floor: Sewers 4 … Halls 12. */
+	/** Cap from deepest floor: Sewers 6 … Halls 18 (50% above the old 4…12 ladder). */
 	public static int capForDeepestFloor(int deepestFloor) {
 		int floor = Math.max(1, deepestFloor);
-		return 4 + 2 * Math.min(4, (floor - 1) / 5);
+		return 6 + 3 * Math.min(4, (floor - 1) / 5);
 	}
 
 	public static int cap() {
@@ -182,9 +182,55 @@ public final class ShatterCommands {
 	}
 
 	public static boolean inJoinGrace() {
+		return graceBlocks(graceDepth, pendingJoinGrace, PlayAlongService.isHosting(),
+				Dungeon.depth, PlayAlongService.getHostDepth(),
+				PlayAlongService.getDepthCountsSnapshot());
+	}
+
+	/**
+	 * Floor-1 grace is a catch-up shield. Drop it once a lobby snapshot shows
+	 * every living racer is still on floor 1, so the opening of a race is not
+	 * host-only. A later join keeps grace when anyone has already gone deeper.
+	 */
+	public static void waiveGraceIfLobbyOnFloor1() {
+		if (PlayAlongService.isHosting()) return;
+		if (!shouldWaiveFloor1Grace(graceDepth, Dungeon.depth, PlayAlongService.getAliveCount(),
+				PlayAlongService.getHostDepth(), PlayAlongService.getDepthCountsSnapshot())) {
+			return;
+		}
+		graceDepth = -1;
+		pendingJoinGrace = false;
+	}
+
+	/** True when this hero should ignore Shatter casts and the deck should lock. */
+	static boolean graceBlocks(int graceDepth, boolean pendingJoinGrace, boolean hosting,
+	                            int localDepth, int hostDepth, Map<Integer, Integer> aliveClientDepths) {
+		if (hosting) return false;
 		if (!pendingJoinGrace && graceDepth < 0) return false;
-		if (PlayAlongService.isHosting()) return false;
-		return graceDepth > 0 && Dungeon.depth == graceDepth;
+		if (!(graceDepth > 0 && localDepth == graceDepth)) return false;
+		return !allLivingOnFloor1(localDepth, hostDepth, aliveClientDepths);
+	}
+
+	/**
+	 * @param aliveCount living clients from the latest world snapshot; 0 means none yet
+	 */
+	static boolean shouldWaiveFloor1Grace(int graceDepth, int localDepth, int aliveCount,
+	                                       int hostDepth, Map<Integer, Integer> aliveClientDepths) {
+		if (graceDepth != 1 || localDepth != 1) return false;
+		if (aliveCount <= 0) return false;
+		return allLivingOnFloor1(localDepth, hostDepth, aliveClientDepths);
+	}
+
+	static boolean allLivingOnFloor1(int localDepth, int hostDepth, Map<Integer, Integer> aliveClientDepths) {
+		if (localDepth != 1) return false;
+		if (hostDepth > 1) return false;
+		if (aliveClientDepths == null) return true;
+		for (Map.Entry<Integer, Integer> e : aliveClientDepths.entrySet()) {
+			Integer depth = e.getKey();
+			Integer count = e.getValue();
+			if (depth != null && depth > 1 && count != null && count > 0) return false;
+		}
+		return true;
 	}
 
 	public static void beginClientJoinGrace() {
@@ -202,6 +248,7 @@ public final class ShatterCommands {
 		if (pendingJoinGrace && depth > 0 && !PlayAlongService.isHosting()) {
 			graceDepth = depth;
 			pendingJoinGrace = false;
+			waiveGraceIfLobbyOnFloor1();
 			return;
 		}
 		if (graceDepth > 0 && depth != graceDepth) {

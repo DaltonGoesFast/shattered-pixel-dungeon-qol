@@ -253,27 +253,18 @@ public class WelcomeScene extends PixelScene {
 	}
 
 	/**
-	 * Profiles that already had a version lose journal.dat if a run saved before the file was
-	 * loaded. That file is gone, so fill the journal once. A version of 0 is a fresh install.
+	 * Fill catalog, bestiary, and documents once. journal.dat is the record that it happened.
+	 * A settings bit alone is not enough: an older launch could set that bit and still leave
+	 * the file empty. Version 0 is a fresh install and gets the same fill.
 	 */
 	private void recoverJournal(int previousVersion){
 		Journal.loadGlobal();
-		if (SPDSettings.journalFullGrant()) {
-			return;
+		if (!Journal.fullGrantApplied()
+				&& Journal.shouldGrantFullJournal(previousVersion, false)) {
+			Journal.grantFullCompletion();
+			Journal.saveGlobal(true);
 		}
-		// fullGrantApplied is true only after it has been read from disk or a write succeeded.
-		if (Journal.fullGrantApplied()) {
-			if (commitJournalBadges()) {
-				SPDSettings.journalFullGrant(true);
-			}
-			return;
-		}
-		if (!Journal.shouldGrantFullJournal(previousVersion, false)) {
-			SPDSettings.journalFullGrant(true);
-			return;
-		}
-		Journal.grantFullCompletion();
-		if (Journal.saveGlobal(true) && commitJournalBadges()) {
+		if (Journal.fullGrantApplied() && commitJournalBadges()) {
 			SPDSettings.journalFullGrant(true);
 		}
 	}

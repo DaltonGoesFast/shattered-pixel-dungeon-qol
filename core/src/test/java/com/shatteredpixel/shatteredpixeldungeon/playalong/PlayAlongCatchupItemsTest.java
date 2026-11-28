@@ -14,7 +14,10 @@
 package com.shatteredpixel.shatteredpixeldungeon.playalong;
 
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.EtherealChains;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SandalsOfNature;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFireblast;
@@ -157,10 +160,10 @@ public class PlayAlongCatchupItemsTest {
 		PlayAlongCatchup.Config broken = PlayAlongCatchup.Config.parse("{");
 		assertTrue(broken.enabled);
 		assertEquals(6, broken.row("goo").spawnFloor);
-		assertEquals(11, broken.row("tengu").level);
-		assertEquals(13, broken.row("dm300").str);
-		assertEquals(8, broken.row("king").sou);
-		assertEquals(4, broken.row("king").weaponTier);
+		assertEquals(12, broken.row("tengu").level);
+		assertEquals(17, broken.row("dm300").str);
+		assertEquals(3, broken.row("king").sou);
+		assertEquals(5, broken.row("king").weaponTier);
 		assertFalse(broken.allowArtifacts);
 
 		PlayAlongCatchup.Config partial = PlayAlongCatchup.Config.parse(
@@ -168,5 +171,28 @@ public class PlayAlongCatchupItemsTest {
 		assertFalse(partial.enabled);
 		assertEquals(5, partial.row("king").weaponTier);
 		assertEquals(21, partial.row("king").spawnFloor);
+	}
+
+	@Test
+	public void dropInArtifactLevelIsAboutHalfTheCap() {
+		assertEquals(5, new ChaliceOfBlood().dropInLevel());
+		assertEquals(3, new EtherealChains().dropInLevel());
+		assertEquals(2, new SandalsOfNature().dropInLevel());
+	}
+
+	@Test
+	public void gearAndTrinketPlusStayInRange() {
+		for (int i = 0; i < 40; i++) {
+			int gear = PlayAlongCatchup.gearPlus();
+			assertTrue(gear >= 1 && gear <= 4);
+			int trinket = PlayAlongCatchup.trinketPlus();
+			assertTrue(trinket >= 1 && trinket <= 2);
+		}
+		assertEquals(600, PlayAlongCatchup.kitGold("goo"));
+		assertEquals(900, PlayAlongCatchup.kitGold("tengu"));
+		assertEquals(1200, PlayAlongCatchup.kitGold("dm300"));
+		assertEquals(1500, PlayAlongCatchup.kitGold("king"));
+		assertEquals(22, PlayAlongCatchup.Config.defaults().king.level);
+		assertEquals(5, PlayAlongCatchup.Config.defaults().king.armorTier);
 	}
 }

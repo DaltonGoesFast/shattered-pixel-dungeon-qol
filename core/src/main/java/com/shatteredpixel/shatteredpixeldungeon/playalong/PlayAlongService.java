@@ -2248,6 +2248,7 @@ public final class PlayAlongService {
 			}
 		}
 		aliveCount = alive;
+		ShatterCommands.waiveGraceIfLobbyOnFloor1();
 		if (role == Role.SPECTATOR && isHostAliveForSpectate()
 				&& (Dungeon.depth != hostDepth || Dungeon.branch != hostBranch)) {
 			Game.runOnRenderThread(PlayAlongService::checkSpectatorFloorFollow);

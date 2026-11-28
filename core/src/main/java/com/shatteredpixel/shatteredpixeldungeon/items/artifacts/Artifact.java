@@ -155,6 +155,30 @@ public class Artifact extends KindofMisc {
 		cooldown = 0;
 	}
 
+	/** About half this artifact's cap. Play Along drop-ins use this for non-class artifacts. */
+	public int dropInLevel() {
+		if (levelCap <= 0) return 1;
+		int half = Math.round(levelCap * 0.5f);
+		if (half < 1) return 1;
+		return Math.min(half, levelCap);
+	}
+
+	/** Raise with {@link #upgrade()} so charge caps stay correct, then fill charges. */
+	public void raiseForDropIn(int target) {
+		if (levelCap > 0) target = Math.min(target, levelCap);
+		if (target < 0) target = 0;
+		while (level() < target) {
+			upgrade();
+		}
+		fillCharges();
+	}
+
+	public void fillCharges() {
+		charge = Math.max(charge, chargeCap);
+		partialCharge = 0;
+		cooldown = 0;
+	}
+
 	public static void artifactProc(Char target, int artifLevel, int chargesUsed){
 		if (Dungeon.hero.subClass == HeroSubClass.PRIEST && target.buff(GuidingLight.Illuminated.class) != null) {
 			target.buff(GuidingLight.Illuminated.class).detach();

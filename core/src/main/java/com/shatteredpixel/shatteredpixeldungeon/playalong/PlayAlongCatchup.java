@@ -26,7 +26,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DwarfKing;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Goo;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Pylon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu;
+import com.shatteredpixel.shatteredpixeldungeon.items.Ankh;
 import com.shatteredpixel.shatteredpixeldungeon.items.Amulet;
+import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
@@ -45,9 +47,18 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
+import com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHaste;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfInvisibility;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfShielding;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMagicMapping;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRecharging;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.AssassinsBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Crossbow;
@@ -94,8 +105,10 @@ import java.util.Locale;
 
 /**
  * Play Along catch-up: a new racer who drops in after Dalton has killed a region boss
- * starts on the first floor of that region with a plain kit, and cannot go back up.
+ * starts on the first floor of that region with a geared kit, and cannot go back up.
  * The kit includes the containers a normal run would already own by the host's depth.
+ * Weapon and armor are +1 to +4. City and the halls also equip either two artifacts
+ * and a ring, or two rings and an artifact.
  * If Dalton is already climbing out with the Amulet, the drop-in starts on his floor
  * in that same ascent instead of a fresh descending run. The upstairs seal stays.
  */
@@ -551,10 +564,12 @@ public final class PlayAlongCatchup {
 		hero.updateHT(false);
 		hero.HP = hero.HT;
 
+		int weaponPlus = gearPlus();
+		int armorPlus = gearPlus();
+
 		if (hero.heroClass == HeroClass.MAGE && hero.belongings.weapon instanceof MagesStaff) {
 			MagesStaff staff = (MagesStaff) hero.belongings.weapon;
-			int target = Math.max(0, row.weaponTier - 1);
-			while (staff.level() < target && staff.level() < PlayAlongCatchupItems.MAX_UPGRADE) {
+			while (staff.level() < weaponPlus && staff.level() < PlayAlongCatchupItems.MAX_UPGRADE) {
 				staff.upgrade(false);
 			}
 			staff.identify();
@@ -564,6 +579,7 @@ public final class PlayAlongCatchup {
 			MeleeWeapon weapon = weaponFor(hero.heroClass, row.weaponTier);
 			if (weapon != null) {
 				prepareGear(weapon);
+				weapon.level(weaponPlus);
 				KindOfWeaponSwap(hero, weapon);
 			}
 		}
@@ -575,6 +591,7 @@ public final class PlayAlongCatchup {
 				seal = hero.belongings.armor.detachSeal();
 			}
 			prepareArmor(armor);
+			armor.level(armorPlus);
 			hero.belongings.armor = armor;
 			if (seal != null) {
 				armor.affixSeal(seal);
@@ -604,7 +621,8 @@ public final class PlayAlongCatchup {
 		identify.quantity(3);
 		identify.identify().collect();
 
-		giveRandomWandOrRing(hero);
+		giveTrinkets(hero, boss);
+		giveSupplies(boss);
 		giveBonus(hero, combinedBonus(cfg, row), cfg.allowArtifacts);
 		giveMasteryItems(hero, boss, row.armorTier);
 
@@ -655,22 +673,176 @@ public final class PlayAlongCatchup {
 			}
 			artifact.identify();
 			artifact.cursed = false;
+			artifact.fillCharges();
 		}
 	}
 
-	private static void giveRandomWandOrRing(Hero hero) {
-		ArrayList<Class<? extends Item>> pool = new ArrayList<>();
-		addClasses(pool, com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category.WAND.classes);
-		addClasses(pool, com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category.RING.classes);
-		if (pool.isEmpty()) return;
-		Class<? extends Item> pick = pool.get(Random.Int(pool.size()));
-		Item item = Reflection.newInstance(pick);
-		if (item == null) return;
-		item.level(0);
-		item.cursed = false;
-		if (item instanceof Weapon) {
-			((Weapon) item).enchantment = null;
+	/** Worn weapon and armor each land on +1 through +4. */
+	static int gearPlus() {
+		return 1 + Random.Int(4);
+	}
+
+	/** Rings and wands each land on +1 or +2. */
+	static int trinketPlus() {
+		return 1 + Random.Int(2);
+	}
+
+	static int kitGold(String boss) {
+		if ("king".equals(boss)) return 1500;
+		if ("dm300".equals(boss)) return 1200;
+		if ("tengu".equals(boss)) return 900;
+		return 600;
+	}
+
+	/**
+	 * Every zone gets a wand. Caves also get one ring. City and the halls wear a full
+	 * set: two artifacts and a ring, or two rings and an artifact. A cloak or holy tome
+	 * already equipped counts as one of those artifacts and keeps the class level curve.
+	 */
+	private static void giveTrinkets(Hero hero, String boss) {
+		giveWand(hero);
+		boolean cityOrDeeper = bossAtLeast(boss, "dm300");
+		int artifactSlots = 0;
+		int ringSlots = 0;
+		if (cityOrDeeper) {
+			boolean twoArtifacts = Random.Int(2) == 0;
+			artifactSlots = twoArtifacts ? 2 : 1;
+			ringSlots = twoArtifacts ? 1 : 2;
+		} else if (bossAtLeast(boss, "tengu")) {
+			ringSlots = 1;
 		}
+		if (equippedArtifact(hero) != null) {
+			artifactSlots = Math.max(0, artifactSlots - 1);
+		}
+		ArrayList<Class<? extends Item>> used = new ArrayList<>();
+		Artifact worn = equippedArtifact(hero);
+		if (worn != null) used.add(worn.getClass());
+		for (int i = 0; i < artifactSlots; i++) {
+			Artifact artifact = randomArtifact(used);
+			if (artifact == null) break;
+			used.add(artifact.getClass());
+			artifact.cursed = false;
+			artifact.raiseForDropIn(artifact.dropInLevel());
+			artifact.identify();
+			wearMisc(hero, artifact);
+		}
+		for (int i = 0; i < ringSlots; i++) {
+			Ring ring = randomRing();
+			if (ring == null) break;
+			ring.cursed = false;
+			ring.level(trinketPlus());
+			ring.identify();
+			wearMisc(hero, ring);
+		}
+	}
+
+	private static Artifact equippedArtifact(Hero hero) {
+		if (hero.belongings.artifact != null) return hero.belongings.artifact;
+		if (hero.belongings.misc instanceof Artifact) return (Artifact) hero.belongings.misc;
+		return null;
+	}
+
+	private static void wearMisc(Hero hero, com.shatteredpixel.shatteredpixeldungeon.items.KindofMisc item) {
+		if (item instanceof Artifact) {
+			if (hero.belongings.artifact == null) hero.belongings.artifact = (Artifact) item;
+			else if (hero.belongings.misc == null) hero.belongings.misc = (Artifact) item;
+			else {
+				item.collect();
+				return;
+			}
+		} else if (item instanceof Ring) {
+			if (hero.belongings.ring == null) hero.belongings.ring = (Ring) item;
+			else if (hero.belongings.misc == null) hero.belongings.misc = (Ring) item;
+			else {
+				item.collect();
+				return;
+			}
+		} else {
+			item.collect();
+			return;
+		}
+		item.activate(hero);
+	}
+
+	private static void giveWand(Hero hero) {
+		ArrayList<Class<? extends Item>> pool = new ArrayList<>();
+		addClasses(pool, Generator.Category.WAND.classes);
+		Item item = newItem(pool, null);
+		if (!(item instanceof Wand)) return;
+		Wand wand = (Wand) item;
+		wand.cursed = false;
+		wand.level(trinketPlus());
+		wand.curCharges = wand.maxCharges;
+		wand.identify().collect();
+	}
+
+	private static Ring randomRing() {
+		ArrayList<Class<? extends Item>> pool = new ArrayList<>();
+		addClasses(pool, Generator.Category.RING.classes);
+		Item item = newItem(pool, null);
+		return item instanceof Ring ? (Ring) item : null;
+	}
+
+	private static Artifact randomArtifact(ArrayList<Class<? extends Item>> skip) {
+		Item item = newItem(artifactPool(), skip);
+		return item instanceof Artifact ? (Artifact) item : null;
+	}
+
+	/** Natural artifact drops. Class artifacts stay out because their deck weight is 0. */
+	@SuppressWarnings("unchecked")
+	private static ArrayList<Class<? extends Item>> artifactPool() {
+		ArrayList<Class<? extends Item>> pool = new ArrayList<>();
+		Class<?>[] classes = Generator.Category.ARTIFACT.classes;
+		float[] probs = Generator.Category.ARTIFACT.defaultProbs;
+		if (classes == null) return pool;
+		for (int i = 0; i < classes.length; i++) {
+			if (classes[i] == null || !Item.class.isAssignableFrom(classes[i])) continue;
+			if (probs != null && i < probs.length && probs[i] <= 0f) continue;
+			pool.add((Class<? extends Item>) classes[i]);
+		}
+		return pool;
+	}
+
+	private static Item newItem(ArrayList<Class<? extends Item>> pool, ArrayList<Class<? extends Item>> skip) {
+		ArrayList<Class<? extends Item>> open = new ArrayList<>();
+		for (Class<? extends Item> type : pool) {
+			if (skip != null && skip.contains(type)) continue;
+			open.add(type);
+		}
+		if (open.isEmpty()) return null;
+		return Reflection.newInstance(open.get(Random.Int(open.size())));
+	}
+
+	/** Extra food, potions, and gold on top of the two heals, one food, and three identifies. */
+	private static void giveSupplies(String boss) {
+		Dungeon.gold += kitGold(boss);
+		if ("king".equals(boss)) {
+			giveStack(new PotionOfHealing(), 6);
+			giveStack(new Ankh(), 1);
+			giveStack(new PotionOfHaste(), 2);
+			giveStack(new PotionOfShielding(), 2);
+			giveStack(new ScrollOfRecharging(), 2);
+			giveStack(new Dart(), 10);
+		} else if ("dm300".equals(boss)) {
+			giveStack(new PotionOfHealing(), 4);
+			giveStack(new PotionOfInvisibility(), 2);
+			giveStack(new ScrollOfMagicMapping(), 2);
+			giveStack(new Dart(), 10);
+		} else if ("tengu".equals(boss)) {
+			giveStack(new PotionOfHealing(), 4);
+			giveStack(new PotionOfHaste(), 2);
+			giveStack(new MysteryMeat(), 2);
+			giveStack(new Dart(), 8);
+		} else {
+			giveStack(new PotionOfHealing(), 2);
+			giveStack(new Dart(), 6);
+			giveStack(new PotionOfInvisibility(), 1);
+		}
+	}
+
+	private static void giveStack(Item item, int qty) {
+		if (item == null) return;
+		if (item.stackable && qty > 1) item.quantity(qty);
 		item.identify().collect();
 	}
 
@@ -752,8 +924,12 @@ public final class PlayAlongCatchup {
 	}
 
 	private static String describeKit(Hero hero, String boss, Row row, int bagDepth) {
-		String weapon = hero.belongings.weapon != null ? hero.belongings.weapon.getClass().getSimpleName() : "none";
-		String armor = hero.belongings.armor != null ? hero.belongings.armor.getClass().getSimpleName() : "none";
+		String weapon = hero.belongings.weapon != null
+				? hero.belongings.weapon.getClass().getSimpleName() + "+" + hero.belongings.weapon.level()
+				: "none";
+		String armor = hero.belongings.armor != null
+				? hero.belongings.armor.getClass().getSimpleName() + "+" + hero.belongings.armor.level()
+				: "none";
 		return "Catch-up (" + label(boss) + "): floor " + row.spawnFloor
 				+ ", level " + hero.lvl + ", STR " + hero.STR
 				+ ", " + upgradeScrollsGranted(row.sou) + " upgrade scrolls, "
@@ -1181,19 +1357,19 @@ public final class PlayAlongCatchup {
 		public String bonusItems = "";
 
 		static Row goo() {
-			return make(6, 6, 11, 2, 2, 2);
+			return make(6, 7, 13, 2, 2, 2);
 		}
 
 		static Row tengu() {
-			return make(11, 11, 12, 4, 3, 3);
+			return make(11, 12, 15, 2, 3, 3);
 		}
 
 		static Row dm300() {
-			return make(16, 16, 13, 6, 4, 4);
+			return make(16, 17, 17, 2, 4, 4);
 		}
 
 		static Row king() {
-			return make(21, 21, 14, 8, 4, 4);
+			return make(21, 22, 19, 3, 5, 5);
 		}
 
 		private static Row make(int floor, int level, int str, int sou, int weapon, int armor) {

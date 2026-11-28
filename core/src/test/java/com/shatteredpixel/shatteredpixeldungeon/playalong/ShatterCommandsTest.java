@@ -15,6 +15,9 @@ package com.shatteredpixel.shatteredpixeldungeon.playalong;
 
 import org.junit.Test;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -23,16 +26,16 @@ public class ShatterCommandsTest {
 
 	@Test
 	public void capGrowsByChapter() {
-		assertEquals(4, ShatterCommands.capForDeepestFloor(1));
-		assertEquals(4, ShatterCommands.capForDeepestFloor(5));
-		assertEquals(6, ShatterCommands.capForDeepestFloor(6));
-		assertEquals(6, ShatterCommands.capForDeepestFloor(10));
-		assertEquals(8, ShatterCommands.capForDeepestFloor(11));
-		assertEquals(8, ShatterCommands.capForDeepestFloor(15));
-		assertEquals(10, ShatterCommands.capForDeepestFloor(16));
-		assertEquals(10, ShatterCommands.capForDeepestFloor(20));
-		assertEquals(12, ShatterCommands.capForDeepestFloor(21));
-		assertEquals(12, ShatterCommands.capForDeepestFloor(26));
+		assertEquals(6, ShatterCommands.capForDeepestFloor(1));
+		assertEquals(6, ShatterCommands.capForDeepestFloor(5));
+		assertEquals(9, ShatterCommands.capForDeepestFloor(6));
+		assertEquals(9, ShatterCommands.capForDeepestFloor(10));
+		assertEquals(12, ShatterCommands.capForDeepestFloor(11));
+		assertEquals(12, ShatterCommands.capForDeepestFloor(15));
+		assertEquals(15, ShatterCommands.capForDeepestFloor(16));
+		assertEquals(15, ShatterCommands.capForDeepestFloor(20));
+		assertEquals(18, ShatterCommands.capForDeepestFloor(21));
+		assertEquals(18, ShatterCommands.capForDeepestFloor(26));
 	}
 
 	@Test
@@ -50,10 +53,37 @@ public class ShatterCommandsTest {
 	}
 
 	@Test
-	public void curseNeedsCavesCap() {
+	public void curseNeedsPrisonCap() {
 		assertTrue(ShatterCommands.costOf(ShatterCommands.CMD_CURSE)
-				<= ShatterCommands.capForDeepestFloor(11));
+				<= ShatterCommands.capForDeepestFloor(6));
 		assertFalse(ShatterCommands.costOf(ShatterCommands.CMD_CURSE)
-				<= ShatterCommands.capForDeepestFloor(10));
+				<= ShatterCommands.capForDeepestFloor(5));
+	}
+
+	@Test
+	public void floor1GraceDoesNotBlockAFullLobby() {
+		Map<Integer, Integer> allOnOne = depths(1, 3);
+		assertFalse(ShatterCommands.graceBlocks(1, false, false, 1, 1, allOnOne));
+		assertFalse(ShatterCommands.graceBlocks(1, false, false, 1, 1, null));
+		assertTrue(ShatterCommands.shouldWaiveFloor1Grace(1, 1, 3, 1, allOnOne));
+	}
+
+	@Test
+	public void floor1GraceStaysWhenAnyoneIsDeeper() {
+		Map<Integer, Integer> peerDeep = depths(1, 1, 6, 1);
+		assertTrue(ShatterCommands.graceBlocks(1, false, false, 1, 1, peerDeep));
+		assertTrue(ShatterCommands.graceBlocks(1, false, false, 1, 8, depths(1, 2)));
+		assertFalse(ShatterCommands.shouldWaiveFloor1Grace(1, 1, 2, 1, peerDeep));
+		assertFalse(ShatterCommands.shouldWaiveFloor1Grace(1, 1, 0, 1, depths(1, 2)));
+		assertTrue(ShatterCommands.graceBlocks(6, false, false, 6, 10, depths(6, 1)));
+		assertFalse(ShatterCommands.graceBlocks(1, false, true, 1, 4, peerDeep));
+	}
+
+	private static Map<Integer, Integer> depths(int... pairs) {
+		Map<Integer, Integer> map = new LinkedHashMap<>();
+		for (int i = 0; i + 1 < pairs.length; i += 2) {
+			map.put(pairs[i], pairs[i + 1]);
+		}
+		return map;
 	}
 }

@@ -14,7 +14,7 @@
   "default_monster_cost": 100,
   "cost_per_monster": {
     "rat": 5,
-    "albino": 10,
+    "albino": 50,
     "snake": 10,
     "gnoll": 10,
     "crab": 15,
@@ -78,6 +78,49 @@
     "kill_rewards_enabled": true,
     "kill_donor_per_exp": 1.0
   },
+  "play_along_catchup": {
+    "enabled": true,
+    "exp_rewards_after_first_floor": true,
+    "once_per_session": true,
+    "allow_artifacts": false,
+    "all_regions_bonus_items": "",
+    "goo": {
+      "spawn_floor": 6,
+      "level": 7,
+      "str": 13,
+      "sou": 2,
+      "weapon_tier": 2,
+      "armor_tier": 2,
+      "bonus_items": ""
+    },
+    "tengu": {
+      "spawn_floor": 11,
+      "level": 12,
+      "str": 15,
+      "sou": 2,
+      "weapon_tier": 3,
+      "armor_tier": 3,
+      "bonus_items": ""
+    },
+    "dm300": {
+      "spawn_floor": 16,
+      "level": 17,
+      "str": 17,
+      "sou": 2,
+      "weapon_tier": 4,
+      "armor_tier": 4,
+      "bonus_items": ""
+    },
+    "king": {
+      "spawn_floor": 21,
+      "level": 22,
+      "str": 19,
+      "sou": 3,
+      "weapon_tier": 5,
+      "armor_tier": 5,
+      "bonus_items": ""
+    }
+  },
   "spawn_scale": {
     "overall_power": 0.8,
     "early_hp_min": 0.25,
@@ -104,48 +147,5 @@
     "xp_caves": 8,
     "xp_city": 11,
     "xp_halls": 12
-  },
-  "play_along_catchup": {
-    "enabled": true,
-    "exp_rewards_after_first_floor": true,
-    "once_per_session": true,
-    "allow_artifacts": false,
-    "goo": {
-      "spawn_floor": 6,
-      "level": 6,
-      "str": 11,
-      "sou": 2,
-      "weapon_tier": 2,
-      "armor_tier": 2,
-      "bonus_items": ""
-    },
-    "tengu": {
-      "spawn_floor": 11,
-      "level": 11,
-      "str": 12,
-      "sou": 4,
-      "weapon_tier": 3,
-      "armor_tier": 3,
-      "bonus_items": ""
-    },
-    "dm300": {
-      "spawn_floor": 16,
-      "level": 16,
-      "str": 13,
-      "sou": 6,
-      "weapon_tier": 4,
-      "armor_tier": 4,
-      "bonus_items": ""
-    },
-    "king": {
-      "spawn_floor": 21,
-      "level": 21,
-      "str": 14,
-      "sou": 8,
-      "weapon_tier": 4,
-      "armor_tier": 4,
-      "bonus_items": ""
-    },
-    "all_regions_bonus_items": ""
   }
 }

@@ -57,9 +57,10 @@ public class JournalProgressTest {
 	}
 
 	@Test
-	public void freshProfilesAreNotGranted() {
-		assertFalse(Journal.shouldGrantFullJournal(0, false));
+	public void freshAndExistingProfilesBothNeedAGrantUntilSaved() {
+		assertTrue(Journal.shouldGrantFullJournal(0, false));
 		assertTrue(Journal.shouldGrantFullJournal(965, false));
+		assertFalse(Journal.shouldGrantFullJournal(0, true));
 		assertFalse(Journal.shouldGrantFullJournal(965, true));
 	}
 

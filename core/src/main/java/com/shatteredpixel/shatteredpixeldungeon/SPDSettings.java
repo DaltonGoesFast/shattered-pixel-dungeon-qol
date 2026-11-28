@@ -50,7 +50,7 @@ public class SPDSettings extends GameSettings {
 		return getInt( KEY_VERSION, 0 );
 	}
 
-	/** One-time fill of journal.dat for profiles that already existed when progress was wiped. */
+	/** Set after journal.dat has been filled. The file flag is what actually gates the fill. */
 	public static final String KEY_JOURNAL_FULL_GRANT = "journal_full_grant";
 
 	public static void journalFullGrant( boolean value ) {
