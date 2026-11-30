@@ -1087,22 +1087,27 @@ public class WndStreamCommands extends WndTabbed {
 		}
 
 		if (PlayAlongService.isSpectating() && PlayAlongService.isHostAliveForSpectate()
-				&& Dungeon.level != null
-				&& (Dungeon.depth != PlayAlongService.getHostDepth()
-				|| Dungeon.branch != PlayAlongService.getHostBranch())) {
-			String followLabel = "Follow " + PlayAlongService.sessionHostLabel()
-					+ " (Depth " + PlayAlongService.getHostDepth() + ")";
-			RedButton btnFollow = new RedButton(followLabel, 7) {
-				@Override
-				protected void onClick() {
-					hide();
-					PlayAlongService.followHostFloor();
-				}
-			};
-			btnFollow.enableScrollPassthrough();
-			btnFollow.setRect(0, cy, WIDTH, 18);
-			content.add(btnFollow);
-			cy = btnFollow.bottom() + 4;
+				&& Dungeon.level != null) {
+			PlayAlongProtocol.GhostState watched = PlayAlongService.getWatchedGhost();
+			int wDepth = watched != null ? watched.depth : PlayAlongService.getHostDepth();
+			int wBranch = watched != null ? watched.branch : PlayAlongService.getHostBranch();
+			if (Dungeon.depth != wDepth || Dungeon.branch != wBranch) {
+				String name = watched != null && watched.username != null
+						? watched.username
+						: PlayAlongService.sessionHostLabel();
+				String followLabel = "Follow " + name + " (Depth " + wDepth + ")";
+				RedButton btnFollow = new RedButton(followLabel, 7) {
+					@Override
+					protected void onClick() {
+						hide();
+						PlayAlongService.followWatchedFloor();
+					}
+				};
+				btnFollow.enableScrollPassthrough();
+				btnFollow.setRect(0, cy, WIDTH, 18);
+				content.add(btnFollow);
+				cy = btnFollow.bottom() + 4;
+			}
 		}
 
 		if (!PlayAlongService.isActive()) {
@@ -1162,18 +1167,38 @@ public class WndStreamCommands extends WndTabbed {
 						? g.heroClass.substring(0, 1) + g.heroClass.substring(1).toLowerCase(Locale.ROOT)
 						: "";
 				int lvl = Math.max(1, g.heroLvl);
-				String line = roleTag + g.username
+				boolean watching = PlayAlongService.isSpectating() && PlayAlongService.isWatchTarget(g);
+				String line = (watching ? "▶ " : "")
+						+ roleTag + g.username
 						+ " — D" + g.depth
 						+ " · " + cls + " L" + lvl
 						+ " (" + hpPct + "%)"
 						+ (g.catchup ? " · catch-up" : "");
-				RenderedTextBlock row = PixelScene.renderTextBlock(line, 6);
-				row.maxWidth(WIDTH - 8);
-				if (g.isHost) row.hardlight(TITLE_COLOR);
-				else if (g.hpPct < 0.30f) row.hardlight(0xFF5555);
-				row.setPos(2, cy);
-				content.add(row);
-				cy = row.bottom() + 3;
+				if (PlayAlongService.isSpectating() && g.userId != null) {
+					final String watchId = g.userId;
+					RedButton rowBtn = new RedButton(line, 6) {
+						@Override
+						protected void onClick() {
+							PlayAlongService.setWatchTarget(watchId);
+							hide();
+						}
+					};
+					rowBtn.enableScrollPassthrough();
+					rowBtn.setRect(0, cy, WIDTH, 16);
+					if (g.isHost) rowBtn.textColor(TITLE_COLOR);
+					else if (watching) rowBtn.textColor(0xFFD740);
+					else if (g.hpPct < 0.30f) rowBtn.textColor(0xFF5555);
+					content.add(rowBtn);
+					cy = rowBtn.bottom() + 2;
+				} else {
+					RenderedTextBlock row = PixelScene.renderTextBlock(line, 6);
+					row.maxWidth(WIDTH - 8);
+					if (g.isHost) row.hardlight(TITLE_COLOR);
+					else if (g.hpPct < 0.30f) row.hardlight(0xFF5555);
+					row.setPos(2, cy);
+					content.add(row);
+					cy = row.bottom() + 3;
+				}
 			}
 		}
 

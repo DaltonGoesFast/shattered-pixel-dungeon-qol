@@ -174,10 +174,14 @@ public final class ShatterCommands {
 		roomEnabled = enabled;
 	}
 
+	/**
+	 * Shatter follows the room being played. {@link PlayAlongService#streamFeaturesVisible()}
+	 * is that check. The local Dalton relay can stay up while this player is a guest
+	 * in someone else's lobby, and must not block earning or casts.
+	 */
 	public static boolean isActiveHere() {
 		return roomEnabled
 				&& !PlayAlongService.streamFeaturesVisible()
-				&& !PlayAlongService.hostHoldsStreamRoom()
 				&& PlayAlongService.isActive();
 	}
 
@@ -315,7 +319,7 @@ public final class ShatterCommands {
 	 */
 	public static String cast(String cmd) {
 		if (cmd == null || !COSTS.containsKey(cmd)) return "Unknown command";
-		if (PlayAlongService.streamFeaturesVisible() || PlayAlongService.hostHoldsStreamRoom()) {
+		if (PlayAlongService.streamFeaturesVisible()) {
 			return "Shatter is off on DaltonGoesFast";
 		}
 		if (!roomEnabled) return "Shatter Commands are off";

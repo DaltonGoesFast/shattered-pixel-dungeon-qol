@@ -260,6 +260,7 @@ public class PixelScene extends Scene {
 				cameraShift.y *= Camera.main.edgeScroll.y;
 				if (cameraShift.length() > 0){
 					Camera.main.shift(cameraShift);
+					com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.unlockSpectateFollow();
 				}
 				ControllerHandler.updateControllerPointer(virtualCursorPos, true);
 			}
@@ -298,6 +299,7 @@ public class PixelScene extends Scene {
 		cameraShift.y *= Camera.main.edgeScroll.y;
 		if (cameraShift.length() > 0f) {
 			Camera.main.shift(cameraShift);
+			com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.unlockSpectateFollow();
 		}
 	}
 

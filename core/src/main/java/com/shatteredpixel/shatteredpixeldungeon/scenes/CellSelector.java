@@ -28,8 +28,12 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongGhostLayer;
+import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.GhostState;
+import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTilemap;
 import com.shatteredpixel.shatteredpixeldungeon.utils.TrainingExport;
+import com.badlogic.gdx.Input;
 import com.watabou.input.ControllerHandler;
 import com.watabou.input.GameAction;
 import com.watabou.input.KeyBindings;
@@ -82,10 +86,27 @@ public class CellSelector extends ScrollArea {
 		if (dragging) {
 			
 			dragging = false;
+			if (PlayAlongService.isSpectating()) {
+				PlayAlongService.unlockSpectateFollow();
+			}
 			
 		} else {
-			
+
 			PointF p = Camera.main.screenToCamera( (int) event.current.x, (int) event.current.y );
+
+			if (PlayAlongService.isSpectating()) {
+				if (Game.scene() instanceof GameScene) {
+					PlayAlongGhostLayer layer = ((GameScene) Game.scene()).playAlongGhostLayer();
+					if (layer != null) {
+						GhostState g = layer.ghostAtWorldPoint(p.x, p.y);
+						if (g != null && g.userId != null) {
+							PlayAlongService.setWatchTarget(g.userId);
+							return;
+						}
+					}
+				}
+				return;
+			}
 
 			//Prioritizes a sprite if it and a tile overlap, so long as that sprite isn't more than 4 pixels into another tile.
 			//The extra check prevents large sprites from blocking the player from clicking adjacent tiles
@@ -281,6 +302,9 @@ public class CellSelector extends ScrollArea {
 			} else if (dragging) {
 				camera.shift( PointF.diff( lastPos, event.current ).invScale( camera.zoom ) );
 				lastPos.set( event.current );
+				if (PlayAlongService.isSpectating()) {
+					PlayAlongService.unlockSpectateFollow();
+				}
 			}
 		}
 		
@@ -334,6 +358,14 @@ public class CellSelector extends ScrollArea {
 				} else if (action == SPDAction.ZOOM_OUT){
 					zoom( camera.zoom-1 );
 					mouseZoom = camera.zoom;
+					return true;
+				}
+
+				if (PlayAlongService.isSpectating() && action == SPDAction.CYCLE) {
+					boolean reverse = KeyBindings.isKeyboardActionHeld(SPDAction.BACK)
+							|| com.badlogic.gdx.Gdx.input.isKeyPressed(Input.Keys.SHIFT_LEFT)
+							|| com.badlogic.gdx.Gdx.input.isKeyPressed(Input.Keys.SHIFT_RIGHT);
+					PlayAlongService.cycleWatchTarget(reverse);
 					return true;
 				}
 				
@@ -432,7 +464,7 @@ public class CellSelector extends ScrollArea {
 
 		if ((heldAction1 == SPDAction.NONE && leftStickAction == SPDAction.NONE)){
 			lastCellMoved = -1;
-		} else if (Dungeon.hero.ready){
+		} else if (PlayAlongService.isSpectating() || (Dungeon.hero != null && Dungeon.hero.ready)){
 			processKeyHold();
 		}
 	}
@@ -441,6 +473,18 @@ public class CellSelector extends ScrollArea {
 	private int lastCellMoved = 0;
 
 	private boolean moveFromActions(GameAction... actions){
+		if (PlayAlongService.isSpectating()) {
+			Point direction = new Point();
+			for (GameAction action : actions) {
+				direction.offset(directionFromAction(action));
+			}
+			if (direction.isZero() || Camera.main == null) return false;
+			PlayAlongService.unlockSpectateFollow();
+			float pan = DungeonTilemap.SIZE * 0.55f;
+			Camera.main.shift(new PointF(direction.x * pan, direction.y * pan));
+			return true;
+		}
+
 		if (Dungeon.hero == null || !Dungeon.hero.ready){
 			return false;
 		}
@@ -510,6 +554,17 @@ public class CellSelector extends ScrollArea {
 	}
 
 	public void processKeyHold() {
+		if (PlayAlongService.isSpectating()) {
+			if (!directionFromAction(leftStickAction).isZero() && heldDelay < 0) {
+				moveFromActions(leftStickAction);
+				heldDelay = 0.04f;
+			} else if (!(directionFromAction(heldAction1).offset(directionFromAction(heldAction2)).isZero())
+					&& heldDelay <= 0) {
+				moveFromActions(heldAction1, heldAction2);
+				heldDelay = 0.04f;
+			}
+			return;
+		}
 		//prioritize moving by controller stick over moving via keys
 		if (!directionFromAction(leftStickAction).isZero() && heldDelay < 0) {
 			enabled = Dungeon.hero.ready = true;

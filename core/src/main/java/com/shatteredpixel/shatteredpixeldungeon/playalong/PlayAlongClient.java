@@ -50,6 +50,7 @@ public class PlayAlongClient {
 		void onJoinAck(WireMessage msg);
 		void onJoinError(String error);
 		void onWorldState(WireMessage msg);
+		void onVisionState(WireMessage msg);
 		void onSessionChanged(SessionInfo session);
 		void onHostAnkhPopped(WireMessage msg);
 		void onHostDied(WireMessage msg);
@@ -318,6 +319,9 @@ public class PlayAlongClient {
 							case "world_state":
 								listener.onWorldState(msg);
 								break;
+							case "vision_state":
+								listener.onVisionState(msg);
+								break;
 							case "session_changed":
 								intentionalClose = true;
 								listener.onSessionChanged(msg.session != null ? msg.session : null);
@@ -436,7 +440,12 @@ public class PlayAlongClient {
 		WebSocketClient ws = socket;
 		if (ws != null && ws.isOpen()) {
 			try {
-				String json = PlayAlongProtocol.GSON.toJson(msg);
+				String json;
+				if ("vision_chunk".equals(msg.type)) {
+					json = PlayAlongVision.fitVisionChunkJson(msg);
+				} else {
+					json = PlayAlongProtocol.GSON.toJson(msg);
+				}
 				// The relay and the host both close the player with 1009 above this.
 				if (json != null && json.length() <= PlayAlongProtocol.MAX_PACKET_LENGTH) {
 					ws.send(json);

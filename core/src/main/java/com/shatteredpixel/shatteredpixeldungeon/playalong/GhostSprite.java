@@ -122,7 +122,7 @@ public class GhostSprite extends Group implements Tweener.Listener, MovieClip.Li
 			currentTile = targetPos;
 			body.point(tileToSpritePos(targetPos));
 			body.play(animIdle);
-			if (isHost && PlayAlongService.isSpectating() && Camera.main != null) {
+			if (shouldCameraFollow(state) && Camera.main != null) {
 				Camera.main.panFollow(body, 5f);
 			}
 		} else if (targetPos != currentTile) {
@@ -140,7 +140,7 @@ public class GhostSprite extends Group implements Tweener.Listener, MovieClip.Li
 			motion = new PosTweener(body, tileToSpritePos(targetPos), MOVE_DURATION);
 			motion.listener = this;
 			add(motion);
-			if (isHost && PlayAlongService.isSpectating() && Camera.main != null) {
+			if (shouldCameraFollow(state) && Camera.main != null) {
 				Camera.main.panFollow(body, 20f);
 			}
 		}
@@ -161,6 +161,20 @@ public class GhostSprite extends Group implements Tweener.Listener, MovieClip.Li
 
 	public int currentTile() {
 		return currentTile;
+	}
+
+	public boolean overlapsPoint(float x, float y) {
+		return body != null && body.overlapsPoint(x, y);
+	}
+
+	public MovieClip body() {
+		return body;
+	}
+
+	private boolean shouldCameraFollow(GhostState state) {
+		return PlayAlongService.isSpectating()
+				&& PlayAlongService.isSpectateFollowLocked()
+				&& PlayAlongService.isWatchTarget(state);
 	}
 
 	private void applyTintAndAlpha() {

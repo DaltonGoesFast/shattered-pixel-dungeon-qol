@@ -117,6 +117,28 @@ public class PlayAlongGhostLayer extends Group {
 		}
 	}
 
+	/** Ghost whose sprite overlaps the world point, preferring the watch target. */
+	public GhostState ghostAtWorldPoint(float x, float y) {
+		GhostState best = null;
+		for (Map.Entry<String, GhostSprite> e : ghostSprites.entrySet()) {
+			GhostSprite sprite = e.getValue();
+			if (sprite == null || !sprite.overlapsPoint(x, y)) continue;
+			List<GhostState> floor = PlayAlongService.getGhostsForFloor(Dungeon.depth, Dungeon.branch);
+			for (GhostState g : floor) {
+				if (g != null && e.getKey().equals(g.userId)) {
+					if (PlayAlongService.isWatchTarget(g)) return g;
+					best = g;
+					break;
+				}
+			}
+		}
+		return best;
+	}
+
+	public GhostSprite spriteFor(String userId) {
+		return userId == null ? null : ghostSprites.get(userId);
+	}
+
 	private void clearAll() {
 		if (!ghostSprites.isEmpty()) {
 			for (GhostSprite s : ghostSprites.values()) {

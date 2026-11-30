@@ -45,14 +45,17 @@ import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.Wire
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.InterlevelScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.TitleScene;
+import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTilemap;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ActionIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTextInput;
 import com.shatteredpixel.shatteredpixeldungeon.utils.DungeonSeed;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.shatteredpixel.shatteredpixeldungeon.utils.StreamingEvents;
+import com.watabou.noosa.Camera;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.DeviceCompat;
+import com.watabou.utils.PointF;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -189,6 +192,14 @@ public final class PlayAlongService {
 	}
 
 	private static long lastMoveSendMs = 0L;
+	private static long lastVisionPublishMs = 0L;
+	private static int lastVisionDepth = Integer.MIN_VALUE;
+	private static int lastVisionBranch = Integer.MIN_VALUE;
+
+	/** Spirit Cam: who we are watching ({@link PlayAlongVision#HOST_USER_ID} or a racer id). */
+	private static volatile String watchUserId = PlayAlongVision.HOST_USER_ID;
+	/** Spirit Cam: camera locked onto the watched ghost. */
+	private static volatile boolean spectateFollowLocked = true;
 
 	private PlayAlongService() {}
 
@@ -208,8 +219,47 @@ public final class PlayAlongService {
 		return role == Role.CLIENT;
 	}
 
+	/** Stable id for this install/process. Catch-up kit rolls seed from this plus the session id. */
+	public static String getLocalUserId() {
+		return localUserId;
+	}
+
 	public static boolean isSpectating() {
 		return role == Role.SPECTATOR;
+	}
+
+	public static String getWatchUserId() {
+		return watchUserId == null || watchUserId.isEmpty()
+				? PlayAlongVision.HOST_USER_ID
+				: watchUserId;
+	}
+
+	public static boolean isSpectateFollowLocked() {
+		return spectateFollowLocked;
+	}
+
+	public static void setSpectateFollowLocked(boolean locked) {
+		spectateFollowLocked = locked;
+	}
+
+	public static void unlockSpectateFollow() {
+		if (role == Role.SPECTATOR) {
+			spectateFollowLocked = false;
+		}
+	}
+
+	public static GhostState getWatchedGhost() {
+		String id = getWatchUserId();
+		if (PlayAlongVision.HOST_USER_ID.equals(id)) {
+			return hostGhost;
+		}
+		return remoteGhosts.get(id);
+	}
+
+	/** True when this ghost is the Spirit Cam follow target. */
+	public static boolean isWatchTarget(GhostState g) {
+		if (g == null || g.userId == null) return false;
+		return getWatchUserId().equals(g.userId);
 	}
 
 	public static boolean isClientJoining() {
@@ -971,7 +1021,7 @@ public final class PlayAlongService {
 	 */
 	public static void relayShatterCast(ChatCommandPayload payload) {
 		if (payload == null) return;
-		if (streamFeaturesVisible() || hostHoldsStreamRoom()) return;
+		if (streamFeaturesVisible()) return;
 		if (!ShatterCommands.roomEnabled()) return;
 		if (role == Role.HOST && hostServer != null) {
 			hostServer.broadcastShatterCast(payload, payload.username);
@@ -1472,6 +1522,17 @@ public final class PlayAlongService {
 			}
 
 			@Override
+			public void onVisionState(WireMessage msg) {
+				if (role != Role.SPECTATOR || msg == null || msg.vision == null) return;
+				PlayAlongProtocol.VisionState vs = msg.vision;
+				if (vs.userId != null && !vs.userId.isEmpty()
+						&& !vs.userId.equals(getWatchUserId())) {
+					return;
+				}
+				Game.runOnRenderThread(() -> PlayAlongVision.applyVisionState(vs));
+			}
+
+			@Override
 			public void onSessionChanged(SessionInfo session) {
 				handleHostSessionChanged(session);
 			}
@@ -1627,10 +1688,16 @@ public final class PlayAlongService {
 			return;
 		}
 		if (role == Role.SPECTATOR) {
-			magicMapCurrentFloor();
-			if (isHostAliveForSpectate() && (Dungeon.depth != hostDepth || Dungeon.branch != hostBranch)) {
-				followHostFloor();
-				return;
+			clearLocalVisionMasks();
+			sendWatchTarget();
+			if (isHostAliveForSpectate()) {
+				GhostState watched = getWatchedGhost();
+				int targetDepth = watched != null ? watched.depth : hostDepth;
+				int targetBranch = watched != null ? watched.branch : hostBranch;
+				if (Dungeon.depth != targetDepth || Dungeon.branch != targetBranch) {
+					followWatchedFloor();
+					return;
+				}
 			}
 		}
 
@@ -1647,12 +1714,14 @@ public final class PlayAlongService {
 			hostPos = Dungeon.hero.pos;
 			hostServer.updateHostState(hg);
 			hostServer.updateHostVitals(Dungeon.hero.HP, Dungeon.hero.HT);
+			publishLocalVision(true);
 			publishRelayMeta();
 		} else if ((role == Role.CLIENT || role == Role.SPECTATOR) && client != null) {
 			if (role == Role.CLIENT) {
 				maybeFlushKillExpOnDepthChange();
+				publishLocalVision(true);
 			}
-			sendClientState("IDLE", Dungeon.hero.pos);
+			sendClientState(role == Role.SPECTATOR ? "DEAD" : "IDLE", Dungeon.hero.pos);
 			if (role == Role.CLIENT && Dungeon.level != null && Dungeon.hero.isAlive()
 					&& (Game.scene() instanceof GameScene) && !pendingChatCommands.isEmpty()) {
 				scheduleChatDrain();
@@ -1671,12 +1740,14 @@ public final class PlayAlongService {
 			hostPos = to;
 			hostServer.updateHostState(hg);
 			hostServer.updateHostVitals(Dungeon.hero.HP, Dungeon.hero.HT);
+			publishLocalVision(false);
 		} else if (role == Role.CLIENT && client != null) {
 			long now = System.currentTimeMillis();
 			if (now - lastMoveSendMs >= 60L) {
 				lastMoveSendMs = now;
 				sendClientState("MOVE", to);
 			}
+			publishLocalVision(false);
 		}
 	}
 
@@ -1953,33 +2024,157 @@ public final class PlayAlongService {
 	public static void enterSpiritCam() {
 		if (role != Role.CLIENT || !isHostAliveForSpectate()) return;
 		role = Role.SPECTATOR;
+		watchUserId = PlayAlongVision.HOST_USER_ID;
+		spectateFollowLocked = true;
 		if (client != null) {
 			client.setSpectating(true);
 		}
-		magicMapCurrentFloor();
+		clearLocalVisionMasks();
+		sendWatchTarget();
 		if (Dungeon.depth != hostDepth || Dungeon.branch != hostBranch) {
-			followHostFloor();
+			followWatchedFloor();
 		} else {
 			ShatteredPixelDungeon.seamlessResetScene();
 		}
 	}
 
+	/** Darken the floor until the watched player's vision_state arrives. */
+	public static void clearLocalVisionMasks() {
+		if (Dungeon.level == null) return;
+		java.util.Arrays.fill(Dungeon.level.visited, false);
+		java.util.Arrays.fill(Dungeon.level.mapped, false);
+		java.util.Arrays.fill(Dungeon.level.heroFOV, false);
+		if (Game.scene() instanceof GameScene) {
+			GameScene.updateFog();
+		}
+	}
+
 	public static void followHostFloor() {
+		followWatchedFloor();
+	}
+
+	public static void followWatchedFloor() {
 		if (role != Role.SPECTATOR || !isHostAliveForSpectate()) return;
 		if (!(Game.scene() instanceof GameScene)) return;
+		GhostState watched = getWatchedGhost();
+		int depth = watched != null ? watched.depth : hostDepth;
+		int branch = watched != null ? watched.branch : hostBranch;
+		int pos = watched != null ? watched.pos : hostPos;
 		InterlevelScene.mode = InterlevelScene.Mode.RETURN;
-		InterlevelScene.returnDepth = Math.max(1, hostDepth);
-		InterlevelScene.returnBranch = Math.max(0, hostBranch);
-		InterlevelScene.returnPos = Math.max(0, hostPos);
+		InterlevelScene.returnDepth = Math.max(1, depth);
+		InterlevelScene.returnBranch = Math.max(0, branch);
+		InterlevelScene.returnPos = Math.max(0, pos);
 		InterlevelScene.debugGenerateSkipped = true;
 		Game.switchScene(InterlevelScene.class);
 	}
 
 	public static void checkSpectatorFloorFollow() {
-		if (role == Role.SPECTATOR && isHostAliveForSpectate()
-				&& (Dungeon.depth != hostDepth || Dungeon.branch != hostBranch)
-				&& Game.scene() instanceof GameScene) {
-			followHostFloor();
+		if (role != Role.SPECTATOR || !isHostAliveForSpectate()) return;
+		if (!(Game.scene() instanceof GameScene)) return;
+		GhostState watched = getWatchedGhost();
+		int depth = watched != null ? watched.depth : hostDepth;
+		int branch = watched != null ? watched.branch : hostBranch;
+		if (Dungeon.depth != depth || Dungeon.branch != branch) {
+			followWatchedFloor();
+		}
+	}
+
+	public static void setWatchTarget(String userId) {
+		if (role != Role.SPECTATOR) return;
+		String id = (userId == null || userId.isEmpty())
+				? PlayAlongVision.HOST_USER_ID
+				: userId;
+		boolean changed = !id.equals(watchUserId);
+		watchUserId = id;
+		spectateFollowLocked = true;
+		if (changed) {
+			clearLocalVisionMasks();
+		}
+		sendWatchTarget();
+		checkSpectatorFloorFollow();
+		resumeSpectateFollow();
+	}
+
+	public static void cycleWatchTarget(boolean reverse) {
+		if (role != Role.SPECTATOR) return;
+		List<GhostState> roster = getAllRosterGhosts();
+		if (roster.isEmpty()) return;
+		String current = getWatchUserId();
+		int idx = 0;
+		for (int i = 0; i < roster.size(); i++) {
+			GhostState g = roster.get(i);
+			if (g != null && current.equals(g.userId)) {
+				idx = i;
+				break;
+			}
+		}
+		int next = reverse
+				? (idx - 1 + roster.size()) % roster.size()
+				: (idx + 1) % roster.size();
+		GhostState pick = roster.get(next);
+		if (pick != null && pick.userId != null) {
+			setWatchTarget(pick.userId);
+		}
+	}
+
+	public static void resumeSpectateFollow() {
+		if (role != Role.SPECTATOR) return;
+		spectateFollowLocked = true;
+		GhostState watched = getWatchedGhost();
+		if (watched == null || Dungeon.level == null || Camera.main == null) return;
+		if (watched.depth != Dungeon.depth || watched.branch != Dungeon.branch) {
+			followWatchedFloor();
+			return;
+		}
+		if (Game.scene() instanceof GameScene) {
+			PlayAlongGhostLayer layer = ((GameScene) Game.scene()).playAlongGhostLayer();
+			if (layer != null) {
+				GhostSprite sprite = layer.spriteFor(getWatchUserId());
+				if (sprite != null && sprite.body() != null) {
+					Camera.main.panFollow(sprite.body(), 5f);
+					return;
+				}
+			}
+		}
+		PointF center = DungeonTilemap.tileToWorld(
+				Math.max(0, Math.min(Dungeon.level.length() - 1, watched.pos)));
+		center.x += DungeonTilemap.SIZE / 2f;
+		center.y += DungeonTilemap.SIZE / 2f;
+		Camera.main.panTo(center, 5f);
+	}
+
+	private static void sendWatchTarget() {
+		if (role != Role.SPECTATOR || client == null) return;
+		WireMessage msg = new WireMessage();
+		msg.type = "watch_target";
+		msg.watchUserId = getWatchUserId();
+		client.send(msg);
+	}
+
+	/**
+	 * Publish local explored/sight masks for Spirit Cam.
+	 * Host updates the in-process cache; racers send vision_chunk.
+	 */
+	public static void publishLocalVision(boolean force) {
+		if (Dungeon.level == null || Dungeon.hero == null) return;
+		if (role != Role.HOST && role != Role.CLIENT) return;
+		if (role == Role.CLIENT && !Dungeon.hero.isAlive()) return;
+
+		long now = System.currentTimeMillis();
+		boolean floorChanged = Dungeon.depth != lastVisionDepth || Dungeon.branch != lastVisionBranch;
+		if (!force && !floorChanged && (now - lastVisionPublishMs) < 200L) return;
+		lastVisionPublishMs = now;
+		boolean reset = floorChanged || force;
+		lastVisionDepth = Dungeon.depth;
+		lastVisionBranch = Dungeon.branch;
+
+		if (role == Role.HOST && hostServer != null) {
+			PlayAlongVision.VisionCache cache = new PlayAlongVision.VisionCache();
+			cache.copyFromLevel(Dungeon.level);
+			hostServer.updateHostVision(cache);
+		} else if (role == Role.CLIENT && client != null) {
+			WireMessage chunk = PlayAlongVision.buildVisionChunk(localUserId, Dungeon.level, reset);
+			client.send(chunk);
 		}
 	}
 
@@ -2249,8 +2444,7 @@ public final class PlayAlongService {
 		}
 		aliveCount = alive;
 		ShatterCommands.waiveGraceIfLobbyOnFloor1();
-		if (role == Role.SPECTATOR && isHostAliveForSpectate()
-				&& (Dungeon.depth != hostDepth || Dungeon.branch != hostBranch)) {
+		if (role == Role.SPECTATOR && isHostAliveForSpectate()) {
 			Game.runOnRenderThread(PlayAlongService::checkSpectatorFloorFollow);
 		}
 	}
@@ -2265,6 +2459,10 @@ public final class PlayAlongService {
 		aliveCount = 0;
 		pendingKillExp = 0;
 		lastKillExpDepth = -1;
+		watchUserId = PlayAlongVision.HOST_USER_ID;
+		spectateFollowLocked = true;
+		lastVisionDepth = Integer.MIN_VALUE;
+		lastVisionBranch = Integer.MIN_VALUE;
 	}
 
 	private static void sendClientState(String action, int pos) {

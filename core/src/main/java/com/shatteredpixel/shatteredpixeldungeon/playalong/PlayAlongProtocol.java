@@ -158,6 +158,11 @@ public final class PlayAlongProtocol {
 		public String catchupBoss = "";
 		public int catchupEpoch = 0;
 		public String catchupConfig = "";
+		/**
+		 * Category-only copy of the host kit for catch-up racers. Tiers, upgrades, and
+		 * stack sizes only — no item class names for gear. Null when the host has no hero.
+		 */
+		public PlayAlongCatchupKit.CatchupKit catchupKit;
 		/** Shatter Commands room flag. Always false for DaltonGoesFast. */
 		public boolean shatterEnabled = false;
 	}
@@ -210,6 +215,21 @@ public final class PlayAlongProtocol {
 		public boolean isHost = false;
 		public boolean catchup = false;
 		public long lastUpdateMs = 0L;
+	}
+
+	/** Spirit Cam fog snapshot for one player. Kept out of world_state. */
+	public static class VisionState {
+		public String userId = "";
+		public int depth = 1;
+		public int branch = 0;
+		public int length = 0;
+		/** Base64 bitfield of visited cells. */
+		public String visitedBits = "";
+		/** Base64 bitfield of mapped cells. */
+		public String mappedBits = "";
+		/** Currently lit cells (heroFOV). */
+		public int[] fov = new int[0];
+		public long seq = 0L;
 	}
 
 	public static class TombstoneState {
@@ -293,6 +313,17 @@ public final class PlayAlongProtocol {
 		public ChatCommandPayload chatCommand;
 		/** Several chat mirrors packed into one frame during a burst. */
 		public List<ChatCommandPayload> chatCommands;
+
+		/** Spirit Cam: full vision snapshot host → spectators. */
+		public VisionState vision;
+		/** Spirit Cam: spectator → host, who they want to watch ({@code host} or a userId). */
+		public String watchUserId;
+		/** Spirit Cam: racer → host chunk. */
+		public boolean visionReset;
+		public String visitedBits;
+		public String mappedBits;
+		public int[] fov;
+		public int length;
 	}
 
 	/**

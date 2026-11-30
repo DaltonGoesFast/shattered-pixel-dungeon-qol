@@ -81,7 +81,8 @@ public class PlayAlongServer extends WebSocketServer {
 	}
 
 	private static final int MAX_CLIENTS = 100;
-	private static final int RATE_LIMIT_PER_SEC = 8;
+	/** Raised so vision_chunk can share the window with player_state. */
+	private static final int RATE_LIMIT_PER_SEC = 20;
 	private static final long BOOT_REJOIN_GRACE_MS = 90_000L;
 	private static final String OVERLAY_API_BASE = "http://127.0.0.1:5000";
 
@@ -97,6 +98,12 @@ public class PlayAlongServer extends WebSocketServer {
 		long disconnectedAtMs = 0L;
 		long rateWindowStartMs = 0L;
 		int rateCount = 0;
+		final PlayAlongVision.VisionCache vision = new PlayAlongVision.VisionCache();
+		/**
+		 * Who this client is watching for Spirit Cam.
+		 * Null/empty = not watching (living racers). Spectators set via watch_target.
+		 */
+		String watchUserId = null;
 	}
 
 	private final HostCallbacks callbacks;
@@ -107,8 +114,10 @@ public class PlayAlongServer extends WebSocketServer {
 
 	private volatile SessionInfo activeSession;
 	private volatile GhostState hostGhost;
+	private final PlayAlongVision.VisionCache hostVision = new PlayAlongVision.VisionCache();
 	private volatile WipeEvent lastWipeEvent;
 	private volatile boolean dirty = false;
+	private volatile boolean visionDirty = false;
 	/**
 	 * Chat mirrors (bombs, spawns, …) queued so a raid becomes one frame per
 	 * broadcast tick instead of one frame per command per player. The tick
@@ -196,10 +205,12 @@ public class PlayAlongServer extends WebSocketServer {
 		this.clientsByUserId.clear();
 		this.connToClient.clear();
 		this.tombstones.clear();
+		this.hostVision.reset(0, 0, 0);
 		synchronized (chatQueue) {
 			chatQueue.clear();
 		}
 		this.dirty = true;
+		this.visionDirty = false;
 	}
 
 	/** Tell connected racers the host moved to a different save / new run before sockets close. */
@@ -240,10 +251,12 @@ public class PlayAlongServer extends WebSocketServer {
 		this.clientsByUserId.clear();
 		this.connToClient.clear();
 		this.tombstones.clear();
+		this.hostVision.reset(0, 0, 0);
 		synchronized (chatQueue) {
 			chatQueue.clear();
 		}
 		this.dirty = false;
+		this.visionDirty = false;
 	}
 
 	public void updateHostState(GhostState ghost) {
@@ -264,6 +277,18 @@ public class PlayAlongServer extends WebSocketServer {
 			hostGhost.hpPct = Math.max(0f, Math.min(1f, (float) hp / ht));
 		}
 		this.dirty = true;
+	}
+
+	/** Host dungeon vision for Spirit Cam. Built locally — never uploaded. */
+	public void updateHostVision(PlayAlongVision.VisionCache snapshot) {
+		if (snapshot == null || snapshot.length <= 0) return;
+		hostVision.reset(snapshot.depth, snapshot.branch, snapshot.length);
+		System.arraycopy(snapshot.visited, 0, hostVision.visited, 0, snapshot.length);
+		System.arraycopy(snapshot.mapped, 0, hostVision.mapped, 0, snapshot.length);
+		System.arraycopy(snapshot.fov, 0, hostVision.fov, 0, snapshot.length);
+		hostVision.seq = snapshot.seq;
+		hostVision.dirty = true;
+		visionDirty = true;
 	}
 
 	public void broadcastHostAnkhPopped() {
@@ -442,6 +467,12 @@ public class PlayAlongServer extends WebSocketServer {
 				break;
 			case "player_state":
 				handlePlayerState(conn, msg);
+				break;
+			case "vision_chunk":
+				handleVisionChunk(conn, msg);
+				break;
+			case "watch_target":
+				handleWatchTarget(conn, msg);
 				break;
 			case "player_died":
 				handlePlayerDied(conn, msg);
@@ -712,6 +743,48 @@ public class PlayAlongServer extends WebSocketServer {
 		dirty = true;
 	}
 
+	private void handleVisionChunk(WebSocket conn, WireMessage msg) {
+		ClientRecord rec = connToClient.get(conn);
+		if (rec == null || !rec.alive) return;
+		PlayAlongVision.mergeChunkIntoCache(rec.vision, msg);
+		visionDirty = true;
+	}
+
+	private void handleWatchTarget(WebSocket conn, WireMessage msg) {
+		ClientRecord rec = connToClient.get(conn);
+		if (rec == null) return;
+		String target = msg.watchUserId;
+		if (target == null || target.trim().isEmpty()) {
+			target = PlayAlongVision.HOST_USER_ID;
+		} else {
+			target = target.trim();
+		}
+		if (!PlayAlongVision.HOST_USER_ID.equals(target) && !clientsByUserId.containsKey(target)) {
+			target = PlayAlongVision.HOST_USER_ID;
+		}
+		rec.watchUserId = target;
+		sendVisionToWatcher(rec, target);
+	}
+
+	private void sendVisionToWatcher(ClientRecord watcher, String targetId) {
+		if (watcher == null || watcher.conn == null || !watcher.conn.isOpen()) return;
+		PlayAlongProtocol.VisionState vs = visionForTarget(targetId);
+		if (vs == null || vs.length <= 0) return;
+		WireMessage out = PlayAlongVision.buildVisionStateMessage(vs);
+		String json = PlayAlongVision.fitVisionStateJson(out);
+		if (json != null) safeSend(watcher.conn, json);
+	}
+
+	private PlayAlongProtocol.VisionState visionForTarget(String targetId) {
+		if (targetId == null || PlayAlongVision.HOST_USER_ID.equals(targetId)) {
+			if (hostVision.length <= 0) return null;
+			return PlayAlongVision.toVisionState(PlayAlongVision.HOST_USER_ID, hostVision);
+		}
+		ClientRecord target = clientsByUserId.get(targetId);
+		if (target == null || target.vision.length <= 0) return null;
+		return PlayAlongVision.toVisionState(targetId, target.vision);
+	}
+
 	private void handlePlayerDied(WebSocket conn, WireMessage msg) {
 		ClientRecord rec = connToClient.get(conn);
 		if (rec == null || !rec.alive) return;
@@ -862,8 +935,10 @@ public class PlayAlongServer extends WebSocketServer {
 			// Chat is flushed on this timer by itself. A raid must not also push
 			// a full world snapshot five times a second when ghosts have not moved.
 			boolean worldDirty = dirty;
-			if (!worldDirty && !removed && !chatPending) return;
+			boolean needVision = visionDirty;
+			if (!worldDirty && !removed && !chatPending && !needVision) return;
 			dirty = false;
+			visionDirty = false;
 
 			SessionInfo session = activeSession;
 			if (session == null || !session.active) {
@@ -882,6 +957,10 @@ public class PlayAlongServer extends WebSocketServer {
 				sendToAliveClients(PlayAlongProtocol.chatBatchJson(session.sessionId, batch));
 			}
 
+			if (needVision) {
+				broadcastWatchedVision();
+			}
+
 			if (!worldDirty && !removed) return;
 
 			WireMessage world = buildWorldStateMessage();
@@ -895,6 +974,38 @@ public class PlayAlongServer extends WebSocketServer {
 				callbacks.onWorldStateUpdated(world.ghosts, world.tombstones, world.activePlayers);
 			}
 		} catch (Exception ignored) {
+		}
+	}
+
+	/** Push vision_state only for targets someone is watching. */
+	private void broadcastWatchedVision() {
+		Set<String> watched = new HashSet<>();
+		for (ClientRecord rec : clientsByUserId.values()) {
+			if (rec != null && rec.watchUserId != null && !rec.watchUserId.isEmpty()) {
+				watched.add(rec.watchUserId);
+			}
+		}
+		if (watched.isEmpty()) return;
+
+		Map<String, String> jsonByTarget = new LinkedHashMap<>();
+		for (String targetId : watched) {
+			PlayAlongProtocol.VisionState vs = visionForTarget(targetId);
+			if (vs == null || vs.length <= 0) continue;
+			WireMessage out = PlayAlongVision.buildVisionStateMessage(vs);
+			String json = PlayAlongVision.fitVisionStateJson(out);
+			if (json != null) jsonByTarget.put(targetId, json);
+			if (PlayAlongVision.HOST_USER_ID.equals(targetId)) {
+				hostVision.dirty = false;
+			} else {
+				ClientRecord t = clientsByUserId.get(targetId);
+				if (t != null) t.vision.dirty = false;
+			}
+		}
+
+		for (ClientRecord watcher : clientsByUserId.values()) {
+			if (watcher == null || watcher.conn == null || !watcher.conn.isOpen()) continue;
+			String json = jsonByTarget.get(watcher.watchUserId);
+			if (json != null) safeSend(watcher.conn, json);
 		}
 	}
 

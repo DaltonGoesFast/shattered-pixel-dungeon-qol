@@ -121,6 +121,10 @@ public class DangerIndicator extends Tag {
 	@Override
 	protected void onClick() {
 		super.onClick();
+		if (com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.isSpectating()) {
+			com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.cycleWatchTarget(false);
+			return;
+		}
 		if (Dungeon.hero.visibleEnemies() > 0) {
 
 			Mob target = Dungeon.hero.visibleEnemy(++enemyIndex);

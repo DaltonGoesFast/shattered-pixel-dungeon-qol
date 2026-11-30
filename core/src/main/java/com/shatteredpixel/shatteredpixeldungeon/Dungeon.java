@@ -580,9 +580,6 @@ public class Dungeon {
 		
 		hero.curAction = hero.lastAction = null;
 
-		if (com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.isSpectating()) {
-			com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.magicMapCurrentFloor();
-		}
 		observe();
 		try {
 			saveAll();
@@ -1024,6 +1021,11 @@ public class Dungeon {
 		if (level == null) {
 			return;
 		}
+
+		// Spirit Cam uses the watched player's masks — do not overwrite with the hidden local hero.
+		if (com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.isSpectating()) {
+			return;
+		}
 		
 		level.updateFieldOfView(hero, level.heroFOV);
 
@@ -1131,6 +1133,8 @@ public class Dungeon {
 				GameScene.updateFog(ch.pos, dist);
 			}
 		}
+
+		com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.publishLocalVision(false);
 
 		GameScene.afterObserve();
 	}

@@ -85,6 +85,7 @@ import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongGhostLayer;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongHudIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService;
+import com.shatteredpixel.shatteredpixeldungeon.playalong.SpiritCamBanner;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.DiscardedItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
@@ -217,6 +218,7 @@ public class GameScene extends PixelScene {
 	private Group mobs;
 	private PlayAlongGhostLayer playAlongGhosts;
 	private PlayAlongHudIndicator playAlongHud;
+	private SpiritCamBanner spiritCamBanner;
 	private Group floorEmitters;
 	private Group emitters;
 	private Group effects;
@@ -595,6 +597,13 @@ public class GameScene extends PixelScene {
 			toolbar.setRect( insets.left, uiCamera.height - toolbar.height() - insets.bottom, uiCamera.width - insets.right, toolbar.height() );
 		}
 
+		spiritCamBanner = new SpiritCamBanner();
+		spiritCamBanner.camera = uiCamera;
+		float bannerW = Math.min(260, uiCamera.width - insets.left - insets.right - 8);
+		spiritCamBanner.setRect((uiCamera.width - bannerW) / 2f, screentop + 2, bannerW, SpiritCamBanner.preferredHeight());
+		add(spiritCamBanner);
+		applySpiritCamHud();
+
 		if (insets.bottom > 0){
 			SkinnedBlock bar = new SkinnedBlock(uiCamera.width, insets.bottom, TextureCache.createSolid(0x88000000));
 			bar.camera = uiCamera;
@@ -683,17 +692,21 @@ public class GameScene extends PixelScene {
 
 		Dungeon.hero.next();
 
-		switch (InterlevelScene.mode){
-			case FALL: case DESCEND: case CONTINUE:
-				Camera.main.snapTo(hero.center().x, hero.center().y - DungeonTilemap.SIZE * (defaultZoom/Camera.main.zoom));
-				break;
-			case ASCEND:
-				Camera.main.snapTo(hero.center().x, hero.center().y + DungeonTilemap.SIZE * (defaultZoom/Camera.main.zoom));
-				break;
-			default:
-				Camera.main.snapTo(hero.center().x, hero.center().y);
+		if (PlayAlongService.isSpectating()) {
+			PlayAlongService.resumeSpectateFollow();
+		} else {
+			switch (InterlevelScene.mode){
+				case FALL: case DESCEND: case CONTINUE:
+					Camera.main.snapTo(hero.center().x, hero.center().y - DungeonTilemap.SIZE * (defaultZoom/Camera.main.zoom));
+					break;
+				case ASCEND:
+					Camera.main.snapTo(hero.center().x, hero.center().y + DungeonTilemap.SIZE * (defaultZoom/Camera.main.zoom));
+					break;
+				default:
+					Camera.main.snapTo(hero.center().x, hero.center().y);
+			}
+			Camera.main.panTo(hero.center(), 2.5f);
 		}
-		Camera.main.panTo(hero.center(), 2.5f);
 
 		if (InterlevelScene.mode != InterlevelScene.Mode.NONE) {
 			if (Dungeon.depth == Statistics.deepestFloor
@@ -835,6 +848,8 @@ public class GameScene extends PixelScene {
 			status.visible = status.active = false;
 			if (inventory != null) inventory.visible = inventory.active = false;
 		}
+
+		applySpiritCamHud();
 
 		if (!SPDSettings.intro() &&
 				Rankings.INSTANCE.gamesPlayed() > 0 &&
@@ -1082,6 +1097,26 @@ public class GameScene extends PixelScene {
 	private boolean tagLoot      = false;
 	private boolean tagAction    = false;
 	private boolean tagResume    = false;
+
+	/** Hide gameplay HUD while Spirit Cam is active; show the spectate banner. */
+	private void applySpiritCamHud() {
+		boolean spectate = PlayAlongService.isSpectating();
+		if (toolbar != null) toolbar.visible = toolbar.active = !spectate && !SPDSettings.intro();
+		if (status != null) status.visible = status.active = !spectate && !SPDSettings.intro();
+		if (inventory != null) inventory.visible = inventory.active = !spectate && invVisible;
+		if (attack != null) attack.visible = attack.active = !spectate;
+		if (loot != null) loot.visible = loot.active = !spectate;
+		if (action != null) action.visible = action.active = !spectate;
+		if (resume != null) resume.visible = resume.active = !spectate;
+		if (danger != null) danger.visible = danger.active = !spectate;
+		if (spiritCamBanner != null) {
+			spiritCamBanner.visible = spiritCamBanner.active = spectate;
+		}
+	}
+
+	public PlayAlongGhostLayer playAlongGhostLayer() {
+		return playAlongGhosts;
+	}
 
 	/** Re-applies toolbar and inventory bounds from current common insets (keeps them in sync with margins). */
 	public static void layoutToolbarAndInventory() {

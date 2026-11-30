@@ -105,10 +105,9 @@ import java.util.Locale;
 
 /**
  * Play Along catch-up: a new racer who drops in after Dalton has killed a region boss
- * starts on the first floor of that region with a geared kit, and cannot go back up.
- * The kit includes the containers a normal run would already own by the host's depth.
- * Weapon and armor are +1 to +4. City and the halls also equip either two artifacts
- * and a ring, or two rings and an artifact.
+ * starts on the first floor of that region with a scrambled copy of the host's kit,
+ * and cannot go back up. The kit keeps host upgrades and stack sizes, rerolls types,
+ * and includes the containers a normal run would already own by the host's depth.
  * If Dalton is already climbing out with the Amulet, the drop-in starts on his floor
  * in that same ascent instead of a fresh descending run. The upstairs seal stays.
  */
@@ -195,6 +194,7 @@ public final class PlayAlongCatchup {
 		info.catchupBoss = lastBossId();
 		info.catchupEpoch = epoch;
 		info.catchupConfig = cfg.toJson();
+		info.catchupKit = PlayAlongCatchupKit.snapshot(Dungeon.hero);
 	}
 
 	public static String lastBossId() {
@@ -252,7 +252,7 @@ public final class PlayAlongCatchup {
 			System.out.println("[PlayAlongCatchup] " + session.sessionId + " already caught up this session");
 			return;
 		}
-		pending = new Offer(boss, cfg, session.sessionId, session.catchupEpoch);
+		pending = new Offer(boss, cfg, session.sessionId, session.catchupEpoch, session.catchupKit);
 	}
 
 	/**
@@ -272,9 +272,10 @@ public final class PlayAlongCatchup {
 		try {
 			Hero hero = Dungeon.hero;
 			Row row = offer.config.row(offer.boss);
-			applyKit(hero, offer.boss, row, offer.config);
+			int joinFloor = ascent.active ? ascent.spawnDepth : clamp(row.spawnFloor, 2, 24);
+			applyKit(hero, offer.boss, row, offer.config, offer.kit, offer.sessionId, joinFloor);
 			active = true;
-			spawnDepth = ascent.active ? ascent.spawnDepth : clamp(row.spawnFloor, 2, 24);
+			spawnDepth = joinFloor;
 			bossId = offer.boss;
 			rewardsUnlocked = !offer.config.expRewardsAfterFirstFloor;
 			Dungeon.depth = spawnDepth;
@@ -452,17 +453,9 @@ public final class PlayAlongCatchup {
 		StringBuilder sb = new StringBuilder();
 		sb.append("Catch-up after ").append(label(boss));
 		sb.append(": floor ").append(row.spawnFloor);
-		sb.append(", lvl ").append(row.level);
-		sb.append(", STR ").append(row.str);
-		sb.append(", ").append(upgradeScrollsGranted(row.sou)).append(" SoU");
-		sb.append(", tier ").append(row.weaponTier).append("/").append(row.armorTier);
-		sb.append(" weapon/armor, +0 wand or ring, healing, food, identify, ");
-		sb.append(bagList(bagProgressDepth(PlayAlongService.getHostDepth(), row.spawnFloor, boss)));
-		sb.append(".");
-		String bonus = combinedBonus(cfg, row);
-		if (!bonus.isEmpty()) {
-			sb.append(" Bonus: ").append(bonus).append(".");
-		}
+		sb.append(", scrambled copy of the host kit (same upgrades and stack sizes, new types)");
+		sb.append(", bags [").append(bagList(bagProgressDepth(PlayAlongService.getHostDepth(), row.spawnFloor, boss)));
+		sb.append("], potion/scroll IDs by depth.");
 		return sb.toString();
 	}
 
@@ -470,34 +463,17 @@ public final class PlayAlongCatchup {
 	public static String debugReport() {
 		StringBuilder sb = new StringBuilder();
 		String[] bosses = new String[]{"goo", "tengu", "dm300", "king"};
-		HeroClass cls = Dungeon.hero != null && Dungeon.hero.heroClass != null
-				? Dungeon.hero.heroClass : HeroClass.WARRIOR;
 		for (String boss : bosses) {
 			Row row = current().row(boss);
 			sb.append(label(boss)).append(": floor ").append(row.spawnFloor);
-			sb.append(" lvl ").append(row.level);
-			sb.append(" STR ").append(row.str);
-			sb.append(" SoU x").append(upgradeScrollsGranted(row.sou));
-			sb.append(" weapon ").append(weaponName(cls, row.weaponTier));
-			sb.append(" armor ").append(armorName(row.armorTier));
-			sb.append(" sigil lvl ").append(Math.max(0, (row.level - 1) / 2));
-			String bonus = combinedBonus(current(), row);
-			if (!bonus.isEmpty()) {
-				List<Parsed> parsed = PlayAlongCatchupItems.parse(bonus, current().allowArtifacts);
-				sb.append(" bonus");
-				for (Parsed p : parsed) {
-					sb.append(" [");
-					if (p.skipped) sb.append("skip ").append(p.token);
-					else sb.append(p.name).append(" x").append(p.quantity).append(" +").append(p.upgrade);
-					sb.append("]");
-				}
-			}
-			sb.append("\n");
+			sb.append(" host-kit scramble, IDs ");
+			sb.append(Math.round(100f * PlayAlongCatchupKit.identifyShare(row.spawnFloor)));
+			sb.append("%\n");
 		}
 		return sb.toString().trim();
 	}
 
-	/** Debug runs only: put one region's kit on the current hero. */
+	/** Debug runs only: snapshot the current hero, then scramble that kit onto them. */
 	public static String debugApply(String boss) {
 		if (!DeviceCompat.isDebug() && (Dungeon.hero == null || !Dungeon.debugRun)) {
 			return "ERR:Catch-up test heroes are debug-mode only";
@@ -506,9 +482,11 @@ public final class PlayAlongCatchup {
 		String id = boss == null ? "" : boss.trim().toLowerCase(Locale.ROOT);
 		if (!current().hasBoss(id)) return "ERR:Unknown region " + boss;
 		try {
-			applyKit(Dungeon.hero, id, current().row(id), current());
+			PlayAlongCatchupKit.CatchupKit snap = PlayAlongCatchupKit.snapshot(Dungeon.hero);
+			Row row = current().row(id);
+			applyKit(Dungeon.hero, id, row, current(), snap, "debug", row.spawnFloor);
 			active = true;
-			spawnDepth = current().row(id).spawnFloor;
+			spawnDepth = row.spawnFloor;
 			bossId = id;
 			rewardsUnlocked = !current().expRewardsAfterFirstFloor;
 			for (int floor = 1; floor < spawnDepth; floor++) {
@@ -558,7 +536,21 @@ public final class PlayAlongCatchup {
 		ascentMirror = sub.getBoolean("ascent");
 	}
 
-	private static void applyKit(Hero hero, String boss, Row row, Config cfg) {
+	private static void applyKit(Hero hero, String boss, Row row, Config cfg,
+			PlayAlongCatchupKit.CatchupKit kit, String sessionId, int spawnFloor) {
+		int bagDepth = bagProgressDepth(PlayAlongService.getHostDepth(), row.spawnFloor, boss);
+		int idFloor = clamp(spawnFloor, 1, 26);
+		if (kit != null && kit.hasContent()) {
+			long seed = PlayAlongCatchupKit.scrambleSeed(sessionId, PlayAlongService.getLocalUserId());
+			PlayAlongCatchupKit.apply(hero, kit, boss, idFloor, bagDepth, seed);
+			kitSummary = describeScrambledKit(hero, boss, row, bagDepth, kit, idFloor);
+			return;
+		}
+		applyLegacyKit(hero, boss, row, cfg, bagDepth);
+	}
+
+	/** Fallback when the join packet had no host kit snapshot. */
+	private static void applyLegacyKit(Hero hero, String boss, Row row, Config cfg, int bagDepth) {
 		hero.setLevelForDebug(row.level);
 		hero.STR = clamp(row.str, 10, 20);
 		hero.updateHT(false);
@@ -601,10 +593,6 @@ public final class PlayAlongCatchup {
 		}
 
 		raiseSignature(hero);
-
-		// Bags before consumables so scrolls, potions, and thrown weapons collect into them.
-		// These are the containers earlier shops sell; the way back up is sealed.
-		int bagDepth = bagProgressDepth(PlayAlongService.getHostDepth(), row.spawnFloor, boss);
 		ensureBags(hero.belongings.backpack, bagDepth);
 
 		int souCount = upgradeScrollsGranted(row.sou);
@@ -940,6 +928,27 @@ public final class PlayAlongCatchup {
 				? "starts after you go down." : "is on.");
 	}
 
+	private static String describeScrambledKit(Hero hero, String boss, Row row, int bagDepth,
+			PlayAlongCatchupKit.CatchupKit kit, int idFloor) {
+		String weapon = hero.belongings.weapon != null
+				? hero.belongings.weapon.getClass().getSimpleName() + "+" + hero.belongings.weapon.level()
+				: "none";
+		String armor = hero.belongings.armor != null
+				? hero.belongings.armor.getClass().getSimpleName() + "+" + hero.belongings.armor.level()
+				: "none";
+		int gearCount = kit.gear == null ? 0 : kit.gear.size();
+		int stackCount = kit.stacks == null ? 0 : kit.stacks.size();
+		return "Catch-up (" + label(boss) + "): floor " + row.spawnFloor
+				+ ", level " + hero.lvl + ", STR " + hero.STR
+				+ ", scrambled host kit (" + gearCount + " gear, " + stackCount + " stacks), "
+				+ weapon + " / " + armor
+				+ ", bags [" + bagList(bagDepth) + "]"
+				+ ", IDs " + Math.round(100f * PlayAlongCatchupKit.identifyShare(idFloor)) + "%"
+				+ ". Upstairs is sealed. Donor EXP "
+				+ (current().expRewardsAfterFirstFloor && !rewardsUnlocked
+				? "starts after you go down." : "is on.");
+	}
+
 	/**
 	 * Containers a normal run already owns by {@code depth}.
 	 * The hero starts with a velvet pouch. Shops on 6, 11, and 16 each sell one more,
@@ -1255,12 +1264,15 @@ public final class PlayAlongCatchup {
 		final Config config;
 		final String sessionId;
 		final int epoch;
+		final PlayAlongCatchupKit.CatchupKit kit;
 
-		Offer(String boss, Config config, String sessionId, int epoch) {
+		Offer(String boss, Config config, String sessionId, int epoch,
+				PlayAlongCatchupKit.CatchupKit kit) {
 			this.boss = boss;
 			this.config = config;
 			this.sessionId = sessionId == null ? "" : sessionId;
 			this.epoch = epoch;
+			this.kit = kit;
 		}
 	}
 

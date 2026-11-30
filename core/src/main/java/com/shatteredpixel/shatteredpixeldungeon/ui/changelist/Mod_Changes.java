@@ -33,6 +33,7 @@ public class Mod_Changes {
 
 	public static void addAllChanges( ArrayList<ChangeInfo> changeInfos ){
 		addOverview(changeInfos);
+		add_v4_0_3_QoL_32(changeInfos);
 		add_v4_0_3_QoL_31(changeInfos);
 		add_v4_0_3_QoL_30(changeInfos);
 		add_v4_0_3_QoL_29(changeInfos);
@@ -80,6 +81,33 @@ public class Mod_Changes {
 
 		changes.addButton( new ChangeButton(Icons.get(Icons.JOURNAL), "Journal Fill",
 				"**-** Fresh installs and wiped journals get a one-time full catalog / bestiary / documents fill"));
+	}
+
+	private static void add_v4_0_3_QoL_32( ArrayList<ChangeInfo> changeInfos ) {
+		ChangeInfo changes = new ChangeInfo("4.0.3-QoL-32", true, "");
+		changes.hardlight(Window.TITLE_COLOR);
+		changeInfos.add(changes);
+
+		changes = new ChangeInfo(Messages.get(ChangesScene.class, "new"), false, null);
+		changes.hardlight(Window.TITLE_COLOR);
+		changeInfos.add(changes);
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.COMPASS), "Spirit Cam vision",
+				"**-** Spectators see the followed player's explored tiles and current sight (no more full magic-map)\n" +
+				"**-** Switch watch target with Tab, ghost click, or the Roster list; follow them between floors\n" +
+				"**-** Pan/zoom freely, then press the target button to lock the camera again\n" +
+				"**-** Spectate HUD hides your inventory/status and shows who you are watching"));
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.BACKPACK), "Scrambled Catch-up Kits",
+				"**-** Late drop-ins get a scrambled copy of the host's kit\n" +
+				"**-** Same tiers, upgrades, and stack sizes; potions, scrolls, and seeds roll a new type"));
+
+		changes = new ChangeInfo(Messages.get(ChangesScene.class, "changes"), false, null);
+		changes.hardlight(CharSprite.WARNING);
+		changeInfos.add(changes);
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.RANKINGS), "Shatter as a Guest",
+				"**-** Shatter stays available in a community room even if your own Dalton relay is still running"));
 	}
 
 	private static void add_v4_0_3_QoL_30( ArrayList<ChangeInfo> changeInfos ) {
