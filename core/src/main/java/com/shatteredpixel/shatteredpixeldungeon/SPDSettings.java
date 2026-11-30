@@ -227,6 +227,10 @@ public class SPDSettings extends GameSettings {
 	}
 
 	public static int interfaceSize(){
+		// Portrait broadcast FBO pass needs mobile chrome metrics without changing the saved setting.
+		if (com.shatteredpixel.shatteredpixeldungeon.utils.BroadcastViewport.forcePortraitMetrics()) {
+			return 0;
+		}
 		int size = getInt( KEY_UI_SIZE, DeviceCompat.isDesktop() ? 2 : 0 );
 		if (size > 0){
 			//force mobile UI if there is not enough space for full UI
@@ -723,6 +727,17 @@ public class SPDSettings extends GameSettings {
 
 	public static boolean transparentVoidEnabled() {
 		return getBoolean( KEY_TRANSPARENT_VOID, false );
+	}
+
+	/** Portrait broadcast viewport (desktop second window for OBS). Default off. */
+	public static final String KEY_BROADCAST_VIEWPORT = "broadcast_viewport";
+
+	public static void broadcastViewportEnabled( boolean value ) {
+		put( KEY_BROADCAST_VIEWPORT, value );
+	}
+
+	public static boolean broadcastViewportEnabled() {
+		return getBoolean( KEY_BROADCAST_VIEWPORT, false );
 	}
 
 	public static final String KEY_AUTO_TALENT_PLAN = "auto_talent_plan";

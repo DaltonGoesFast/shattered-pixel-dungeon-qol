@@ -64,9 +64,10 @@ public class SpiritCamBanner extends Component {
 		bg.y = y;
 		bg.size(width, height);
 
-		btnFollow.setRect(x + width - 20, y + (height - 16) / 2f, 16, 16);
-		label.maxWidth((int) (btnFollow.left() - x - 8));
-		label.setPos(x + 4, y + (height - label.height()) / 2f);
+		// Target button on the left so the banner can sit clear of the top-right menu.
+		btnFollow.setRect(x + 2, y + (height - 16) / 2f, 16, 16);
+		label.maxWidth((int) Math.max(40, width - 24));
+		label.setPos(btnFollow.right() + 4, y + (height - label.height()) / 2f);
 		PixelScene.align(label);
 	}
 

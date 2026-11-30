@@ -26,6 +26,7 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.TitleScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.WelcomeScene;
+import com.shatteredpixel.shatteredpixeldungeon.utils.BroadcastViewport;
 import com.shatteredpixel.shatteredpixeldungeon.utils.StreamingUI;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.audio.Music;
@@ -70,6 +71,9 @@ public class ShatteredPixelDungeon extends Game {
 			Gdx.gl.glClearColor(0, 0, 0, 1);
 		}
 		super.render();
+		if (DeviceCompat.isDesktop()) {
+			BroadcastViewport.renderAfterMain();
+		}
 	}
 	
 	@Override
@@ -87,7 +91,10 @@ public class ShatteredPixelDungeon extends Game {
 		Sample.INSTANCE.volume( SPDSettings.SFXVol()*SPDSettings.SFXVol()/100f );
 
 		Sample.INSTANCE.load( Assets.Sounds.all );
-		
+
+		if (DeviceCompat.isDesktop()) {
+			BroadcastViewport.applyEnabledFromSettings();
+		}
 	}
 
 	@Override
@@ -129,6 +136,9 @@ public class ShatteredPixelDungeon extends Game {
 			((PixelScene) scene).restoreWindows();
 		}
 		StreamingUI.notifyUIState();
+		if (DeviceCompat.isDesktop()) {
+			BroadcastViewport.onSceneChanged();
+		}
 	}
 	
 	@Override
@@ -163,6 +173,9 @@ public class ShatteredPixelDungeon extends Game {
 
 	@Override
 	public void destroy(){
+		if (DeviceCompat.isDesktop()) {
+			BroadcastViewport.disable();
+		}
 		super.destroy();
 		GameScene.endActorThread();
 	}

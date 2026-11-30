@@ -366,6 +366,9 @@ public class PixelScene extends Scene {
 	}
 
 	public static boolean landscape(){
+		if (com.shatteredpixel.shatteredpixeldungeon.utils.BroadcastViewport.forcePortraitMetrics()) {
+			return false;
+		}
 		return SPDSettings.interfaceSize() > 0 || Game.width > Game.height;
 	}
 

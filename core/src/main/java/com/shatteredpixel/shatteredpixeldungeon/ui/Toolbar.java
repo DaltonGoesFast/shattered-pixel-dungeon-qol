@@ -82,6 +82,15 @@ public class Toolbar extends Component {
 
 	private static Toolbar instance;
 
+	public static Toolbar getInstance() {
+		return instance;
+	}
+
+	/** Used when building a display-only broadcast toolbar without stealing the play instance. */
+	public static void setInstance( Toolbar t ) {
+		instance = t;
+	}
+
 	public enum Mode {
 		SPLIT,
 		GROUP,

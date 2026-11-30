@@ -125,6 +125,9 @@ public class GhostSprite extends Group implements Tweener.Listener, MovieClip.Li
 			if (shouldCameraFollow(state) && Camera.main != null) {
 				Camera.main.panFollow(body, 5f);
 			}
+			if (PlayAlongService.isWatchTarget(state) && PlayAlongService.isSpectating()) {
+				Dungeon.observe();
+			}
 		} else if (targetPos != currentTile) {
 			int fx = currentTile % Dungeon.level.width();
 			int tx = targetPos % Dungeon.level.width();
@@ -142,6 +145,9 @@ public class GhostSprite extends Group implements Tweener.Listener, MovieClip.Li
 			add(motion);
 			if (shouldCameraFollow(state) && Camera.main != null) {
 				Camera.main.panFollow(body, 20f);
+			}
+			if (PlayAlongService.isWatchTarget(state) && PlayAlongService.isSpectating()) {
+				Dungeon.observe();
 			}
 		}
 

@@ -111,6 +111,25 @@ public class Camera extends Gizmo {
 		c.fullScreen = true;
 		return c;
 	}
+
+	/**
+	 * Override the projection surface used by {@link #updateMatrix()}.
+	 * Used for offscreen / alternate-viewport renders (e.g. portrait broadcast FBO).
+	 * Call {@link #restoreProjectionSurface()} when finished.
+	 */
+	public static void setProjectionSurface( int width, int height ) {
+		if (width <= 0 || height <= 0) return;
+		invW2 = 2f / width;
+		invH2 = 2f / height;
+	}
+
+	/** Restore projection surface to the main {@link Game} window size. */
+	public static void restoreProjectionSurface() {
+		if (Game.width > 0 && Game.height > 0) {
+			invW2 = 2f / Game.width;
+			invH2 = 2f / Game.height;
+		}
+	}
 	
 	public Camera( int x, int y, int width, int height, float zoom ) {
 		

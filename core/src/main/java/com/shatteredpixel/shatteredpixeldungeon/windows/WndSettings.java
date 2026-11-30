@@ -1664,6 +1664,7 @@ public class WndSettings extends WndTabbed {
 		OptionSlider optStreamingPort;
 		CheckBox chkObsChromaMasks;
 		CheckBox chkTransparentVoid;
+		CheckBox chkBroadcastViewport;
 		CheckBox chkTrainingExport;
 
 		@Override
@@ -1751,6 +1752,16 @@ public class WndSettings extends WndTabbed {
 				};
 				chkTransparentVoid.checked(SPDSettings.transparentVoidEnabled());
 				add(chkTransparentVoid);
+				chkBroadcastViewport = new CheckBox(Messages.get(DataTab.class, "broadcast_viewport")) {
+					@Override
+					protected void onClick() {
+						super.onClick();
+						SPDSettings.broadcastViewportEnabled(checked());
+						com.shatteredpixel.shatteredpixeldungeon.utils.BroadcastViewport.applyEnabledFromSettings();
+					}
+				};
+				chkBroadcastViewport.checked(SPDSettings.broadcastViewportEnabled());
+				add(chkBroadcastViewport);
 				chkTrainingExport = new CheckBox(Messages.get(DataTab.class, "training_export_enable")) {
 					@Override
 					protected void onClick() {
@@ -1792,6 +1803,8 @@ public class WndSettings extends WndTabbed {
 				pos = chkObsChromaMasks.bottom();
 				chkTransparentVoid.setRect(0, pos + GAP, width, BTN_HEIGHT);
 				pos = chkTransparentVoid.bottom();
+				chkBroadcastViewport.setRect(0, pos + GAP, width, BTN_HEIGHT);
+				pos = chkBroadcastViewport.bottom();
 				chkTrainingExport.setRect(0, pos + GAP, width, BTN_HEIGHT);
 				pos = chkTrainingExport.bottom();
 			}

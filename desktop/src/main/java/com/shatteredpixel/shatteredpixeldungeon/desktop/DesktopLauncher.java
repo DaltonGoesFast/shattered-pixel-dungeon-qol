@@ -234,6 +234,7 @@ public class DesktopLauncher {
 		if (SPDSettings.transparentVoidEnabled()) {
 			config.setTransparentFramebuffer(true);
 		}
+		com.shatteredpixel.shatteredpixeldungeon.utils.BroadcastViewport.setPresenter(new BroadcastPresenter());
 		new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport()), config);
 	}
 	private static void showCrashDialog(String title, String message, String fullLog) {

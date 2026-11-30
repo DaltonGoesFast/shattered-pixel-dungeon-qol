@@ -599,9 +599,8 @@ public class GameScene extends PixelScene {
 
 		spiritCamBanner = new SpiritCamBanner();
 		spiritCamBanner.camera = uiCamera;
-		float bannerW = Math.min(260, uiCamera.width - insets.left - insets.right - 8);
-		spiritCamBanner.setRect((uiCamera.width - bannerW) / 2f, screentop + 2, bannerW, SpiritCamBanner.preferredHeight());
 		add(spiritCamBanner);
+		layoutSpiritCamBanner();
 		applySpiritCamHud();
 
 		if (insets.bottom > 0){
@@ -1066,12 +1065,20 @@ public class GameScene extends PixelScene {
 		if (HudEditMode.isEditing()) {
 			cellSelector.enable( false );
 		} else {
-			cellSelector.enable(Dungeon.hero.ready);
+			// Spectators stay interactive for pan / ghost pick even when the local hero is dead.
+			cellSelector.enable(Dungeon.hero.ready || PlayAlongService.isSpectating());
 		}
 
-		if (playAlongHud != null && playAlongHud.visible && menu != null) {
-			float hudY = menu.top() + 22f + (danger != null && danger.visible ? danger.height() + 2f : 0f);
+		if (playAlongHud != null && playAlongHud.visible && menu != null && !PlayAlongService.isSpectating()) {
+			// TAG chrome docks to the right edge (same as DangerIndicator). Sit just under the menu bar.
+			float hudY = menu.top() + 21f + 2f;
+			if (danger != null && danger.visible) {
+				hudY = Math.max(hudY, danger.bottom() + 2f);
+			}
 			playAlongHud.setPos(menu.left() + MenuPane.WIDTH - playAlongHud.width(), hudY);
+		}
+		if (spiritCamBanner != null && spiritCamBanner.visible) {
+			layoutSpiritCamBanner();
 		}
 
 		if (!toDestroy.isEmpty()) {
@@ -1109,9 +1116,30 @@ public class GameScene extends PixelScene {
 		if (action != null) action.visible = action.active = !spectate;
 		if (resume != null) resume.visible = resume.active = !spectate;
 		if (danger != null) danger.visible = danger.active = !spectate;
+		// CAM badge duplicates the banner and was overlapping the menu icons.
+		if (playAlongHud != null && spectate) {
+			playAlongHud.visible = playAlongHud.active = false;
+		}
 		if (spiritCamBanner != null) {
 			spiritCamBanner.visible = spiritCamBanner.active = spectate;
+			if (spectate) {
+				layoutSpiritCamBanner();
+			}
 		}
+	}
+
+	private void layoutSpiritCamBanner() {
+		if (spiritCamBanner == null) return;
+		RectF insets = getCommonInsets();
+		float top = Game.platform.getSafeInsets(PlatformSupport.INSET_LRG).scale(1f / defaultZoom).top;
+		if (top == 0 && SPDSettings.interfaceSize() == 0) {
+			top = -1f;
+		}
+		float menuReserve = MenuPane.WIDTH + 10f + insets.right;
+		float left = insets.left + 4f;
+		float maxW = Math.max(120f, uiCamera.width - left - menuReserve);
+		float bannerW = Math.min(200f, maxW);
+		spiritCamBanner.setRect(left, top + 2, bannerW, SpiritCamBanner.preferredHeight());
 	}
 
 	public PlayAlongGhostLayer playAlongGhostLayer() {
@@ -1767,6 +1795,12 @@ public class GameScene extends PixelScene {
 			if (HudLayout.isActive()) layoutHud();
 			else layoutTags();
 		}
+	}
+
+	/** Iterate top-level scene members (for broadcast viewport HUD/window pass). */
+	public Gizmo memberAt( int i ) {
+		if (members == null || i < 0 || i >= length) return null;
+		return members.get( i );
 	}
 
 	public StatusPane statusPane() { return status; }

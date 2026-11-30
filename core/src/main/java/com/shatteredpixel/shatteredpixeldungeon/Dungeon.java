@@ -1022,15 +1022,26 @@ public class Dungeon {
 			return;
 		}
 
-		// Spirit Cam uses the watched player's masks — do not overwrite with the hidden local hero.
+		// Spirit Cam: light from the watched ghost. Remote vision_state still overwrites masks when it arrives.
+		int observePos = hero.pos;
 		if (com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.isSpectating()) {
-			return;
+			com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.GhostState watched =
+					com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.getWatchedGhost();
+			if (watched == null || watched.depth != depth || watched.branch != branch) {
+				GameScene.updateFog();
+				return;
+			}
+			observePos = Math.max(0, Math.min(level.length() - 1, watched.pos));
+			int savedPos = hero.pos;
+			hero.pos = observePos;
+			level.updateFieldOfView(hero, level.heroFOV);
+			hero.pos = savedPos;
+		} else {
+			level.updateFieldOfView(hero, level.heroFOV);
 		}
-		
-		level.updateFieldOfView(hero, level.heroFOV);
 
-		int x = hero.pos % level.width();
-		int y = hero.pos / level.width();
+		int x = observePos % level.width();
+		int y = observePos / level.width();
 	
 		//left, right, top, bottom
 		int l = Math.max( 0, x - dist );
@@ -1050,7 +1061,10 @@ public class Dungeon {
 
 		//always visit adjacent tiles, even if they aren't seen
 		for (int i : PathFinder.NEIGHBOURS9){
-			level.visited[hero.pos+i] = true;
+			int cell = observePos + i;
+			if (cell >= 0 && cell < level.length()) {
+				level.visited[cell] = true;
+			}
 		}
 	
 		GameScene.updateFog(l, t, width, height);
@@ -1134,7 +1148,9 @@ public class Dungeon {
 			}
 		}
 
-		com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.publishLocalVision(false);
+		if (!com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.isSpectating()) {
+			com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.publishLocalVision(false);
+		}
 
 		GameScene.afterObserve();
 	}

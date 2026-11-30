@@ -60,6 +60,7 @@ public class DesktopWindowListener implements Lwjgl3WindowListener {
 		// Watchdog is a last resort only if the process never exits on its own.
 		Thread cleanup = new Thread(() -> {
 			try {
+				com.shatteredpixel.shatteredpixeldungeon.utils.BroadcastViewport.disable();
 				TrainingExportBootstrapper.stop();
 				StreamingBootstrapper.stop();
 				com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.stopHostServer();

@@ -2038,15 +2038,13 @@ public final class PlayAlongService {
 		}
 	}
 
-	/** Darken the floor until the watched player's vision_state arrives. */
+	/** Reset fog, then light a cone around the watched ghost (remote vision may refine later). */
 	public static void clearLocalVisionMasks() {
 		if (Dungeon.level == null) return;
 		java.util.Arrays.fill(Dungeon.level.visited, false);
 		java.util.Arrays.fill(Dungeon.level.mapped, false);
 		java.util.Arrays.fill(Dungeon.level.heroFOV, false);
-		if (Game.scene() instanceof GameScene) {
-			GameScene.updateFog();
-		}
+		Dungeon.observe();
 	}
 
 	public static void followHostFloor() {

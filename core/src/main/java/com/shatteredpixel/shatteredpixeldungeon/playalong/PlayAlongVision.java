@@ -182,6 +182,8 @@ public final class PlayAlongVision {
 		if (Game.scene() instanceof GameScene) {
 			GameScene.updateFog();
 		}
+		// Keep a live cone around the ghost even after a full remote snapshot.
+		Dungeon.observe();
 	}
 
 	private static void discoverSeenSecrets(Level level, boolean[] visited, boolean[] mapped, boolean[] fov) {

@@ -33,6 +33,7 @@ public class Mod_Changes {
 
 	public static void addAllChanges( ArrayList<ChangeInfo> changeInfos ){
 		addOverview(changeInfos);
+		add_v4_0_3_QoL_33(changeInfos);
 		add_v4_0_3_QoL_32(changeInfos);
 		add_v4_0_3_QoL_31(changeInfos);
 		add_v4_0_3_QoL_30(changeInfos);
@@ -81,6 +82,30 @@ public class Mod_Changes {
 
 		changes.addButton( new ChangeButton(Icons.get(Icons.JOURNAL), "Journal Fill",
 				"**-** Fresh installs and wiped journals get a one-time full catalog / bestiary / documents fill"));
+	}
+
+	private static void add_v4_0_3_QoL_33( ArrayList<ChangeInfo> changeInfos ) {
+		ChangeInfo changes = new ChangeInfo("4.0.3-QoL-33", true, "");
+		changes.hardlight(Window.TITLE_COLOR);
+		changeInfos.add(changes);
+
+		changes = new ChangeInfo(Messages.get(ChangesScene.class, "new"), false, null);
+		changes.hardlight(Window.TITLE_COLOR);
+		changeInfos.add(changes);
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.DISPLAY), "Portrait Broadcast Window",
+				"**-** Settings → Data → **Portrait broadcast window (OBS)** opens a second 1080×1920 window\n" +
+				"**-** Window Capture that window; the play window stays landscape\n" +
+				"**-** Broadcast shows mobile status and toolbar, centered on the play camera\n" +
+				"**-** Closing the broadcast window turns the setting off"));
+
+		changes = new ChangeInfo(Messages.get(ChangesScene.class, "changes"), false, null);
+		changes.hardlight(CharSprite.WARNING);
+		changeInfos.add(changes);
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.COMPASS), "Spirit Cam",
+				"**-** Follow button sits on the left so it stays clear of the top-right menu\n" +
+				"**-** Spectators keep a sight cone around the watched player"));
 	}
 
 	private static void add_v4_0_3_QoL_32( ArrayList<ChangeInfo> changeInfos ) {
