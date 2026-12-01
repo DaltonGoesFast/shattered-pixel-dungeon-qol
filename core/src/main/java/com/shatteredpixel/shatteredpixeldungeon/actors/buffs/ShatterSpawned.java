@@ -35,8 +35,19 @@ public class ShatterSpawned extends Buff {
 		revivePersists = true;
 	}
 
+	/** White champion aura, same ray treatment as a chat-spawned mob. */
+	private static final int AURA_COLOR = 0xFFFFFF;
+	private static final int AURA_RAYS = 5;
+
 	@Override
 	public int icon() {
 		return BuffIndicator.NONE;
+	}
+
+	@Override
+	public void fx(boolean on) {
+		if (target.sprite == null) return;
+		if (on) target.sprite.aura(AURA_COLOR, AURA_RAYS);
+		else target.sprite.clearAura(AURA_COLOR);
 	}
 }

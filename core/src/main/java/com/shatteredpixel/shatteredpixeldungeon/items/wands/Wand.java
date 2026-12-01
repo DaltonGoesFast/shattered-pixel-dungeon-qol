@@ -469,6 +469,14 @@ public abstract class Wand extends Item {
 		return 1;
 	}
 	
+	/** Point wand FX at the hero zapper without replacing curItem. False if that sprite is gone. */
+	public boolean bindFxUser(Char user) {
+		if (user instanceof Hero) {
+			curUser = (Hero) user;
+		}
+		return curUser != null && curUser.sprite != null && curUser.sprite.parent != null;
+	}
+
 	public void fx(Ballistica bolt, Callback callback) {
 		MagicMissile.boltFromChar( curUser.sprite.parent,
 				MagicMissile.MAGIC_MISSILE,

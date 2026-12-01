@@ -398,6 +398,11 @@ public class CursedWand {
 			if (wand == null){
 				wand = (Wand)Generator.randomUsingDefaults(Generator.Category.WAND);
 			}
+			// wand.fx reads Item.curUser, not the zapper passed in. Skip the visual if that sprite is gone.
+			if (!wand.bindFxUser(user)) {
+				callback.call();
+				return;
+			}
 			wand.fx(bolt, callback);
 		}
 

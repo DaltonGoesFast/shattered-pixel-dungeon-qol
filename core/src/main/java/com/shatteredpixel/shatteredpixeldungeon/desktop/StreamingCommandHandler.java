@@ -696,6 +696,14 @@ public final class StreamingCommandHandler {
 	}
 
 	public static String handleSpawnTrap(String username, String forcedTrapClassName) {
+		return handleSpawnTrap(username, forcedTrapClassName, 1, false);
+	}
+
+	/**
+	 * @param count how many traps to place
+	 * @param cluster when true, fill the nearest open tiles instead of a random tile in the radius
+	 */
+	public static String handleSpawnTrap(String username, String forcedTrapClassName, int count, boolean cluster) {
 		if (Dungeon.hero == null || Dungeon.level == null)
 			return "ERR:Not in an active run (title/menu)";
 		if (!(ShatteredPixelDungeon.scene() instanceof GameScene))
@@ -729,22 +737,41 @@ public final class StreamingCommandHandler {
 		if (candidates.isEmpty())
 			return "ERR:No space to place trap (hero surrounded or no valid tiles)";
 
-		int cell = Random.element(candidates);
-		Class<? extends Trap> trapClass = resolveClass(forcedTrapClassName, Trap.class);
-		if (trapClass == null || TRAP_BLACKLIST.contains(trapClass)) {
-			trapClass = Random.element(allowed);
+		int want = Math.max(1, count);
+		StringBuilder names = new StringBuilder();
+		Class<? extends Trap> lastClass = null;
+		int placed = 0;
+		while (placed < want && !candidates.isEmpty()) {
+			int cell = cluster ? takeClosestCell(candidates, heroPos) : Random.element(candidates);
+			if (!cluster) candidates.remove(Integer.valueOf(cell));
+
+			Class<? extends Trap> trapClass = resolveClass(forcedTrapClassName, Trap.class);
+			if (trapClass == null || TRAP_BLACKLIST.contains(trapClass)) {
+				trapClass = Random.element(allowed);
+			}
+			Trap trap = Reflection.newInstance(trapClass);
+			if (trap == null) break;
+			trap.reveal();
+
+			Level.set(cell, Terrain.TRAP);
+			Dungeon.level.setTrap(trap, cell);
+
+			lastClass = trapClass;
+			if (names.length() > 0) names.append(", ");
+			names.append(trap.name());
+			placed++;
 		}
-		Trap trap = Reflection.newInstance(trapClass);
-		trap.reveal();
+		if (placed == 0 || lastClass == null)
+			return "ERR:No space to place trap (hero surrounded or no valid tiles)";
 
-		Level.set(cell, Terrain.TRAP);
-		Dungeon.level.setTrap(trap, cell);
-
-		lastRolledClass = trapClass.getName();
-		String trapName = trap.name();
+		lastRolledClass = lastClass.getName();
 		String chatter = (username != null && !username.isEmpty()) ? username : "Chat";
-		GLog.w(Messages.get(StreamingCommandHandler.class, "chat_trap"), chatter, trapName);
-		return trapName;
+		if (placed == 1) {
+			GLog.w(Messages.get(StreamingCommandHandler.class, "chat_trap"), chatter, names.toString());
+		} else {
+			GLog.w(Messages.get(StreamingCommandHandler.class, "chat_traps"), chatter, names.toString());
+		}
+		return names.toString();
 	}
 
 	/** Plant a random seed near the hero. Only works when Barren Land is OFF. Returns plant/seed name on success, ERR:... on failure. */
@@ -820,6 +847,14 @@ public final class StreamingCommandHandler {
 	}
 
 	public static String handleSpawnBomb(String username, String forcedBombClassName) {
+		return handleSpawnBomb(username, forcedBombClassName, 1, false);
+	}
+
+	/**
+	 * @param count how many lit bombs to drop
+	 * @param cluster when true, fill the nearest open tiles. A bomb's blast is 1 tile, so a distant drop is a free sidestep.
+	 */
+	public static String handleSpawnBomb(String username, String forcedBombClassName, int count, boolean cluster) {
 		if (Dungeon.hero == null || Dungeon.level == null)
 			return "ERR:Not in an active run (title/menu)";
 		if (!(ShatteredPixelDungeon.scene() instanceof GameScene))
@@ -846,25 +881,58 @@ public final class StreamingCommandHandler {
 		if (candidates.isEmpty())
 			return "ERR:No space to drop bomb (hero surrounded or no valid tiles)";
 
-		int cell = Random.element(candidates);
-		Class<? extends Bomb> bombClass = resolveClass(forcedBombClassName, Bomb.class);
-		if (bombClass == null) {
-			int idx = Random.chances(CHAT_BOMB_WEIGHTS);
-			bombClass = CHAT_BOMB_CLASSES[idx];
+		int want = Math.max(1, count);
+		StringBuilder names = new StringBuilder();
+		Class<? extends Bomb> lastClass = null;
+		int placed = 0;
+		while (placed < want && !candidates.isEmpty()) {
+			int cell = cluster ? takeClosestCell(candidates, heroPos) : Random.element(candidates);
+			if (!cluster) candidates.remove(Integer.valueOf(cell));
+
+			Class<? extends Bomb> bombClass = resolveClass(forcedBombClassName, Bomb.class);
+			if (bombClass == null) {
+				int idx = Random.chances(CHAT_BOMB_WEIGHTS);
+				bombClass = CHAT_BOMB_CLASSES[idx];
+			}
+			Bomb bomb = Reflection.newInstance(bombClass);
+			if (bomb == null) break;
+
+			// Light fuse before drop so ItemSprite.link → view(heap) reads glowing() with fuse set (same order as Bomb.onThrow).
+			bomb.startFuseAfterDrop(cell);
+			Dungeon.level.drop(bomb, cell).sprite.drop();
+
+			lastClass = bombClass;
+			if (names.length() > 0) names.append(", ");
+			names.append(bomb.name());
+			placed++;
 		}
-		Bomb bomb = Reflection.newInstance(bombClass);
-		if (bomb == null)
+		if (placed == 0 || lastClass == null)
 			return "ERR:Failed to create bomb";
 
-		// Light fuse before drop so ItemSprite.link → view(heap) reads glowing() with fuse set (same order as Bomb.onThrow).
-		bomb.startFuseAfterDrop(cell);
-		Dungeon.level.drop(bomb, cell).sprite.drop();
-
-		lastRolledClass = bombClass.getName();
-		String bombName = bomb.name();
+		lastRolledClass = lastClass.getName();
 		String chatter = (username != null && !username.isEmpty()) ? username : "Chat";
-		GLog.w(Messages.get(StreamingCommandHandler.class, "chat_bomb"), chatter, bombName);
-		return bombName;
+		if (placed == 1) {
+			GLog.w(Messages.get(StreamingCommandHandler.class, "chat_bomb"), chatter, names.toString());
+		} else {
+			GLog.w(Messages.get(StreamingCommandHandler.class, "chat_bombs"), chatter, names.toString());
+		}
+		return names.toString();
+	}
+
+	/** Remove and return a random cell tied for closest to {@code heroPos}. */
+	private static int takeClosestCell(ArrayList<Integer> candidates, int heroPos) {
+		int best = Integer.MAX_VALUE;
+		for (int c : candidates) {
+			int d = Dungeon.level.distance(heroPos, c);
+			if (d < best) best = d;
+		}
+		ArrayList<Integer> closest = new ArrayList<>();
+		for (int c : candidates) {
+			if (Dungeon.level.distance(heroPos, c) == best) closest.add(c);
+		}
+		int cell = Random.element(closest);
+		candidates.remove(Integer.valueOf(cell));
+		return cell;
 	}
 
 	/** Result of a chat transmute for WebSocket clients (includes original item name). */
@@ -1220,7 +1288,7 @@ public final class StreamingCommandHandler {
 		final boolean posOnlyFinal = positiveOnly;
 		final int rarity = outRarity[0];
 
-		chosenEffect.FX(wand, Dungeon.hero, bolt, new Callback() {
+		Callback apply = new Callback() {
 			@Override
 			public void call() {
 				if (rngSeed != 0L) Random.pushGenerator(rngSeed);
@@ -1239,7 +1307,13 @@ public final class StreamingCommandHandler {
 				lastBundleJson = null;
 				callback.onResult(true, effectName, rarity, null);
 			}
-		});
+		};
+		// Level transitions destroy the hero sprite before the next one is linked.
+		if (Dungeon.hero.sprite == null || Dungeon.hero.sprite.parent == null) {
+			apply.call();
+		} else {
+			chosenEffect.FX(wand, Dungeon.hero, bolt, apply);
+		}
 	}
 
 	/** Use a random scroll like +10 Unstable Spellbook. Returns scroll name on success, error message on failure. */
@@ -1304,6 +1378,22 @@ public final class StreamingCommandHandler {
 			Blindness.class, Weakness.class, Slow.class, Cripple.class,
 			Roots.class, Daze.class, Vulnerable.class
 	};
+
+	/** Shatter Debuff also rolls Hex and Degrade, which are not their own buttons. */
+	public static String rollShatterDebuffClassName() {
+		ArrayList<Class<? extends Buff>> pool = new ArrayList<>(java.util.Arrays.asList(CHAT_DEBUFFS));
+		pool.add(Hex.class);
+		pool.add(Degrade.class);
+		return Random.element(pool).getName();
+	}
+
+	/** Apply a Shatter debuff roll, including Hex and Degrade. */
+	public static String handleShatterDebuff(String username, String forcedClassName) {
+		Class<? extends Buff> debuffClass = resolveClass(forcedClassName, Buff.class);
+		if (debuffClass == Hex.class) return handleChatHex(username);
+		if (debuffClass == Degrade.class) return handleChatDegrade(username);
+		return handleChatDebuff(username, forcedClassName);
+	}
 
 	/** Apply a random buff to the hero. Returns buff name on success, ERR:... on failure. */
 	public static String handleChatBuff(String username) {

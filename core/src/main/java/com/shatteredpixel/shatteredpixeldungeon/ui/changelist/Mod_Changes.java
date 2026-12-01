@@ -33,6 +33,7 @@ public class Mod_Changes {
 
 	public static void addAllChanges( ArrayList<ChangeInfo> changeInfos ){
 		addOverview(changeInfos);
+		add_v4_0_3_QoL_34(changeInfos);
 		add_v4_0_3_QoL_33(changeInfos);
 		add_v4_0_3_QoL_32(changeInfos);
 		add_v4_0_3_QoL_31(changeInfos);
@@ -106,6 +107,33 @@ public class Mod_Changes {
 		changes.addButton( new ChangeButton(Icons.get(Icons.COMPASS), "Spirit Cam",
 				"**-** Follow button sits on the left so it stays clear of the top-right menu\n" +
 				"**-** Spectators keep a sight cone around the watched player"));
+	}
+
+	private static void add_v4_0_3_QoL_34( ArrayList<ChangeInfo> changeInfos ) {
+		ChangeInfo changes = new ChangeInfo("4.0.3-QoL-34", true, "");
+		changes.hardlight(Window.TITLE_COLOR);
+		changeInfos.add(changes);
+
+		changes = new ChangeInfo(Messages.get(ChangesScene.class, "new"), false, null);
+		changes.hardlight(Window.TITLE_COLOR);
+		changeInfos.add(changes);
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.RANKINGS), "Shatter Pressure",
+				"**-** Curse costs **12** charges, so a prison bank can no longer afford it (caves cap)\n" +
+				"**-** Trap places 1 trap in the sewers, then +1 per zone, on the nearest open tiles\n" +
+				"**-** **Spite** (3) drops a zone's worth of spite-pact bombs. **Bomb** stays one bomb\n" +
+				"**-** **Soul** (2) raises a soul wraith from your next natural kill\n" +
+				"**-** Spawn sends **2** hunting enemies; Champion stays one\n" +
+				"**-** Monsters sent by another racer wear a white champion aura\n" +
+				"**-** Hex and Degrade are no longer buttons. Debuff can roll either of them"));
+
+		changes = new ChangeInfo(Messages.get(ChangesScene.class, "changes"), false, null);
+		changes.hardlight(CharSprite.WARNING);
+		changeInfos.add(changes);
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.PREFS), "Fixes",
+				"**-** Hero remains only keep items that opt into bones\n" +
+				"**-** Cursed wand effects still resolve when the hero sprite is gone"));
 	}
 
 	private static void add_v4_0_3_QoL_32( ArrayList<ChangeInfo> changeInfos ) {

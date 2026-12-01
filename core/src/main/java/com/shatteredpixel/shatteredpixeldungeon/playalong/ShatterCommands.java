@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ShatterSoul;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ShatterSpawned;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
@@ -57,17 +58,17 @@ public final class ShatterCommands {
 	public static final String CMD_TRAP = "trap";
 	public static final String CMD_DEBUFF = "debuff";
 	public static final String CMD_SABOTAGE = "sabotage";
+	public static final String CMD_SOUL = "soul";
 	public static final String CMD_SPAWN = "spawn";
 	public static final String CMD_GAS = "gas";
+	public static final String CMD_SPITE = "spite";
 	public static final String CMD_BOMB = "bomb";
-	public static final String CMD_HEX = "hex";
-	public static final String CMD_DEGRADE = "degrade";
 	public static final String CMD_CURSE = "curse";
 	public static final String CMD_CHAMPION = "champion";
 
 	private static final String[] ORDERED_CMDS = {
-			CMD_TRAP, CMD_DEBUFF, CMD_SABOTAGE, CMD_SPAWN,
-			CMD_GAS, CMD_BOMB, CMD_HEX, CMD_DEGRADE,
+			CMD_TRAP, CMD_DEBUFF, CMD_SABOTAGE, CMD_SOUL,
+			CMD_SPAWN, CMD_GAS, CMD_SPITE, CMD_BOMB,
 			CMD_CURSE, CMD_CHAMPION
 	};
 
@@ -76,12 +77,12 @@ public final class ShatterCommands {
 		COSTS.put(CMD_TRAP, 3);
 		COSTS.put(CMD_DEBUFF, 3);
 		COSTS.put(CMD_SABOTAGE, 4);
+		COSTS.put(CMD_SOUL, 2);
 		COSTS.put(CMD_SPAWN, 4);
 		COSTS.put(CMD_GAS, 5);
+		COSTS.put(CMD_SPITE, 3);
 		COSTS.put(CMD_BOMB, 5);
-		COSTS.put(CMD_HEX, 5);
-		COSTS.put(CMD_DEGRADE, 5);
-		COSTS.put(CMD_CURSE, 8);
+		COSTS.put(CMD_CURSE, 12);
 		COSTS.put(CMD_CHAMPION, 8);
 	}
 
@@ -147,6 +148,13 @@ public final class ShatterCommands {
 
 	public static int cap() {
 		return capForDeepestFloor(Statistics.deepestFloor);
+	}
+
+	/** Sewers 1, prison 2, caves 3, city 4, halls 5. */
+	public static int trapCountForDepth(int depth) {
+		int floor = Math.max(1, depth);
+		int zone = Math.min(4, (floor - 1) / 5);
+		return 1 + zone;
 	}
 
 	public static int charges() {
@@ -297,11 +305,11 @@ public final class ShatterCommands {
 			case CMD_TRAP: return "Trap";
 			case CMD_DEBUFF: return "Debuff";
 			case CMD_SABOTAGE: return "Sabotage";
+			case CMD_SOUL: return "Soul";
 			case CMD_SPAWN: return "Spawn";
 			case CMD_GAS: return "Gas";
+			case CMD_SPITE: return "Spite";
 			case CMD_BOMB: return "Bomb";
-			case CMD_HEX: return "Hex";
-			case CMD_DEGRADE: return "Degrade";
 			case CMD_CURSE: return "Curse";
 			case CMD_CHAMPION: return "Champion";
 			default: return cmd;
@@ -359,14 +367,14 @@ public final class ShatterCommands {
 				p.rolledClass = StreamingCommandHandler.rollTrapClassName();
 				break;
 			case CMD_DEBUFF:
-				p.rolledClass = StreamingCommandHandler.rollDebuffClassName();
+				p.rolledClass = StreamingCommandHandler.rollShatterDebuffClassName();
 				break;
 			case CMD_CHAMPION:
 				p.rolledClass = Random.element(CHAMPION_TYPES).getName();
 				break;
 			case CMD_SPAWN:
-			case CMD_HEX:
-			case CMD_DEGRADE:
+			case CMD_SOUL:
+			case CMD_SPITE:
 			case CMD_CURSE:
 			case CMD_SABOTAGE:
 				break;
@@ -407,17 +415,18 @@ public final class ShatterCommands {
 				case CMD_BOMB:
 					StreamingCommandHandler.handleSpawnBomb(p.username, p.rolledClass);
 					break;
+				case CMD_SPITE:
+					scatterSpite(p.username);
+					break;
 				case CMD_TRAP:
-					StreamingCommandHandler.handleSpawnTrap(p.username, p.rolledClass);
+					StreamingCommandHandler.handleSpawnTrap(p.username, null,
+							trapCountForDepth(Dungeon.depth), true);
+					break;
+				case CMD_SOUL:
+					markSoul(p.username);
 					break;
 				case CMD_DEBUFF:
-					StreamingCommandHandler.handleChatDebuff(p.username, p.rolledClass);
-					break;
-				case CMD_HEX:
-					StreamingCommandHandler.handleChatHex(p.username);
-					break;
-				case CMD_DEGRADE:
-					StreamingCommandHandler.handleChatDegrade(p.username);
+					StreamingCommandHandler.handleShatterDebuff(p.username, p.rolledClass);
 					break;
 				case CMD_CURSE:
 					StreamingCommandHandler.curseEquippedRandom(p.username, 0);
@@ -426,10 +435,10 @@ public final class ShatterCommands {
 					StreamingCommandHandler.handleChatSabotage(p.username, p.rolledClass);
 					break;
 				case CMD_SPAWN:
-					spawnFloorHostile(p.username, null);
+					spawnFloorHostiles(p.username, null, 2);
 					break;
 				case CMD_CHAMPION:
-					spawnFloorHostile(p.username, p.rolledClass);
+					spawnFloorHostiles(p.username, p.rolledClass, 1);
 					break;
 			}
 		} finally {
@@ -444,30 +453,12 @@ public final class ShatterCommands {
 		return s.toLowerCase(Locale.ROOT);
 	}
 
-	private static void spawnFloorHostile(String username, String forcedChampClassName) {
+	private static void spawnFloorHostiles(String username, String forcedChampClassName, int count) {
 		Hero hero = Dungeon.hero;
 		if (hero == null || Dungeon.level == null) return;
 
 		ArrayList<Class<? extends Mob>> rotation = MobSpawner.getMobRotation(Dungeon.depth);
 		if (rotation == null || rotation.isEmpty()) return;
-		Class<? extends Mob> mobClass = Random.element(rotation);
-		Mob mob = Reflection.newInstance(mobClass);
-		if (mob == null) return;
-
-		Buff.affect(mob, ShatterSpawned.class);
-		if (forcedChampClassName != null && !forcedChampClassName.isEmpty()) {
-			Class<? extends ChampionEnemy> champClass = null;
-			Class<?> raw = Reflection.forName(forcedChampClassName);
-			if (raw != null && ChampionEnemy.class.isAssignableFrom(raw)) {
-				@SuppressWarnings("unchecked")
-				Class<? extends ChampionEnemy> cast = (Class<? extends ChampionEnemy>) raw;
-				champClass = cast;
-			}
-			if (champClass == null) {
-				champClass = Random.element(CHAMPION_TYPES);
-			}
-			Buff.affect(mob, champClass);
-		}
 
 		int heroPos = hero.pos;
 		boolean[] spawnPassable = new boolean[Dungeon.level.length()];
@@ -482,22 +473,99 @@ public final class ShatterCommands {
 			if (d < 1 || d > SPAWN_RADIUS) continue;
 			if (Actor.findChar(p) != null) continue;
 			if (!Dungeon.level.passable[p] && !Dungeon.level.avoid[p]) continue;
-			if (Char.hasProp(mob, Char.Property.LARGE) && !Dungeon.level.openSpace[p]) continue;
 			candidates.add(p);
 		}
 		if (candidates.isEmpty()) return;
 
-		int cell = Random.element(candidates);
-		if (mob.state != mob.PASSIVE) {
-			mob.state = mob.WANDERING;
+		boolean champion = forcedChampClassName != null && !forcedChampClassName.isEmpty();
+		ArrayList<String> labels = new ArrayList<>();
+		int want = Math.max(1, count);
+		for (int n = 0; n < want && !candidates.isEmpty(); n++) {
+			Class<? extends Mob> mobClass = Random.element(rotation);
+			Mob mob = Reflection.newInstance(mobClass);
+			if (mob == null) continue;
+
+			ArrayList<Integer> pool = candidates;
+			if (Char.hasProp(mob, Char.Property.LARGE)) {
+				pool = new ArrayList<>();
+				for (int cell : candidates) {
+					if (Dungeon.level.openSpace[cell]) pool.add(cell);
+				}
+				if (pool.isEmpty()) continue;
+			}
+
+			Buff.affect(mob, ShatterSpawned.class);
+			if (champion) {
+				Class<? extends ChampionEnemy> champClass = null;
+				Class<?> raw = Reflection.forName(forcedChampClassName);
+				if (raw != null && ChampionEnemy.class.isAssignableFrom(raw)) {
+					@SuppressWarnings("unchecked")
+					Class<? extends ChampionEnemy> cast = (Class<? extends ChampionEnemy>) raw;
+					champClass = cast;
+				}
+				if (champClass == null) {
+					champClass = Random.element(CHAMPION_TYPES);
+				}
+				Buff.affect(mob, champClass);
+			}
+
+			int cell = takeClosestCell(pool, heroPos);
+			candidates.remove(Integer.valueOf(cell));
+			mob.pos = cell;
+			GameScene.add(mob, 0f);
+			Dungeon.level.occupyCell(mob);
+			mob.aggro(hero);
+
+			labels.add(champion ? "champion " + mob.name() : mob.name());
 		}
-		mob.pos = cell;
-		GameScene.add(mob, 0f);
-		Dungeon.level.occupyCell(mob);
+		if (labels.isEmpty()) return;
 
 		String chatter = (username != null && !username.isEmpty()) ? username : "Racer";
-		String label = forcedChampClassName != null ? "champion " + mob.name() : mob.name();
-		GLog.w("%s shattered a %s next to you!", chatter, label);
+		if (labels.size() == 1) {
+			GLog.w("%s shattered a %s next to you!", chatter, labels.get(0));
+		} else {
+			GLog.w("%s shattered %s next to you!", chatter, joinLabels(labels));
+		}
+	}
+
+	private static int takeClosestCell(ArrayList<Integer> candidates, int heroPos) {
+		int best = Integer.MAX_VALUE;
+		for (int c : candidates) {
+			int d = Dungeon.level.distance(heroPos, c);
+			if (d < best) best = d;
+		}
+		ArrayList<Integer> closest = new ArrayList<>();
+		for (int c : candidates) {
+			if (Dungeon.level.distance(heroPos, c) == best) closest.add(c);
+		}
+		int cell = Random.element(closest);
+		candidates.remove(Integer.valueOf(cell));
+		return cell;
+	}
+
+	private static String joinLabels(ArrayList<String> labels) {
+		StringBuilder names = new StringBuilder();
+		for (int i = 0; i < labels.size(); i++) {
+			if (i > 0) names.append(i == labels.size() - 1 ? " and " : ", ");
+			names.append(labels.get(i));
+		}
+		return names.toString();
+	}
+
+	private static void scatterSpite(String username) {
+		Hero hero = Dungeon.hero;
+		if (hero == null || Dungeon.level == null) return;
+		int count = Mob.zoneSpiteBombCount();
+		int placed = Mob.scatterSpiteBombs(hero.pos, count);
+		String chatter = (username != null && !username.isEmpty()) ? username : "Racer";
+		GLog.w("%s scattered %d spite bombs around you!", chatter, placed);
+	}
+
+	private static void markSoul(String username) {
+		if (Dungeon.hero == null) return;
+		Buff.affect(Dungeon.hero, ShatterSoul.class);
+		String chatter = (username != null && !username.isEmpty()) ? username : "Racer";
+		GLog.w("%s bound your next kill. A soul wraith will rise from it.", chatter);
 	}
 
 	public static boolean hostCanToggle() {

@@ -188,7 +188,9 @@ public class WndStreamCommands extends WndTabbed {
 		CMD_ICONS.put("dew", ItemSpriteSheet.DEWDROP);
 		CMD_ICONS.put("gold", ItemSpriteSheet.GOLD);
 		CMD_ICONS.put("bomb", ItemSpriteSheet.BOMB);
+		CMD_ICONS.put("spite", ItemSpriteSheet.FIRE_BOMB);
 		CMD_ICONS.put("trap", ItemSpriteSheet.RECLAIM_TRAP);
+		CMD_ICONS.put("soul", ItemSpriteSheet.TOMB);
 		CMD_ICONS.put("wand", ItemSpriteSheet.WAND_CORRUPTION);
 		CMD_ICONS.put("scroll", ItemSpriteSheet.SCROLL_KAUNAN);
 		CMD_ICONS.put("gas", ItemSpriteSheet.BREW_CAUSTIC);

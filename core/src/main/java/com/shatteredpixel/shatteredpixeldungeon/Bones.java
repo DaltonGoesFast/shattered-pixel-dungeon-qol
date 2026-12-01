@@ -246,6 +246,12 @@ public class Bones {
 					}
 				}
 
+				// Drop anything whose own class opts out. Gold is the only stand-in
+				// created here, and it does not set this flag.
+				if (item != null && !item.bones && !(item instanceof Gold)) {
+					item = null;
+				}
+
 				if (item != null) {
 					result.add(item);
 				}

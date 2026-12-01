@@ -43,21 +43,41 @@ public class ShatterCommandsTest {
 		assertEquals(3, ShatterCommands.costOf(ShatterCommands.CMD_TRAP));
 		assertEquals(3, ShatterCommands.costOf(ShatterCommands.CMD_DEBUFF));
 		assertEquals(4, ShatterCommands.costOf(ShatterCommands.CMD_SABOTAGE));
+		assertEquals(2, ShatterCommands.costOf(ShatterCommands.CMD_SOUL));
 		assertEquals(4, ShatterCommands.costOf(ShatterCommands.CMD_SPAWN));
 		assertEquals(5, ShatterCommands.costOf(ShatterCommands.CMD_GAS));
+		assertEquals(3, ShatterCommands.costOf(ShatterCommands.CMD_SPITE));
 		assertEquals(5, ShatterCommands.costOf(ShatterCommands.CMD_BOMB));
-		assertEquals(5, ShatterCommands.costOf(ShatterCommands.CMD_HEX));
-		assertEquals(5, ShatterCommands.costOf(ShatterCommands.CMD_DEGRADE));
-		assertEquals(8, ShatterCommands.costOf(ShatterCommands.CMD_CURSE));
+		assertEquals(12, ShatterCommands.costOf(ShatterCommands.CMD_CURSE));
 		assertEquals(8, ShatterCommands.costOf(ShatterCommands.CMD_CHAMPION));
 	}
 
 	@Test
-	public void curseNeedsPrisonCap() {
+	public void trapCountGrowsByZone() {
+		assertEquals(1, ShatterCommands.trapCountForDepth(1));
+		assertEquals(1, ShatterCommands.trapCountForDepth(5));
+		assertEquals(2, ShatterCommands.trapCountForDepth(6));
+		assertEquals(2, ShatterCommands.trapCountForDepth(10));
+		assertEquals(3, ShatterCommands.trapCountForDepth(11));
+		assertEquals(4, ShatterCommands.trapCountForDepth(16));
+		assertEquals(5, ShatterCommands.trapCountForDepth(21));
+		assertEquals(5, ShatterCommands.trapCountForDepth(26));
+	}
+
+	@Test
+	public void spiteCountClimbsWithDepth() {
+		int sewers = com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob.spiteBombBase(8, 1);
+		int halls = com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob.spiteBombBase(100, 21);
+		assertEquals(2, sewers);
+		assertTrue(halls > sewers);
+	}
+
+	@Test
+	public void curseNeedsCavesCap() {
 		assertTrue(ShatterCommands.costOf(ShatterCommands.CMD_CURSE)
-				<= ShatterCommands.capForDeepestFloor(6));
+				<= ShatterCommands.capForDeepestFloor(11));
 		assertFalse(ShatterCommands.costOf(ShatterCommands.CMD_CURSE)
-				<= ShatterCommands.capForDeepestFloor(5));
+				<= ShatterCommands.capForDeepestFloor(10));
 	}
 
 	@Test

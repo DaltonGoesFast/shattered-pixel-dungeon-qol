@@ -38,6 +38,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChatSpawned;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ShatterSoul;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ShatterSpawned;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corruption;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Dread;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.GreaterHaste;
@@ -982,6 +984,9 @@ public abstract class Mob extends Char {
 		if (buff( ChatSpawned.class ) != null) {
 			Buff.affect( clone, ChatSpawned.class );
 		}
+		if (buff( ShatterSpawned.class ) != null) {
+			Buff.affect( clone, ShatterSpawned.class );
+		}
 		if (buff( Burning.class ) != null) {
 			Buff.affect( clone, Burning.class ).reignite( clone );
 		}
@@ -1187,6 +1192,20 @@ public abstract class Mob extends Char {
 			Wraith.spawnAt(pos, SoulWraith.class);
 		}
 
+		if (alignment == Alignment.ENEMY
+				&& !(this instanceof Wraith)
+				&& cause != Chasm.class
+				&& buff(ShatterSpawned.class) == null
+				&& buff(ChatSpawned.class) == null
+				&& Dungeon.hero != null
+				&& Dungeon.hero.buff(ShatterSoul.class) != null){
+			Wraith risen = Wraith.spawnAt(pos, SoulWraith.class);
+			if (risen != null){
+				Buff.affect(risen, ShatterSpawned.class);
+				Dungeon.hero.buff(ShatterSoul.class).detach();
+			}
+		}
+
 		if (!(this instanceof Wraith)
 				&& soulMarked
 				&& Random.Float() < (0.4f*Dungeon.hero.pointsInTalent(Talent.NECROMANCERS_MINIONS)/3f)){
@@ -1203,37 +1222,73 @@ public abstract class Mob extends Char {
 
 	private void dropSpiteBomb(){
 		if (alignment != Alignment.ENEMY || Dungeon.level == null) return;
+		scatterSpiteBombs(pos, spiteBombCount());
+	}
 
-		int count = spiteBombCount();
-		boolean[] used = new boolean[Dungeon.level.length()];
-		for (int i = 0; i < count; i++) {
-			int cell = spiteLandingCell(pos, used);
-			if (cell < 0) break;
-			used[cell] = true;
-			SpiteBomb bomb = new SpiteBomb();
-			bomb.startFuseAfterDrop(cell);
-			Dungeon.level.drop(bomb, cell).sprite.drop();
+	private int spiteBombCount() {
+		return rolledSpiteCount(spiteBombBase(HT, Math.max(1, Dungeon.scalingDepth())));
+	}
+
+	/**
+	 * Spite-pact bomb count for an average enemy on this floor.
+	 * Same depth and HP curve as a spite kill, then the same ±1 roll.
+	 */
+	public static int zoneSpiteBombCount() {
+		int depth = Math.max(1, Dungeon.scalingDepth());
+		ArrayList<Class<? extends Mob>> rotation = MobSpawner.getMobRotation(Dungeon.depth);
+		int sum = 0;
+		int n = 0;
+		if (rotation != null) {
+			for (Class<? extends Mob> cl : rotation) {
+				Mob sample = Reflection.newInstance(cl);
+				if (sample == null || sample instanceof Wraith) continue;
+				sum += spiteBombBase(sample.HT, depth);
+				n++;
+			}
 		}
+		int base = n == 0 ? spiteBombBase(8, depth) : Math.round(sum / (float) n);
+		return rolledSpiteCount(base);
 	}
 
 	/**
 	 * Weak foes usually leave 2 or 3, and only sometimes 1.
 	 * A typical halls enemy leaves about 9. Bosses leave more.
 	 */
-	private int spiteBombCount() {
-		int depth = Math.max(1, Dungeon.scalingDepth());
-		float depthScale = 0.45f + 0.55f * Math.min(1f, (depth - 1) / 20f);
-		float extraHP = Math.max(0, HT - 8);
+	public static int spiteBombBase(int ht, int depth) {
+		int scaled = Math.max(1, depth);
+		float depthScale = 0.45f + 0.55f * Math.min(1f, (scaled - 1) / 20f);
+		float extraHP = Math.max(0, ht - 8);
 		float strength = extraHP / (extraHP + 92f);
-		int bombs = 2 + Math.round(16f * strength * depthScale);
+		return 2 + Math.round(16f * strength * depthScale);
+	}
+
+	private static int rolledSpiteCount(int base) {
+		int bombs = base;
 		int roll = Random.Int(5);
 		if (roll == 0) bombs--;
 		else if (roll >= 3) bombs++;
 		return Math.max(1, bombs);
 	}
 
+	/** Drop lit spite bombs around {@code origin}. Returns how many landed. */
+	public static int scatterSpiteBombs(int origin, int count) {
+		if (Dungeon.level == null || count <= 0) return 0;
+		boolean[] used = new boolean[Dungeon.level.length()];
+		int placed = 0;
+		for (int i = 0; i < count; i++) {
+			int cell = spiteLandingCell(origin, used);
+			if (cell < 0) break;
+			used[cell] = true;
+			SpiteBomb bomb = new SpiteBomb();
+			bomb.startFuseAfterDrop(cell);
+			Dungeon.level.drop(bomb, cell).sprite.drop();
+			placed++;
+		}
+		return placed;
+	}
+
 	/** 60% on the corpse, 30% one tile away, 10% two tiles away. Later bombs fill empty cells first. */
-	private int spiteLandingCell( int origin, boolean[] used ) {
+	private static int spiteLandingCell( int origin, boolean[] used ) {
 		int roll = Random.Int(10);
 		int preferred = roll < 6 ? 0 : roll < 9 ? 1 : 2;
 		for (int dist = preferred; dist >= 0; dist--) {
@@ -1251,7 +1306,7 @@ public abstract class Mob extends Char {
 		return -1;
 	}
 
-	private int randomSpiteCell( int origin, int dist, boolean[] used, boolean allowUsed ) {
+	private static int randomSpiteCell( int origin, int dist, boolean[] used, boolean allowUsed ) {
 		int w = Dungeon.level.width();
 		int h = Dungeon.level.height();
 		int ox = origin % w;
@@ -1270,7 +1325,7 @@ public abstract class Mob extends Char {
 		return Random.element(candidates);
 	}
 
-	private boolean canLandSpiteBomb( int cell ) {
+	private static boolean canLandSpiteBomb( int cell ) {
 		Level level = Dungeon.level;
 		if (cell < 0 || cell >= level.length()) return false;
 		if (level.solid[cell] || level.pit[cell]) return false;

@@ -27,6 +27,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SacrificialFire;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChatSpawned;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ShatterSpawned;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SpawnScaled;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Challenge;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
@@ -138,6 +139,9 @@ public class Ghoul extends Mob {
 				}
 				if (buff(ChatSpawned.class) != null) {
 					Buff.affect(child, ChatSpawned.class);
+				}
+				if (buff(ShatterSpawned.class) != null) {
+					Buff.affect(child, ShatterSpawned.class);
 				}
 
 				GameScene.add( child );

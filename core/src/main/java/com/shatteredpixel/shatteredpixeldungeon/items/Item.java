@@ -104,7 +104,7 @@ public class Item implements Bundlable {
 	public boolean keptThoughLostInvent = false;
 
 	// whether an item can be included in heroes remains
-	public static boolean bones = false;
+	public boolean bones = false;
 
 	/** Dungeon/shop-generated loot eligible for the Command pact window on pickup. */
 	public boolean commandLoot = false;
