@@ -40,6 +40,10 @@ public class Group extends Gizmo {
 		members = new ArrayList<>();
 		length = 0;
 	}
+
+	public synchronized Gizmo[] membersArray() {
+		return members != null ? members.toArray(new Gizmo[0]) : new Gizmo[0];
+	}
 	
 	@Override
 	public synchronized void destroy() {

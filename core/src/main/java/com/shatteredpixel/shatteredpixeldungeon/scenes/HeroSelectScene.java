@@ -515,6 +515,14 @@ public class HeroSelectScene extends PixelScene {
 		}
 	}
 
+	@Override
+	public Object defaultFocusTarget() {
+		if (startBtn != null && startBtn.visible && startBtn.active) {
+			return startBtn;
+		}
+		return !heroBtns.isEmpty() ? heroBtns.get(0) : null;
+	}
+
 	private void updateFade(){
 		float alpha = GameMath.gate(0f, uiAlpha, 1f);
 		title.alpha(alpha);

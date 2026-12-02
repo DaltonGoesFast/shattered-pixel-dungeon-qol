@@ -109,10 +109,23 @@ public class SPDAction extends GameAction {
 	/** Toggle gameplay HUD layout edit mode (desktop full UI). */
 	public static final GameAction HUD_LAYOUT_EDIT = new SPDAction("hud_layout_edit");
 
+	/** Keyboard / native controller navigation actions. */
+	public static final GameAction CONFIRM       = new SPDAction("confirm");
+	public static final GameAction SECONDARY     = new SPDAction("secondary");
+	public static final GameAction CURSOR_MODE   = new SPDAction("cursor_mode");
+	public static final GameAction TAB_PREV      = new SPDAction("tab_prev");
+	public static final GameAction TAB_NEXT      = new SPDAction("tab_next");
+	public static final GameAction DIAGONAL_LOCK = new SPDAction("diagonal_lock");
+
 	private static final LinkedHashMap<Integer, GameAction> defaultBindings = new LinkedHashMap<>();
 	static {
 		defaultBindings.put( Input.Keys.ESCAPE,         SPDAction.BACK );
 		defaultBindings.put( Input.Keys.BACKSPACE,      SPDAction.BACK );
+
+		defaultBindings.put( Input.Keys.ENTER,          SPDAction.CONFIRM );
+		defaultBindings.put( Input.Keys.NUMPAD_ENTER,   SPDAction.CONFIRM );
+		defaultBindings.put( Input.Keys.M,              SPDAction.SECONDARY );
+		defaultBindings.put( Input.Keys.V,              SPDAction.CURSOR_MODE );
 
 		defaultBindings.put( Input.Keys.W,              SPDAction.N );
 		defaultBindings.put( Input.Keys.A,              SPDAction.W );
@@ -158,7 +171,6 @@ public class SPDAction extends GameAction {
 		defaultBindings.put( Input.Keys.TAB,            SPDAction.CYCLE);
 		defaultBindings.put( Input.Keys.X,              SPDAction.TAG_ACTION );
 		defaultBindings.put( Input.Keys.C,              SPDAction.TAG_LOOT );
-		defaultBindings.put( Input.Keys.ENTER,          SPDAction.TAG_LOOT );
 		defaultBindings.put( Input.Keys.R,              SPDAction.TAG_RESUME );
 
 		defaultBindings.put( Input.Keys.H,              SPDAction.HERO_INFO );
@@ -180,28 +192,56 @@ public class SPDAction extends GameAction {
 		defaultControllerBindings.put( Input.Keys.BUTTON_START,     SPDAction.BACK );
 		defaultControllerBindings.put( Input.Keys.BUTTON_SELECT,    SPDAction.JOURNAL );
 
-		defaultControllerBindings.put( Input.Keys.BUTTON_R2,        SPDAction.LEFT_CLICK );
-		defaultControllerBindings.put( Input.Keys.BUTTON_THUMBR,    SPDAction.LEFT_CLICK );
-		defaultControllerBindings.put( Input.Keys.BUTTON_L2,        SPDAction.RIGHT_CLICK );
+		defaultControllerBindings.put( Input.Keys.BUTTON_A,         SPDAction.CONFIRM );
+		defaultControllerBindings.put( Input.Keys.BUTTON_B,         SPDAction.BACK );
+		defaultControllerBindings.put( Input.Keys.BUTTON_X,         SPDAction.QUICKSLOT_SELECTOR );
+		defaultControllerBindings.put( Input.Keys.BUTTON_Y,         SPDAction.INVENTORY );
 
-		defaultControllerBindings.put( Input.Keys.DPAD_UP+1000,     SPDAction.TAG_ACTION );
-		defaultControllerBindings.put( Input.Keys.DPAD_LEFT+1000,   SPDAction.TAG_LOOT );
-		defaultControllerBindings.put( Input.Keys.DPAD_DOWN+1000,   SPDAction.TAG_RESUME );
-		defaultControllerBindings.put( Input.Keys.DPAD_RIGHT+1000,  SPDAction.CYCLE );
+		defaultControllerBindings.put( Input.Keys.BUTTON_L1,        SPDAction.EXAMINE );
+		defaultControllerBindings.put( Input.Keys.BUTTON_R1,        SPDAction.CYCLE );
+		defaultControllerBindings.put( Input.Keys.BUTTON_L2,        SPDAction.ZOOM_OUT );
+		defaultControllerBindings.put( Input.Keys.BUTTON_R2,        SPDAction.ZOOM_IN );
 
 		defaultControllerBindings.put( Input.Keys.BUTTON_THUMBL,    SPDAction.WAIT_OR_PICKUP );
+		defaultControllerBindings.put( Input.Keys.BUTTON_THUMBR,    SPDAction.CURSOR_MODE );
 
-		defaultControllerBindings.put( Input.Keys.BUTTON_R1,        SPDAction.ZOOM_IN );
-		defaultControllerBindings.put( Input.Keys.BUTTON_L1,        SPDAction.ZOOM_OUT );
+		defaultControllerBindings.put( Input.Keys.DPAD_UP+1000,     SPDAction.N );
+		defaultControllerBindings.put( Input.Keys.DPAD_LEFT+1000,   SPDAction.W );
+		defaultControllerBindings.put( Input.Keys.DPAD_DOWN+1000,   SPDAction.S );
+		defaultControllerBindings.put( Input.Keys.DPAD_RIGHT+1000,  SPDAction.E );
+	}
 
-		defaultControllerBindings.put( Input.Keys.BUTTON_A,         SPDAction.TAG_ATTACK );
-		defaultControllerBindings.put( Input.Keys.BUTTON_B,         SPDAction.EXAMINE );
-		defaultControllerBindings.put( Input.Keys.BUTTON_X,         SPDAction.QUICKSLOT_SELECTOR );
-		defaultControllerBindings.put( Input.Keys.BUTTON_Y,         SPDAction.INVENTORY_SELECTOR );
+	private static final LinkedHashMap<Integer, GameAction> classicControllerBindings = new LinkedHashMap<>();
+	static {
+		classicControllerBindings.put( Input.Keys.BUTTON_START,     SPDAction.BACK );
+		classicControllerBindings.put( Input.Keys.BUTTON_SELECT,    SPDAction.JOURNAL );
+
+		classicControllerBindings.put( Input.Keys.BUTTON_R2,        SPDAction.LEFT_CLICK );
+		classicControllerBindings.put( Input.Keys.BUTTON_THUMBR,    SPDAction.LEFT_CLICK );
+		classicControllerBindings.put( Input.Keys.BUTTON_L2,        SPDAction.RIGHT_CLICK );
+
+		classicControllerBindings.put( Input.Keys.DPAD_UP+1000,     SPDAction.TAG_ACTION );
+		classicControllerBindings.put( Input.Keys.DPAD_LEFT+1000,   SPDAction.TAG_LOOT );
+		classicControllerBindings.put( Input.Keys.DPAD_DOWN+1000,   SPDAction.TAG_RESUME );
+		classicControllerBindings.put( Input.Keys.DPAD_RIGHT+1000,  SPDAction.CYCLE );
+
+		classicControllerBindings.put( Input.Keys.BUTTON_THUMBL,    SPDAction.WAIT_OR_PICKUP );
+
+		classicControllerBindings.put( Input.Keys.BUTTON_R1,        SPDAction.ZOOM_IN );
+		classicControllerBindings.put( Input.Keys.BUTTON_L1,        SPDAction.ZOOM_OUT );
+
+		classicControllerBindings.put( Input.Keys.BUTTON_A,         SPDAction.TAG_ATTACK );
+		classicControllerBindings.put( Input.Keys.BUTTON_B,         SPDAction.EXAMINE );
+		classicControllerBindings.put( Input.Keys.BUTTON_X,         SPDAction.QUICKSLOT_SELECTOR );
+		classicControllerBindings.put( Input.Keys.BUTTON_Y,         SPDAction.INVENTORY_SELECTOR );
 	}
 
 	public static LinkedHashMap<Integer, GameAction> getControllerDefaults() {
 		return new LinkedHashMap<>(defaultControllerBindings);
+	}
+
+	public static LinkedHashMap<Integer, GameAction> getClassicControllerDefaults() {
+		return new LinkedHashMap<>(classicControllerBindings);
 	}
 
 	static {
@@ -253,7 +293,8 @@ public class SPDAction extends GameAction {
 					//if we have no custom key here, find the first one from defaults and merge it
 					for (int i : defaults.keySet()){
 						if (defaults.get(i) == a){
-							merged.put(i, defaults.remove(i));
+							GameAction def = defaults.remove(i);
+							if (!merged.containsKey(i)) merged.put(i, def);
 							break;
 						}
 					}
@@ -276,7 +317,8 @@ public class SPDAction extends GameAction {
 					//if we have no custom key here, find the next one from defaults and merge it
 					for (int i : defaults.keySet()){
 						if (defaults.get(i) == a){
-							merged.put(i, defaults.remove(i));
+							GameAction def = defaults.remove(i);
+							if (!merged.containsKey(i)) merged.put(i, def);
 							break;
 						}
 					}
@@ -299,7 +341,8 @@ public class SPDAction extends GameAction {
 					//if we have no custom key here, find the next one from defaults and merge it
 					for (int i : defaults.keySet()){
 						if (defaults.get(i) == a){
-							merged.put(i, defaults.remove(i));
+							GameAction def = defaults.remove(i);
+							if (!merged.containsKey(i)) merged.put(i, def);
 							break;
 						}
 					}
@@ -334,7 +377,8 @@ public class SPDAction extends GameAction {
 					//if we have no custom key here, find the first one from defaults and merge it
 					for (int i : defaults.keySet()){
 						if (defaults.get(i) == a){
-							merged.put(i, defaults.remove(i));
+							GameAction def = defaults.remove(i);
+							if (!merged.containsKey(i)) merged.put(i, def);
 							break;
 						}
 					}
@@ -357,7 +401,8 @@ public class SPDAction extends GameAction {
 					//if we have no custom key here, find the next one from defaults and merge it
 					for (int i : defaults.keySet()){
 						if (defaults.get(i) == a){
-							merged.put(i, defaults.remove(i));
+							GameAction def = defaults.remove(i);
+							if (!merged.containsKey(i)) merged.put(i, def);
 							break;
 						}
 					}
@@ -380,7 +425,8 @@ public class SPDAction extends GameAction {
 					//if we have no custom key here, find the next one from defaults and merge it
 					for (int i : defaults.keySet()){
 						if (defaults.get(i) == a){
-							merged.put(i, defaults.remove(i));
+							GameAction def = defaults.remove(i);
+							if (!merged.containsKey(i)) merged.put(i, def);
 							break;
 						}
 					}

@@ -147,7 +147,7 @@ public class WndSettings extends WndTabbed {
 		input.setSize(width, 0);
 		height = Math.max(height, input.height());
 
-		final boolean inputShown = DeviceCompat.hasHardKeyboard() || ControllerHandler.isControllerConnected();
+		final boolean inputShown = DeviceCompat.hasHardKeyboard() || ControllerHandler.controllersSupported();
 		if (inputShown) {
 			add( input );
 			Image icon;
@@ -736,8 +736,25 @@ public class WndSettings extends WndTabbed {
 
 		ColorBlock sep2;
 
+		CheckBox chkKeyboardNav;
+		CheckBox chkAimTrajectory;
+		CheckBox chkControlHints;
+		CheckBox chkSwapConfirmCancel;
+
+		ColorBlock sep3;
+
+		OptionSlider optControllerMode;
 		OptionSlider optControlSens;
 		OptionSlider optHoldMoveSens;
+		OptionSlider optControllerDeadzone;
+		OptionSlider optUiRepeatSpeed;
+
+		private static String controllerModeTitle(int mode) {
+			String base = Messages.get(InputTab.class, "controller_mode");
+			if (mode == 0) return base + ": Native";
+			if (mode == 1) return base + ": Hybrid";
+			return base + ": Classic";
+		}
 
 		@Override
 		protected void createChildren() {
@@ -761,7 +778,7 @@ public class WndSettings extends WndTabbed {
 				add(btnKeyBindings);
 			}
 
-			if (ControllerHandler.isControllerConnected()){
+			if (ControllerHandler.controllersSupported()){
 				btnControllerBindings = new RedButton(Messages.get(this, "controller_bindings")){
 					@Override
 					protected void onClick() {
@@ -776,6 +793,68 @@ public class WndSettings extends WndTabbed {
 			sep2 = new ColorBlock(1, 1, 0xFF000000);
 			add(sep2);
 
+			chkKeyboardNav = new CheckBox(Messages.get(this, "keyboard_nav")) {
+				@Override
+				protected void onClick() {
+					super.onClick();
+					SPDSettings.keyboardNav(checked());
+				}
+			};
+			chkKeyboardNav.checked(SPDSettings.keyboardNav());
+			add(chkKeyboardNav);
+
+			chkAimTrajectory = new CheckBox(Messages.get(this, "aim_trajectory")) {
+				@Override
+				protected void onClick() {
+					super.onClick();
+					SPDSettings.aimTrajectoryPreview(checked());
+				}
+			};
+			chkAimTrajectory.checked(SPDSettings.aimTrajectoryPreview());
+			add(chkAimTrajectory);
+
+			chkControlHints = new CheckBox(Messages.get(this, "control_hints")) {
+				@Override
+				protected void onClick() {
+					super.onClick();
+					SPDSettings.controlHints(checked());
+				}
+			};
+			chkControlHints.checked(SPDSettings.controlHints());
+			add(chkControlHints);
+
+			chkSwapConfirmCancel = new CheckBox(Messages.get(this, "swap_confirm_cancel")) {
+				@Override
+				protected void onClick() {
+					super.onClick();
+					SPDSettings.swapConfirmCancel(checked());
+				}
+			};
+			chkSwapConfirmCancel.checked(SPDSettings.swapConfirmCancel());
+			add(chkSwapConfirmCancel);
+
+			sep3 = new ColorBlock(1, 1, 0xFF000000);
+			add(sep3);
+
+			optControllerMode = new OptionSlider(
+					controllerModeTitle(SPDSettings.controllerMode()),
+					Messages.get(this, "mode_native"),
+					Messages.get(this, "mode_classic"),
+					0,
+					2
+			) {
+				@Override
+				protected void onChange() {
+					int mode = getSelectedValue();
+					SPDSettings.controllerMode(mode);
+					setTitle(controllerModeTitle(mode));
+					if (mode != 2) {
+						ControllerHandler.setControllerPointer(false);
+					}
+				}
+			};
+			optControllerMode.setSelectedValue(SPDSettings.controllerMode());
+			add(optControllerMode);
 
 			optControlSens = new OptionSlider(
 					Messages.get(this, "controller_sensitivity"),
@@ -806,6 +885,36 @@ public class WndSettings extends WndTabbed {
 			};
 			optHoldMoveSens.setSelectedValue(SPDSettings.movementHoldSensitivity());
 			add(optHoldMoveSens);
+
+			optControllerDeadzone = new OptionSlider(
+					Messages.get(this, "controller_deadzone"),
+					Messages.get(this, "low"),
+					Messages.get(this, "high"),
+					1,
+					5
+			) {
+				@Override
+				protected void onChange() {
+					SPDSettings.controllerDeadzone(getSelectedValue());
+				}
+			};
+			optControllerDeadzone.setSelectedValue(SPDSettings.controllerDeadzone());
+			add(optControllerDeadzone);
+
+			optUiRepeatSpeed = new OptionSlider(
+					Messages.get(this, "ui_repeat_speed"),
+					Messages.get(this, "slow"),
+					Messages.get(this, "fast"),
+					1,
+					5
+			) {
+				@Override
+				protected void onChange() {
+					SPDSettings.uiRepeatSpeed(getSelectedValue());
+				}
+			};
+			optUiRepeatSpeed.setSelectedValue(SPDSettings.uiRepeatSpeed());
+			add(optUiRepeatSpeed);
 		}
 
 		@Override
@@ -833,17 +942,43 @@ public class WndSettings extends WndTabbed {
 			}
 
 			sep2.size(width, 1);
-			sep2.y = height+ GAP;
+			sep2.y = height + GAP;
+			height = sep2.y + 1;
 
-			if (width > 200){
-				optControlSens.setRect(0, sep2.y + 1 + GAP, width/2-1, SLIDER_HEIGHT);
-				optHoldMoveSens.setRect(width/2 + 1, optControlSens.top(), width/2 -1, SLIDER_HEIGHT);
+			if (width > 200) {
+				chkKeyboardNav.setRect(0, height + GAP, width/2 - 1, BTN_HEIGHT);
+				chkAimTrajectory.setRect(width/2 + 1, chkKeyboardNav.top(), width/2 - 1, BTN_HEIGHT);
+				chkControlHints.setRect(0, chkKeyboardNav.bottom() + GAP, width/2 - 1, BTN_HEIGHT);
+				chkSwapConfirmCancel.setRect(width/2 + 1, chkControlHints.top(), width/2 - 1, BTN_HEIGHT);
+				height = chkSwapConfirmCancel.bottom();
 			} else {
-				optControlSens.setRect(0, sep2.y + 1 + GAP, width, SLIDER_HEIGHT);
-				optHoldMoveSens.setRect(0, optControlSens.bottom() + GAP, width, SLIDER_HEIGHT);
+				chkKeyboardNav.setRect(0, height + GAP, width, BTN_HEIGHT);
+				chkAimTrajectory.setRect(0, chkKeyboardNav.bottom() + GAP, width, BTN_HEIGHT);
+				chkControlHints.setRect(0, chkAimTrajectory.bottom() + GAP, width, BTN_HEIGHT);
+				chkSwapConfirmCancel.setRect(0, chkControlHints.bottom() + GAP, width, BTN_HEIGHT);
+				height = chkSwapConfirmCancel.bottom();
 			}
 
-			height = optHoldMoveSens.bottom();
+			sep3.size(width, 1);
+			sep3.y = height + GAP;
+			height = sep3.y + 1;
+
+			optControllerMode.setRect(0, height + GAP, width, SLIDER_HEIGHT);
+			height = optControllerMode.bottom();
+
+			if (width > 200){
+				optControlSens.setRect(0, height + GAP, width/2-1, SLIDER_HEIGHT);
+				optHoldMoveSens.setRect(width/2 + 1, optControlSens.top(), width/2 -1, SLIDER_HEIGHT);
+				optControllerDeadzone.setRect(0, optControlSens.bottom() + GAP, width/2 - 1, SLIDER_HEIGHT);
+				optUiRepeatSpeed.setRect(width/2 + 1, optControllerDeadzone.top(), width/2 - 1, SLIDER_HEIGHT);
+				height = optUiRepeatSpeed.bottom();
+			} else {
+				optControlSens.setRect(0, height + GAP, width, SLIDER_HEIGHT);
+				optHoldMoveSens.setRect(0, optControlSens.bottom() + GAP, width, SLIDER_HEIGHT);
+				optControllerDeadzone.setRect(0, optHoldMoveSens.bottom() + GAP, width, SLIDER_HEIGHT);
+				optUiRepeatSpeed.setRect(0, optControllerDeadzone.bottom() + GAP, width, SLIDER_HEIGHT);
+				height = optUiRepeatSpeed.bottom();
+			}
 
 		}
 	}

@@ -21,11 +21,13 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.windows;
 
+import com.badlogic.gdx.Input;
 import com.shatteredpixel.shatteredpixeldungeon.SPDAction;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
+import com.shatteredpixel.shatteredpixeldungeon.ui.FocusableScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
@@ -41,6 +43,7 @@ import com.watabou.utils.PointF;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 
 public class WndKeyBindings extends Window {
 
@@ -106,16 +109,7 @@ public class WndKeyBindings extends Window {
 
 		bindingsList = new Component();
 
-		ScrollPane scrollingList = new ScrollPane(bindingsList){
-			@Override
-			public void onClick(float x, float y) {
-				for (BindingItem i : listItems) {
-					if (i.onClick( x, y )) {
-						break;
-					}
-				}
-			}
-		};
+		BindingsScrollPane scrollingList = new BindingsScrollPane(bindingsList);
 
 		add(scrollingList);
 
@@ -166,27 +160,35 @@ public class WndKeyBindings extends Window {
 
 		resize(WIDTH, Math.min(BTN_HEIGHT *3 + 3 + BindingItem.HEIGHT*listItems.size(), PixelScene.uiCamera.height-20));
 
-		RedButton btnDefaults = new RedButton(Messages.get(this, "default"), 9){
-			@Override
-			protected void onClick() {
-				changedBindings = controller ? SPDAction.getControllerDefaults() : SPDAction.getDefaults();
-				for (BindingItem i : listItems){
-					int key1 = 0;
-					int key2 = 0;
-					int key3 = 0;
-					for( int k : changedBindings.keySet()){
-						if (changedBindings.get(k) == i.gameAction){
-							if (key1 == 0)          key1 = k;
-							else if (key2 == 0)     key2 = k;
-							else                    key3 = k;
-						}
-					}
-					i.updateBindings(key1, key2, key3);
+		float defaultsTop = height - BTN_HEIGHT * 2 - 1;
+		if (controller) {
+			RedButton btnModern = new RedButton(Messages.get(this, "default_modern"), 7){
+				@Override
+				protected void onClick() {
+					applyPreset(SPDAction.getControllerDefaults());
 				}
-			}
-		};
-		btnDefaults.setRect(0, height - BTN_HEIGHT *2 -1, WIDTH, BTN_HEIGHT);
-		add(btnDefaults);
+			};
+			btnModern.setRect(0, defaultsTop, WIDTH / 2, BTN_HEIGHT);
+			add(btnModern);
+
+			RedButton btnClassic = new RedButton(Messages.get(this, "default_classic"), 7){
+				@Override
+				protected void onClick() {
+					applyPreset(SPDAction.getClassicControllerDefaults());
+				}
+			};
+			btnClassic.setRect(WIDTH / 2 + 1, defaultsTop, WIDTH / 2 - 1, BTN_HEIGHT);
+			add(btnClassic);
+		} else {
+			RedButton btnDefaults = new RedButton(Messages.get(this, "default"), 9){
+				@Override
+				protected void onClick() {
+					applyPreset(SPDAction.getDefaults());
+				}
+			};
+			btnDefaults.setRect(0, defaultsTop, WIDTH, BTN_HEIGHT);
+			add(btnDefaults);
+		}
 
 		RedButton btnConfirm = new RedButton(Messages.get(this, "confirm"), 9){
 			@Override
@@ -209,8 +211,71 @@ public class WndKeyBindings extends Window {
 		btnCancel.setRect(WIDTH/2 + 1, height - BTN_HEIGHT, WIDTH/2 - 1, BTN_HEIGHT);
 		add(btnCancel);
 
-		scrollingList.setRect(0, BTN_HEIGHT +1, WIDTH, btnDefaults.top()- BTN_HEIGHT - 1);
+		scrollingList.setRect(0, BTN_HEIGHT +1, WIDTH, defaultsTop - BTN_HEIGHT - 1);
 
+	}
+
+	private void applyPreset(LinkedHashMap<Integer, GameAction> preset) {
+		changedBindings = new LinkedHashMap<>(preset);
+		for (BindingItem i : listItems){
+			int key1 = 0;
+			int key2 = 0;
+			int key3 = 0;
+			for( int k : changedBindings.keySet()){
+				if (changedBindings.get(k) == i.gameAction){
+					if (key1 == 0)          key1 = k;
+					else if (key2 == 0)     key2 = k;
+					else                    key3 = k;
+				}
+			}
+			i.updateBindings(key1, key2, key3);
+		}
+	}
+
+	private class BindingsScrollPane extends ScrollPane implements FocusableScrollPane {
+		public BindingsScrollPane(Component content) {
+			super(content);
+		}
+
+		@Override
+		public void onClick(float x, float y) {
+			for (BindingItem i : listItems) {
+				if (i.onClick(x, y)) {
+					break;
+				}
+			}
+		}
+
+		@Override
+		public List<ScrollFocusItem> collectFocusItems() {
+			ArrayList<ScrollFocusItem> out = new ArrayList<>();
+			for (BindingItem i : listItems) {
+				float colW = i.width() / 5f;
+				float col1X = i.left() + 2 * colW;
+				out.add(new ScrollFocusItem(
+						this, col1X, i.top(), colW, i.height(),
+						true, Messages.get(WndKeyBindings.class, i.gameAction.name()),
+						() -> i.onClick(col1X + colW / 2f, i.centerY()),
+						null, i.gameAction.name() + "_1"));
+				if (i.key1 != 0) {
+					float col2X = i.left() + 3 * colW;
+					out.add(new ScrollFocusItem(
+							this, col2X, i.top(), colW, i.height(),
+							true, Messages.get(WndKeyBindings.class, i.gameAction.name()),
+							() -> i.onClick(col2X + colW / 2f, i.centerY()),
+							null, i.gameAction.name() + "_2"));
+				}
+				if (i.key2 != 0) {
+					float col3X = i.left() + 4 * colW;
+					out.add(new ScrollFocusItem(
+							this, col3X, i.top(), colW, i.height(),
+							true, Messages.get(WndKeyBindings.class, i.gameAction.name()),
+							() -> i.onClick(col3X + colW / 2f, i.centerY()),
+							null, i.gameAction.name() + "_3"));
+				}
+			}
+			return out;
+		}
 	}
 
 	@Override
@@ -516,6 +581,32 @@ public class WndKeyBindings extends Window {
 			}
 
 			if (event.pressed){
+				// Mouse-free shortcuts inside WndChangeBinding:
+				// 1) Pressing Forward Delete (keyboard) or Select (controller) before capturing unbinds.
+				if (changedKeyCode == -1 && ((!controller && event.code == Input.Keys.FORWARD_DEL)
+						|| (controller && event.code == Input.Keys.BUTTON_SELECT))) {
+					btnUnbind.triggerClick();
+					return true;
+				}
+				// 2) Pressing Enter after capturing a non-Enter key confirms immediately.
+				if (!controller && changedKeyCode != -1 && changedKeyCode != Input.Keys.ENTER
+						&& event.code == Input.Keys.ENTER && btnConfirm.active) {
+					btnConfirm.triggerClick();
+					return true;
+				}
+				// 3) Pressing the same key/button a second time confirms (or double-Esc/Start cancels).
+				if (changedKeyCode != -1 && event.code == changedKeyCode) {
+					if ((!controller && event.code == Input.Keys.ESCAPE)
+							|| (controller && event.code == Input.Keys.BUTTON_START)) {
+						btnCancel.triggerClick();
+						return true;
+					}
+					if (btnConfirm.active) {
+						btnConfirm.triggerClick();
+						return true;
+					}
+				}
+
 				changedKey.text(Messages.get(this, "changed_bind", KeyBindings.getKeyName(event.code)));
 				changedKey.setPos((WIDTH - changedKey.width())/2, changedKey.top());
 

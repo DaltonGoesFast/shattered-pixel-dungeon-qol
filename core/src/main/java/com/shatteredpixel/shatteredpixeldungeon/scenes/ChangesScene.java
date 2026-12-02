@@ -28,11 +28,13 @@ import com.shatteredpixel.shatteredpixeldungeon.messages.Languages;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ExitButton;
+import com.shatteredpixel.shatteredpixeldungeon.ui.FocusableScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TitleBackground;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.StyledButton;
+import com.shatteredpixel.shatteredpixeldungeon.ui.changelist.ChangeButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.changelist.ChangeInfo;
 import com.shatteredpixel.shatteredpixeldungeon.ui.changelist.Mod_Changes;
 import com.shatteredpixel.shatteredpixeldungeon.ui.changelist.Pixel_Dungeon_Changes;
@@ -195,18 +197,7 @@ public class ChangesScene extends PixelScene {
 				break;
 		}
 
-		ScrollPane list = new ScrollPane( new Component() ){
-
-			@Override
-			public void onClick(float x, float y) {
-				for (ChangeInfo info : changeInfos){
-					if (info.onClick( x, y )){
-						return;
-					}
-				}
-			}
-
-		};
+		ChangesListPane list = new ChangesListPane(changeInfos);
 		add( list );
 
 		Component content = list.content();
@@ -334,6 +325,39 @@ public class ChangesScene extends PixelScene {
 	@Override
 	protected void onBackPressed() {
 		ShatteredPixelDungeon.switchNoFade(TitleScene.class);
+	}
+
+	private static class ChangesListPane extends ScrollPane implements FocusableScrollPane {
+		private final ArrayList<ChangeInfo> infos;
+
+		public ChangesListPane(ArrayList<ChangeInfo> infos) {
+			super(new Component());
+			this.infos = infos;
+		}
+
+		@Override
+		public void onClick(float x, float y) {
+			for (ChangeInfo info : infos) {
+				if (info.onClick(x, y)) {
+					return;
+				}
+			}
+		}
+
+		@Override
+		public java.util.List<ScrollFocusItem> collectFocusItems() {
+			ArrayList<ScrollFocusItem> out = new ArrayList<>();
+			for (ChangeInfo info : infos) {
+				for (ChangeButton btn : info.getButtons()) {
+					if (btn.visible && btn.active && btn.width() > 0 && btn.height() > 0) {
+						out.add(new ScrollFocusItem(
+								this, btn.left(), btn.top(), btn.width(), btn.height(),
+								true, null, () -> info.onClick(btn.centerX(), btn.centerY()), null, btn));
+					}
+				}
+			}
+			return out;
+		}
 	}
 
 }

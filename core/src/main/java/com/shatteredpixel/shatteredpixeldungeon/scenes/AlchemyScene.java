@@ -541,6 +541,11 @@ public class AlchemyScene extends PixelScene {
 	}
 	
 	@Override
+	public Object defaultFocusTarget() {
+		return inputs[0];
+	}
+
+	@Override
 	protected void onBackPressed() {
 		Game.switchScene(GameScene.class);
 	}

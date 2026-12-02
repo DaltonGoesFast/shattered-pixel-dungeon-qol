@@ -29,9 +29,12 @@ import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BadgeBanner;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Languages;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.ui.ControlHintBar;
+import com.shatteredpixel.shatteredpixeldungeon.ui.InputMode;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TitleBackground;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Tooltip;
+import com.shatteredpixel.shatteredpixeldungeon.ui.UiFocusManager;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.utils.Holiday;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndJournal;
@@ -182,6 +185,9 @@ public class PixelScene extends Scene {
 		// 0.8/0.91/1/1.11/1.25
 		NoosaScript.brightness(1f/(1f-SPDSettings.brightness()/10f));
 
+		InputMode.init();
+		UiFocusManager.clearFocus();
+
 	}
 
 	@Override
@@ -217,8 +223,8 @@ public class PixelScene extends Scene {
 		super.update();
 		//20% deadzone
 		if (!Cursor.isCursorCaptured()) {
-			if (Math.abs(ControllerHandler.rightStickPosition.x) >= 0.2f
-					|| Math.abs(ControllerHandler.rightStickPosition.y) >= 0.2f) {
+			if (InputMode.isPointerAllowed() && (Math.abs(ControllerHandler.rightStickPosition.x) >= 0.2f
+					|| Math.abs(ControllerHandler.rightStickPosition.y) >= 0.2f)) {
 				if (!ControllerHandler.controllerPointerActive()) {
 					ControllerHandler.setControllerPointer(true);
 				}
@@ -263,10 +269,29 @@ public class PixelScene extends Scene {
 					com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.unlockSpectateFollow();
 				}
 				ControllerHandler.updateControllerPointer(virtualCursorPos, true);
+			} else if (!InputMode.isPointerAllowed() && inGameScene && !GameScene.interfaceBlockingHero()) {
+				float dz = InputMode.stickDeadzone();
+				float rsx = ControllerHandler.rightStickPosition.x;
+				float rsy = ControllerHandler.rightStickPosition.y;
+				if (Math.abs(rsx) >= dz || Math.abs(rsy) >= dz) {
+					int sensitivity = SPDSettings.controllerPointerSensitivity() * 100;
+					PointF cameraShift = new PointF(
+							defaultZoom * sensitivity * Game.elapsed * rsx,
+							defaultZoom * sensitivity * Game.elapsed * rsy);
+					cameraShift.invScale(Camera.main.zoom);
+					cameraShift.x *= Camera.main.edgeScroll.x;
+					cameraShift.y *= Camera.main.edgeScroll.y;
+					if (cameraShift.length() > 0f) {
+						Camera.main.shift(cameraShift);
+						com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.unlockSpectateFollow();
+					}
+				}
 			}
 		}
 
 		applyKeyboardCameraPan();
+		UiFocusManager.update(this);
+		ControlHintBar.update(this);
 	}
 
 	/** Same movement scaling as the controller right stick at full deflection (see block above). */
@@ -309,8 +334,11 @@ public class PixelScene extends Scene {
 	public synchronized void draw() {
 		super.draw();
 
+		UiFocusManager.draw(this);
+		ControlHintBar.draw(this);
+
 		//cursor is separate from the rest of the scene, always appears above
-		if (ControllerHandler.controllerPointerActive()){
+		if (ControllerHandler.controllerPointerActive() && InputMode.isPointerAllowed()){
 			if (cursor == null){
 				cursor = new Image(Cursor.Type.CONTROLLER.file);
 			}
@@ -356,6 +384,8 @@ public class PixelScene extends Scene {
 	@Override
 	public void destroy() {
 		super.destroy();
+		UiFocusManager.clearFocus();
+		ControlHintBar.reset();
 		PointerEvent.clearListeners();
 		if (fullscreenListener != null){
 			KeyEvent.removeKeyListener(fullscreenListener);
@@ -363,6 +393,14 @@ public class PixelScene extends Scene {
 		if (cursor != null){
 			cursor.destroy();
 		}
+	}
+
+	public Object defaultFocusTarget() {
+		return null;
+	}
+
+	public void invokeBackPressed() {
+		onBackPressed();
 	}
 
 	public static boolean landscape(){

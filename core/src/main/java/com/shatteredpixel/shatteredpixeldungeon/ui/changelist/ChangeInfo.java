@@ -77,6 +77,10 @@ public class ChangeInfo extends Component {
 		layout();
 	}
 	
+	public ArrayList<ChangeButton> getButtons() {
+		return buttons;
+	}
+
 	public boolean onClick( float x, float y ){
 		for( ChangeButton button : buttons){
 			if (button.inside(x, y)){

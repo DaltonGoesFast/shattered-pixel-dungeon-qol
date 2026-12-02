@@ -26,7 +26,9 @@ import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.SPDAction;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
+import com.shatteredpixel.shatteredpixeldungeon.ui.InputMode;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
+import com.shatteredpixel.shatteredpixeldungeon.ui.UiFocusManager;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.watabou.input.KeyBindings;
 import com.watabou.input.KeyEvent;
@@ -53,18 +55,32 @@ public class WndTabbed extends Window {
 			@Override
 			public boolean onSignal(KeyEvent keyEvent) {
 
-				if (!keyEvent.pressed && KeyBindings.getActionForKey(keyEvent) == SPDAction.CYCLE){
-					int idx = tabs.indexOf(selected);
-					idx++;
-					if (idx >= tabs.size()) idx = 0;
-					tabs.get(idx).onClick();
-
-					return true;
+				if (!keyEvent.pressed) {
+					if (InputMode.isTabNext(keyEvent)) {
+						cycleTab(+1);
+						return true;
+					} else if (InputMode.isTabPrev(keyEvent)) {
+						cycleTab(-1);
+						return true;
+					}
 				}
 
 				return false;
 			}
 		});
+	}
+
+	public void cycleTab(int delta) {
+		if (tabs.size() <= 1) return;
+		int idx = tabs.indexOf(selected);
+		if (idx < 0) idx = 0;
+		idx = (idx + delta + tabs.size()) % tabs.size();
+		tabs.get(idx).onClick();
+		UiFocusManager.requestRefocus();
+	}
+
+	public static boolean isTabButton(Button b) {
+		return b instanceof Tab;
 	}
 
 	@Override
