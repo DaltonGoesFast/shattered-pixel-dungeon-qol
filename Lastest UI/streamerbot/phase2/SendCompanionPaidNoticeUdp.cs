@@ -44,6 +44,8 @@ public class CPHInline
         string tier = FirstArg("tier", "subTier");
         string months = FirstArg("months", "cumulativeMonths", "multiMonthDuration");
         string count = FirstArg("count", "totalGifts", "gift_count", "total");
+        string microAmount = FirstArg("microAmount", "micro_amount");
+        string currency = FirstArg("currencyCode", "currency");
 
         double ttl = 6.0;
         string ttlRaw = Arg("companionTtlSec", "");
@@ -70,6 +72,10 @@ public class CPHInline
         sb.Append("\"tier\":\"").Append(JsonEsc(tier)).Append("\",");
         sb.Append("\"months\":\"").Append(JsonEsc(months)).Append("\",");
         sb.Append("\"count\":\"").Append(JsonEsc(count)).Append("\",");
+        if (!string.IsNullOrWhiteSpace(microAmount))
+            sb.Append("\"micro_amount\":\"").Append(JsonEsc(microAmount)).Append("\",");
+        if (!string.IsNullOrWhiteSpace(currency))
+            sb.Append("\"currency\":\"").Append(JsonEsc(currency)).Append("\",");
         sb.Append("\"ttl_sec\":").Append(ttl.ToString(System.Globalization.CultureInfo.InvariantCulture));
         sb.Append('}');
 

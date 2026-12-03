@@ -63,6 +63,7 @@
   "bank_ratio_auto": 0.05,
   "bank_ratio_auto_member": 0.1,
   "donation_multiplier_cap": 4,
+  "donor_points_per_cent": 10,
   "reset_debounce_hours": 4.0,
   "curse_class_kit_duration_turns": 100,
   "death_cost_inflation_enabled": false,

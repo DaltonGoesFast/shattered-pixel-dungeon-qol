@@ -17,10 +17,20 @@ public class CPHInline
         string tier = "";
         CPH.TryGetArg("tier", out tier);
 
+        string totalRaw = "";
+        CPH.TryGetArg("totalGifts", out totalRaw);
+        int count = 1;
+        if (!string.IsNullOrWhiteSpace(totalRaw))
+            int.TryParse(totalRaw.Trim(), out count);
+        if (count < 1) count = 1;
+
         bool isMember = ArgBool("gifterIsSponsor") || ArgBool("userIsSponsor");
 
         var sb = new StringBuilder();
         sb.Append("{");
+        sb.Append("\"platform\":\"youtube\",");
+        sb.Append("\"gifter\":\"").Append(JsonEsc(user)).Append("\",");
+        sb.Append("\"count\":").Append(count).Append(",");
         sb.Append("\"username\":\"").Append(JsonEsc(user)).Append("\",");
         sb.Append("\"tier\":\"").Append(JsonEsc(tier)).Append("\",");
         sb.Append("\"isSubscribed\":false,");

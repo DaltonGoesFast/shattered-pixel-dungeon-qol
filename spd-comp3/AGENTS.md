@@ -269,3 +269,11 @@ Created on first run. You can edit in a text editor, or use the in-app **Setting
 Legacy configs without `alert_zone_x_px` are migrated once from old `alert_layout_margin_px`, `alert_slot_width_fraction`, and `id_overlay_top_offset_px` (then ID zone is initialized equal to the alert zone from that migration).
 
 Snapshot parsing: prefers `identification.potions` / `identification.scrolls` (arrays). Also tries top-level `potions` / `scrolls` and alternate keys (`*_list`, `identified_*`). Each item may use `rune_name`/`rune`/`color`, `class_name`/`type`, and `is_known`/`known`/etc. Textures: `res://assets/potions/*.png`, `res://assets/scrolls/*.png`, `res://assets/itemicons/*.png`.
+
+## Monthly Earnings Goal & Top 3 Donors
+
+- **Ledger:** Flask `Lastest UI/earnings_tracker.py` persists monthly buckets (`YYYY-MM`) in `Lastest UI/monthly_earnings.json` with automatic calendar-month rollover.
+- **API:** `GET/POST /api/earnings`, `POST /api/earnings/event`, `POST /api/earnings/reset`.
+- **Sources & Deduplication:** Hooks into `/api/donation/superchat`, `/api/donation/cheer`, and `/api/donation/gift-membership`, plus `EarningsService` forwards Streamer.bot UDP paid events (`superchat`, `membership`, `gifted_membership`, `gifted_subs`, `sub`, `cheer`). Cross-source `http` + `udp` arrivals for the same donor/kind within 20s are deduplicated so neither double-counts. When Flask is offline, `EarningsService` maintains a local fallback ledger in `user://earnings_ledger.json`.
+- **Widget & F2 Tab:** `EarningsWidget` (`scripts/earnings_widget.gd`, `CanvasLayerEarnings`) renders the customizable header (`{month}`, `{earned}`, `{goal}`, `{percent}`, `{youtube}`, `{twitch}`), optional additional text line, progress bar, and monthly Top 3 donors. Configure everything in **F2 → Earnings** (including live goal updates, manual reset, manual donation add, YouTube/Twitch toggles, tier pricing, fonts/chrome, and sample preview pin) and **F2 → Vertical / Scene gates**.
+- **Donor Points Rate (1:10):** `Lastest UI/points_command.py` and `points_config.json` default `donor_points_per_cent = 10` (1 USD cent / 1 Twitch bit = 10 donor points; gifted subs/memberships default to 5,000 / 10,000 / 25,000 pts for Tier 1 / 2 / 3).
