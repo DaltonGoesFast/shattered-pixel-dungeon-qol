@@ -155,13 +155,22 @@ def test_cross_source_deduplication(_tmp: str) -> None:
     s3 = et.record_event("youtube", "superchat", "Alice", cents=300, source="http", now_ts=ts + 4.0)
     assert s3["deduped"] is False and s3["total_cents"] == 800
 
-    # 3) UDP arrives first with foreign formatted amount, HTTP arrives 1s later with exact FX cents -> merges & adjusts
+    # 3) UDP arrives first with foreign formatted amount, HTTP arrives 1s later with exact FX cents (same native microAmount) -> merges & adjusts
     orig_rate = pc.fetch_usd_rate
     pc.fetch_usd_rate = lambda code: pc.FALLBACK_RATES.get(str(code).upper()[:3], 1.0)
     try:
         s4 = et.record_event("youtube", "superchat", "Bob", raw_amount="€10.00", source="udp", now_ts=ts + 5.0)
         assert s4["deduped"] is False and s4["total_cents"] == 1850
-        s5 = et.record_event("youtube", "superchat", "Bob", cents=1080, currency="EUR", source="http", now_ts=ts + 6.0)
+        s5 = et.record_event(
+            "youtube",
+            "superchat",
+            "Bob",
+            cents=1080,
+            currency="EUR",
+            micro_amount=10_000_000,
+            source="http",
+            now_ts=ts + 6.0,
+        )
         assert s5["deduped"] is True and s5["total_cents"] == 1880
     finally:
         pc.fetch_usd_rate = orig_rate
@@ -324,15 +333,46 @@ def test_same_user_multiple_donations_within_20s(_tmp: str) -> None:
     c2 = et.record_event("twitch", "cheer", "Alice", cents=1000, source="udp", now_ts=ts + 52.0)
     assert c2["deduped"] is False and c2["total_cents"] == 1500
 
-    # Foreign currency FX tolerance: EUR 5.00 fallback (525) then EUR 5.50 HTTP -> merges cleanly
+    # Foreign currency same-donation FX reconciliation (same native EUR 5.00, slight FX diff) -> merges cleanly
     orig_rate = pc.fetch_usd_rate
     pc.fetch_usd_rate = lambda code: pc.FALLBACK_RATES.get(str(code).upper()[:3], 1.0)
     try:
         et.reset_month(now_ts=ts + 100.0)
         f1 = et.record_event("youtube", "superchat", "Boris", raw_amount="€5.00", source="udp", now_ts=ts + 100.0)
         assert f1["total_cents"] == 525
-        f2 = et.record_event("youtube", "superchat", "Boris", cents=550, currency="EUR", source="http", now_ts=ts + 102.0)
+        f2 = et.record_event(
+            "youtube",
+            "superchat",
+            "Boris",
+            cents=550,
+            currency="EUR",
+            micro_amount=5_000_000,
+            source="http",
+            now_ts=ts + 102.0,
+        )
         assert f2["deduped"] is True and f2["total_cents"] == 550
+
+        # Non-USD Super Chats of DIFFERENT amounts within 20s (€5.00 then €5.50) -> MUST NOT merge
+        et.reset_month(now_ts=ts + 150.0)
+        d1 = et.record_event("youtube", "superchat", "Boris", raw_amount="€5.00", source="udp", now_ts=ts + 150.0)
+        assert d1["total_cents"] == 525
+        d2 = et.record_event(
+            "youtube",
+            "superchat",
+            "Boris",
+            currency="EUR",
+            micro_amount=5_500_000,
+            source="http",
+            now_ts=ts + 152.0,
+        )
+        assert d2["deduped"] is False and d2["total_cents"] == 525 + 578
+
+        # Same numeric value in DIFFERENT currencies (€5.00 then $5.00) -> MUST NOT merge
+        et.reset_month(now_ts=ts + 200.0)
+        x1 = et.record_event("youtube", "superchat", "Boris", raw_amount="€5.00", source="udp", now_ts=ts + 200.0)
+        assert x1["total_cents"] == 525
+        x2 = et.record_event("youtube", "superchat", "Boris", cents=500, currency="USD", source="http", now_ts=ts + 202.0)
+        assert x2["deduped"] is False and x2["total_cents"] == 1025
     finally:
         pc.fetch_usd_rate = orig_rate
 
@@ -438,6 +478,77 @@ def test_plain_subscription_endpoint_and_dedupe(_tmp: str) -> None:
     assert r_mem.get_json()["youtube_cents"] == 499
 
 
+@_with_temp_env
+def test_mixed_tier_gifts_and_subs_within_20s(_tmp: str) -> None:
+    ts = datetime.datetime(2026, 12, 2, 20, 0).timestamp()
+
+    # Mixed-tier gifts from same user within 20s arriving out of order -> Tier 1 ($4.99) + Tier 3 ($24.99) = $29.98
+    et.record_event("twitch", "gifted_subs", "Alice", count=1, tier="Tier 1", source="http", now_ts=ts)
+    et.record_event("twitch", "gifted_subs", "Alice", count=1, tier="Tier 3", source="udp", now_ts=ts + 1.0)
+    et.record_event("twitch", "gifted_subs", "Alice", count=1, tier="Tier 3", source="http", now_ts=ts + 2.0)
+    snap_gift = et.record_event("twitch", "gifted_subs", "Alice", count=1, tier="Tier 1", source="udp", now_ts=ts + 3.0)
+    assert snap_gift["twitch_cents"] == 499 + 2499, f"Expected 2998, got {snap_gift['twitch_cents']}"
+
+    # Mixed-tier plain subs from same user within 20s arriving out of order -> Tier 1 + Tier 3 = $29.98
+    et.reset_month(now_ts=ts + 100.0)
+    et.record_event("twitch", "sub", "Bob", tier="Tier 1", source="http", now_ts=ts + 100.0)
+    et.record_event("twitch", "sub", "Bob", tier="Tier 3", source="udp", now_ts=ts + 101.0)
+    et.record_event("twitch", "sub", "Bob", tier="Tier 3", source="http", now_ts=ts + 102.0)
+    snap_sub = et.record_event("twitch", "sub", "Bob", tier="Tier 1", source="udp", now_ts=ts + 103.0)
+    assert snap_sub["twitch_cents"] == 499 + 2499, f"Expected 2998, got {snap_sub['twitch_cents']}"
+
+
+@_with_temp_env
+def test_multi_month_subs_use_paid_months_not_streak(_tmp: str) -> None:
+    client = srv.app.test_client()
+
+    # 6-month Tier 1 prepaid sub (streak=18, paid_months=6) -> $29.94 (6 * 499) + UDP dedupe
+    r1 = client.post("/api/donation/subscription", json={
+        "platform": "twitch",
+        "username": "MultiFan",
+        "tier": "Tier 1",
+        "months": 18,
+        "paid_months": 6,
+    })
+    assert r1.status_code == 200
+    assert r1.get_json()["twitch_cents"] == 6 * 499
+
+    r1_udp = client.post("/api/earnings/event", json={
+        "platform": "twitch",
+        "kind": "sub",
+        "username": "MultiFan",
+        "tier": "Tier 1",
+        "months": 18,
+        "multi_month_duration": 6,
+        "source": "udp",
+    })
+    assert r1_udp.status_code == 200
+    assert r1_udp.get_json()["twitch_cents"] == 6 * 499
+    assert r1_udp.get_json()["deduped"] is True
+
+    # Normal 1-month resub with 18-month streak (NO paid_months field) -> 1 * 499, NOT 18 * 499
+    client.post("/api/earnings/reset", json={})
+    r2 = client.post("/api/donation/subscription", json={
+        "platform": "twitch",
+        "username": "StreakFan",
+        "tier": "Tier 1",
+        "months": 18,
+    })
+    assert r2.status_code == 200
+    assert r2.get_json()["twitch_cents"] == 499
+
+    # 3-month Tier 2 multi-month sub -> 3 * 999 = 2997 cents
+    client.post("/api/earnings/reset", json={})
+    r3 = client.post("/api/donation/subscription", json={
+        "platform": "twitch",
+        "username": "Tier2Multi",
+        "tier": "Tier 2",
+        "multiMonthDuration": 3,
+    })
+    assert r3.status_code == 200
+    assert r3.get_json()["twitch_cents"] == 3 * 999
+
+
 def main() -> int:
     tests = [
         test_donor_points_1_to_10_rates,
@@ -451,6 +562,8 @@ def main() -> int:
         test_client_op_id_idempotency,
         test_youtube_gift_count_awards_scaled_points,
         test_plain_subscription_endpoint_and_dedupe,
+        test_mixed_tier_gifts_and_subs_within_20s,
+        test_multi_month_subs_use_paid_months_not_streak,
     ]
     failed = 0
     for fn in tests:

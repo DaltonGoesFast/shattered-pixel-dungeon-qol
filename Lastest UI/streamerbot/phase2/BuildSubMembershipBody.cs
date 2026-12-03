@@ -18,11 +18,26 @@ public class CPHInline
 
         string user = FirstArg("userName", "user", "displayName");
         string tier = FirstArg("tier", "subTier");
-        string monthsRaw = FirstArg("months", "cumulativeMonths", "multiMonthDuration");
+        string streakRaw = FirstArg("cumulativeMonths", "months");
         int months = 1;
-        if (!string.IsNullOrWhiteSpace(monthsRaw))
-            int.TryParse(monthsRaw.Trim(), out months);
+        if (!string.IsNullOrWhiteSpace(streakRaw))
+            int.TryParse(streakRaw.Trim(), out months);
         if (months < 1) months = 1;
+
+        string paidMonthsRaw = FirstArg(
+            "paidMonths",
+            "paid_months",
+            "multiMonthDuration",
+            "multi_month_duration",
+            "durationMonths",
+            "duration_months",
+            "monthsPaid"
+        );
+        int paidMonths = 1;
+        if (!string.IsNullOrWhiteSpace(paidMonthsRaw))
+            int.TryParse(paidMonthsRaw.Trim(), out paidMonths);
+        if (paidMonths < 1) paidMonths = 1;
+        if (paidMonths > 24) paidMonths = 24;
 
         var sb = new StringBuilder(256);
         sb.Append("{");
@@ -30,7 +45,8 @@ public class CPHInline
         sb.Append("\"kind\":\"").Append(JsonEsc(kind)).Append("\",");
         sb.Append("\"username\":\"").Append(JsonEsc(user)).Append("\",");
         sb.Append("\"tier\":\"").Append(JsonEsc(tier)).Append("\",");
-        sb.Append("\"months\":").Append(months);
+        sb.Append("\"months\":").Append(months).Append(",");
+        sb.Append("\"paid_months\":").Append(paidMonths);
         sb.Append("}");
 
         try

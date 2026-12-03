@@ -43,7 +43,9 @@ public class CPHInline
         string amount = FirstArg("amount", "amountFormatted", "value");
         string tier = FirstArg("tier", "subTier");
         string months = FirstArg("months", "cumulativeMonths", "multiMonthDuration");
+        string paidMonths = FirstArg("paidMonths", "paid_months", "multiMonthDuration", "multi_month_duration", "durationMonths", "duration_months", "monthsPaid");
         string count = FirstArg("count", "totalGifts", "gift_count", "total");
+        string bits = FirstArg("bits", "bitsAmount");
         string microAmount = FirstArg("microAmount", "micro_amount");
         string currency = FirstArg("currencyCode", "currency");
 
@@ -71,7 +73,11 @@ public class CPHInline
         sb.Append("\"amount\":\"").Append(JsonEsc(amount)).Append("\",");
         sb.Append("\"tier\":\"").Append(JsonEsc(tier)).Append("\",");
         sb.Append("\"months\":\"").Append(JsonEsc(months)).Append("\",");
+        if (!string.IsNullOrWhiteSpace(paidMonths))
+            sb.Append("\"paid_months\":\"").Append(JsonEsc(paidMonths)).Append("\",");
         sb.Append("\"count\":\"").Append(JsonEsc(count)).Append("\",");
+        if (!string.IsNullOrWhiteSpace(bits))
+            sb.Append("\"bits\":\"").Append(JsonEsc(bits)).Append("\",");
         if (!string.IsNullOrWhiteSpace(microAmount))
             sb.Append("\"micro_amount\":\"").Append(JsonEsc(microAmount)).Append("\",");
         if (!string.IsNullOrWhiteSpace(currency))

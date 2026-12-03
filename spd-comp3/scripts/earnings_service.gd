@@ -342,7 +342,8 @@ func _on_ui_event(data: Dictionary) -> void:
 	).strip_edges()
 	var tier := str(data.get("tier", data.get("sub_tier", ""))).strip_edges()
 	var count := maxi(1, int(str(data.get("count", data.get("gift_count", data.get("total", "1")))).strip_edges()))
-	var cents := _extract_event_cents(data, norm_kind, norm_plat, tier, count)
+	var paid_months := _extract_paid_months(data)
+	var cents := _extract_event_cents(data, norm_kind, norm_plat, tier, count, paid_months)
 	if cents <= 0:
 		return
 
@@ -356,6 +357,7 @@ func _on_ui_event(data: Dictionary) -> void:
 		"cents": cents,
 		"currency": cur,
 		"count": count,
+		"paid_months": paid_months,
 		"tier": tier,
 		"source": "udp",
 	}
@@ -389,12 +391,33 @@ func _detect_currency_from_event(data: Dictionary) -> String:
 	return "USD"
 
 
+func _extract_paid_months(data: Dictionary) -> int:
+	for key in [
+		"paid_months",
+		"paidMonths",
+		"multi_month_duration",
+		"multiMonthDuration",
+		"duration_months",
+		"durationMonths",
+		"months_paid",
+		"monthsPaid",
+	]:
+		if data.has(key):
+			var raw := str(data.get(key, "")).strip_edges()
+			if not raw.is_empty():
+				var val := int(raw)
+				if val >= 1:
+					return mini(24, val)
+	return 1
+
+
 func _extract_event_cents(
 	data: Dictionary,
 	kind: String,
 	platform: String,
 	tier: String,
 	count: int,
+	paid_months: int = 1,
 ) -> int:
 	if data.has("cents"):
 		var explicit := int(data.get("cents", 0))
@@ -414,7 +437,7 @@ func _extract_event_cents(
 		var parsed := parse_currency_string_to_cents(amt_str, currency)
 		if parsed > 0:
 			return parsed
-	return _price_cents_for_event(kind, platform, tier, count)
+	return _price_cents_for_event(kind, platform, tier, count * maxi(1, paid_months))
 
 
 static func parse_currency_string_to_cents(raw_amount: String, currency_hint: String = "") -> int:

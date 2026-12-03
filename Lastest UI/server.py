@@ -4244,6 +4244,32 @@ def donation_cheer_api():
         return jsonify({"ok": False, "error": str(e)}), 500
 
 
+def _parse_paid_months(body: dict) -> int:
+    """Extract paid multi-month subscription duration (never total streak)."""
+    if not isinstance(body, dict):
+        return 1
+    for key in (
+        'paid_months',
+        'paidMonths',
+        'multi_month_duration',
+        'multiMonthDuration',
+        'duration_months',
+        'durationMonths',
+        'months_paid',
+        'monthsPaid',
+    ):
+        raw = body.get(key)
+        if raw is None or str(raw).strip() == "":
+            continue
+        try:
+            val = int(raw)
+        except (TypeError, ValueError):
+            continue
+        if val >= 1:
+            return min(24, val)
+    return 1
+
+
 @app.route('/api/donation/gift-membership', methods=['POST', 'OPTIONS'])
 def donation_gift_membership_api():
     """Award points for gifted sub / gift membership."""
@@ -4291,6 +4317,7 @@ def donation_gift_membership_api():
                         count=earnings_cnt,
                         tier=str(body.get('tier') or ''),
                         source="http",
+                        paid_months=_parse_paid_months(body),
                     )
             except Exception as err:
                 print(f"Earnings gift hook error: {err}")
@@ -4335,6 +4362,7 @@ def donation_subscription_api():
             count=cnt,
             tier=tier,
             client_op_id=str(body.get('client_op_id') or ''),
+            paid_months=_parse_paid_months(body),
         )
         return jsonify(snap)
     except (ValueError, TypeError) as e:
@@ -4402,6 +4430,7 @@ def earnings_event_api():
             micro_amount=body.get('micro_amount') if body.get('micro_amount') is not None else body.get('microAmount'),
             month=body.get('month') or None,
             client_op_id=str(body.get('client_op_id') or ''),
+            paid_months=_parse_paid_months(body),
         )
         return jsonify(snap)
     except (ValueError, TypeError) as e:

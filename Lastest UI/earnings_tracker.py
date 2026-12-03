@@ -365,22 +365,63 @@ def parse_amount_to_usd_cents(
     return max(0, int(round(num * rate * 100)))
 
 
+def _normalize_tier(tier: str, platform: str, kind: str) -> str:
+    """Normalize Twitch/YouTube sub tier strings into canonical comparison keys."""
+    if kind in ("membership", "gifted_membership") or platform == "youtube":
+        return ""
+    t = str(tier or "").strip().lower()
+    if not t:
+        return ""
+    if "3" in t or "tier 3" in t or t == "3000":
+        return "tier3"
+    if "2" in t or "tier 2" in t or t == "2000":
+        return "tier2"
+    if "prime" in t:
+        return "prime"
+    if "1" in t or "tier 1" in t or t == "1000":
+        return "tier1"
+    return t
+
+
+def _extract_native_minor_units(raw_amount: Any = "", micro_amount: Any = None) -> Optional[int]:
+    """Extract minor units in the donation's original currency (1/100th currency unit)."""
+    if micro_amount is not None and str(micro_amount).strip() not in ("", "0"):
+        try:
+            val = float(str(micro_amount).strip())
+            if val > 0:
+                return max(1, int(round(val / 10_000.0)))
+        except (TypeError, ValueError):
+            pass
+    if isinstance(raw_amount, (int, float)):
+        val = float(raw_amount)
+        if val > 0:
+            return max(1, int(round(val * 100.0)))
+    text = str(raw_amount or "").strip()
+    if text:
+        num = _parse_number_token(text)
+        if num > 0.0:
+            return max(1, int(round(num * 100.0)))
+    return None
+
+
 def price_cents_for_event(
     kind: str,
     platform: str,
     tier: str,
     count: int,
     pricing: dict[str, int],
+    paid_months: int = 1,
 ) -> int:
     """Compute USD cents for subscription/membership/gift events from configured pricing."""
     n = max(1, int(count or 1))
+    m = max(1, min(24, int(paid_months or 1)))
     k = (kind or "").strip().lower()
     p = (platform or "").strip().lower()
     t = (tier or "").strip().lower()
 
     if k in ("membership", "gifted_membership") or (p == "youtube" and k in ("sub", "gifted_subs")):
         unit = int(pricing.get("youtube_membership_cents", DEFAULT_PRICING["youtube_membership_cents"]))
-        return unit * n
+        return unit * n * m
 
     if k in ("sub", "gifted_subs"):
         if "3" in t or "tier 3" in t or "3000" in t:
@@ -391,7 +432,7 @@ def price_cents_for_event(
             unit = int(pricing.get("twitch_sub_prime_cents", DEFAULT_PRICING["twitch_sub_prime_cents"]))
         else:
             unit = int(pricing.get("twitch_sub_tier1_cents", DEFAULT_PRICING["twitch_sub_tier1_cents"]))
-        return unit * n
+        return unit * n * m
 
     return 0
 
@@ -478,23 +519,47 @@ def get_snapshot(month: Optional[str] = None, now_ts: Optional[float] = None) ->
         return _build_snapshot(state, month=month)
 
 
+def _tiers_and_prices_compatible(
+    norm_platform: str,
+    norm_kind: str,
+    tier: str,
+    unit_cents: int,
+    ev: dict[str, Any],
+) -> bool:
+    """Return True if two sub/gift events share compatible tier and per-unit price."""
+    ev_c = max(1, int(ev.get("count") or 1))
+    ev_unit_cents = int(round(int(ev.get("cents") or 0) / float(ev_c)))
+    in_tier = _normalize_tier(tier, norm_platform, norm_kind)
+    ev_tier = _normalize_tier(str(ev.get("tier") or ""), norm_platform, norm_kind)
+    if in_tier and ev_tier and in_tier != ev_tier:
+        return False
+    return abs(unit_cents - ev_unit_cents) <= 1
+
+
 def _amounts_compatible_for_dedupe(
+    norm_platform: str,
     norm_kind: str,
     resolved_cents: int,
     resolved_currency: str,
+    resolved_native_cents: Optional[int],
+    tier: str,
     ev: dict[str, Any],
 ) -> bool:
-    """Return True if two events represent compatible amounts for cross-source merging."""
+    """Return True if two events represent compatible amounts/tiers for cross-source merging."""
     old_cents = int(ev.get("cents") or 0)
     old_cur = str(ev.get("currency") or "USD").strip().upper()[:3] or "USD"
     if norm_kind == "cheer":
         return resolved_cents == old_cents
     if norm_kind == "superchat":
-        if resolved_currency == "USD" and old_cur == "USD":
-            return abs(resolved_cents - old_cents) <= 1
-        tol = max(25, int(round(max(resolved_cents, old_cents) * 0.12)))
-        return abs(resolved_cents - old_cents) <= tol
-    return True
+        if resolved_currency != old_cur:
+            return False
+        old_native = ev.get("native_cents")
+        if resolved_native_cents is not None and old_native is not None:
+            return abs(int(resolved_native_cents) - int(old_native)) <= 1
+        return abs(resolved_cents - old_cents) <= 1
+    if norm_kind in ("sub", "membership"):
+        return _tiers_and_prices_compatible(norm_platform, norm_kind, tier, resolved_cents, ev)
+    return abs(resolved_cents - old_cents) <= 1
 
 
 def update_settings(
@@ -570,6 +635,7 @@ def record_event(
     month: Optional[str] = None,
     now_ts: Optional[float] = None,
     client_op_id: str = "",
+    paid_months: int = 1,
 ) -> dict[str, Any]:
     ts = float(now_ts if now_ts is not None else time.time())
     op_id = str(client_op_id or "").strip()[:128]
@@ -590,7 +656,13 @@ def record_event(
     except (TypeError, ValueError):
         ev_count = 1
 
+    try:
+        ev_paid_months = max(1, min(24, int(paid_months or 1)))
+    except (TypeError, ValueError):
+        ev_paid_months = 1
+
     resolved_currency = _detect_currency_code(raw_amount, currency)
+    resolved_native_cents = _extract_native_minor_units(raw_amount, micro_amount)
 
     with _earnings_lock:
         state = _load_state_unlocked(ts)
@@ -616,7 +688,17 @@ def record_event(
         elif str(raw_amount or "").strip():
             resolved_cents = parse_amount_to_usd_cents(raw_amount, currency)
         if resolved_cents <= 0:
-            resolved_cents = price_cents_for_event(norm_kind, norm_platform, tier, ev_count, state["pricing"])
+            resolved_cents = price_cents_for_event(
+                norm_kind,
+                norm_platform,
+                tier,
+                ev_count,
+                state["pricing"],
+                paid_months=ev_paid_months,
+            )
+
+        if resolved_native_cents is None and resolved_currency == "USD" and resolved_cents > 0:
+            resolved_native_cents = resolved_cents
 
         if resolved_cents <= 0:
             if op_id:
@@ -630,6 +712,7 @@ def record_event(
 
         if src in ("http", "udp") and user_key and user_key != "anonymous":
             if dedupe_key.startswith("gift:"):
+                in_unit_cents = int(round(resolved_cents / float(ev_count)))
                 cov_field = "http_covered" if src == "http" else "udp_covered"
                 remaining = ev_count
                 claimed = 0
@@ -642,6 +725,8 @@ def record_event(
                     if ev.get("user_key") != user_key:
                         continue
                     if ev.get("dedupe_bucket") != dedupe_key:
+                        continue
+                    if not _tiers_and_prices_compatible(norm_platform, norm_kind, tier, in_unit_cents, ev):
                         continue
                     ev_c = max(1, int(ev.get("count") or 1))
                     merged_sources = ev.get("merged_sources")
@@ -682,7 +767,7 @@ def record_event(
                     added_cents,
                     add_event=1 if claimed == 0 else 0,
                 )
-                bucket["events"].append({
+                gift_entry: dict[str, Any] = {
                     "ts": ts,
                     "platform": norm_platform,
                     "kind": norm_kind,
@@ -692,12 +777,16 @@ def record_event(
                     "cents": added_cents,
                     "currency": resolved_currency,
                     "count": remaining,
+                    "paid_months": ev_paid_months,
                     "http_covered": remaining if src == "http" else 0,
                     "udp_covered": remaining if src == "udp" else 0,
                     "tier": str(tier or "").strip(),
                     "source": src,
                     "merged_sources": [src],
-                })
+                }
+                if resolved_native_cents is not None:
+                    gift_entry["native_cents"] = resolved_native_cents
+                bucket["events"].append(gift_entry)
                 if len(bucket["events"]) > MAX_EVENTS_PER_MONTH:
                     bucket["events"] = bucket["events"][-MAX_EVENTS_PER_MONTH:]
                 _record_client_op(state, op_id)
@@ -725,7 +814,15 @@ def record_event(
                     ev["merged_sources"] = merged_sources
                 if src in merged_sources:
                     continue
-                if not _amounts_compatible_for_dedupe(norm_kind, resolved_cents, resolved_currency, ev):
+                if not _amounts_compatible_for_dedupe(
+                    norm_platform,
+                    norm_kind,
+                    resolved_cents,
+                    resolved_currency,
+                    resolved_native_cents,
+                    tier,
+                    ev,
+                ):
                     continue
 
                 # Cross-source match found! Merge instead of double counting.
@@ -736,16 +833,8 @@ def record_event(
                     delta = resolved_cents - old_cents
                     ev["cents"] = resolved_cents
                     ev["currency"] = resolved_currency
-                elif (
-                    src == "http"
-                    and norm_kind in ("sub", "membership")
-                    and str(tier or "").strip()
-                    and not str(ev.get("tier") or "").strip()
-                    and resolved_cents != old_cents
-                ):
-                    delta = resolved_cents - old_cents
-                    ev["cents"] = resolved_cents
-                    ev["tier"] = str(tier).strip()
+                if norm_kind == "superchat" and resolved_native_cents is not None:
+                    ev["native_cents"] = resolved_native_cents
                 if delta != 0:
                     _apply_month_delta(bucket, norm_platform, delta)
                     _apply_donor_delta(bucket, clean_user, norm_platform, delta, add_event=0)
@@ -770,10 +859,13 @@ def record_event(
             "cents": resolved_cents,
             "currency": resolved_currency,
             "count": ev_count,
+            "paid_months": ev_paid_months,
             "tier": str(tier or "").strip(),
             "source": src,
             "merged_sources": [src],
         }
+        if resolved_native_cents is not None:
+            ev_entry["native_cents"] = resolved_native_cents
         if dedupe_key.startswith("gift:"):
             ev_entry["http_covered"] = ev_count if src == "http" else 0
             ev_entry["udp_covered"] = ev_count if src == "udp" else 0
