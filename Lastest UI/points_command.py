@@ -1887,7 +1887,7 @@ def cmd_cheer(args):
     return award_donation_points(username, to_add, is_sub, is_sponsor)
 
 
-def cmd_giftmembership(args):
+def cmd_giftmembership(args, count=1):
     """Award points for a gifted sub (Twitch) or gift membership (YouTube).
 
     Args: <username> [tier] [isSubscribed] [userIsSponsor]
@@ -1902,7 +1902,11 @@ def cmd_giftmembership(args):
         tier = args[1]
         flag_idx = 2
     is_sub, is_sponsor = _donation_flags_from_args(args, flag_idx)
-    to_add = gift_sub_points(tier, get_config())
+    try:
+        qty = max(1, min(100, int(count or 1)))
+    except (TypeError, ValueError):
+        qty = 1
+    to_add = gift_sub_points(tier, get_config()) * qty
     return award_donation_points(username, to_add, is_sub, is_sponsor)
 
 

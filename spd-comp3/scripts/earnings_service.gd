@@ -27,7 +27,8 @@ var _post_http: HTTPRequest
 var _poll_accum: float = 999.0
 var _poll_in_flight: bool = false
 var _post_in_flight: bool = false
-var _post_queue: Array[Dictionary] = []
+var _active_op_id: String = ""
+var _op_seq: int = 0
 var _local_ledger: Dictionary = {}
 
 
@@ -107,26 +108,80 @@ func _on_poll_done(
 ) -> void:
 	_poll_in_flight = false
 	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
-		EarningsState.set_error("Flask offline (using local monthly ledger)")
+		var pending_count := _pending_ops().size()
+		if pending_count > 0:
+			EarningsState.set_error("Flask offline (%d pending, saved locally)" % pending_count)
+		else:
+			EarningsState.set_error("Flask offline (using local monthly ledger)")
 		return
 	var parsed := _parse_json_dict(body)
 	if parsed.is_empty() or not bool(parsed.get("ok", true)):
+		return
+	if not _pending_ops().is_empty():
+		_pump_post_queue()
 		return
 	_sync_local_from_server(parsed)
 	EarningsState.apply_payload(parsed, true)
 
 
-func _enqueue_post(path: String, payload: Dictionary) -> void:
-	_post_queue.append({"path": path, "payload": payload})
+func _pending_ops() -> Array:
+	var raw: Variant = _local_ledger.get("pending_ops", [])
+	if typeof(raw) != TYPE_ARRAY:
+		var empty_ops: Array = []
+		_local_ledger["pending_ops"] = empty_ops
+		return empty_ops
+	return raw as Array
+
+
+func _make_op_id() -> String:
+	_op_seq += 1
+	return "op_%d_%d_%d" % [int(Time.get_unix_time_from_system() * 1000.0), OS.get_process_id(), _op_seq]
+
+
+func _find_op_index(ops: Array, op_id: String) -> int:
+	if op_id.is_empty():
+		return 0 if not ops.is_empty() else -1
+	for i in range(ops.size()):
+		var entry: Variant = ops[i]
+		if typeof(entry) == TYPE_DICTIONARY and str((entry as Dictionary).get("id", "")) == op_id:
+			return i
+	return -1
+
+
+func _enqueue_post(path: String, payload: Dictionary, applied_locally: bool = true) -> void:
+	_ensure_local_month()
+	var body: Dictionary = payload.duplicate(true)
+	var op_id := _make_op_id()
+	body["client_op_id"] = op_id
+	if path == "/api/earnings/event" and not body.has("month"):
+		body["month"] = EarningsState.current_month_key()
+	var ops := _pending_ops()
+	ops.append({
+		"id": op_id,
+		"path": path,
+		"payload": body,
+		"applied_locally": applied_locally,
+	})
+	_local_ledger["pending_ops"] = ops
+	_save_local_ledger()
 	_pump_post_queue()
 
 
 func _pump_post_queue() -> void:
-	if _post_in_flight or _post_queue.is_empty():
+	var ops := _pending_ops()
+	if _post_in_flight or ops.is_empty():
 		return
 	if _post_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		return
-	var item: Dictionary = _post_queue.pop_front()
+	var item_var: Variant = ops[0]
+	if typeof(item_var) != TYPE_DICTIONARY:
+		ops.remove_at(0)
+		_local_ledger["pending_ops"] = ops
+		_save_local_ledger()
+		_pump_post_queue()
+		return
+	var item: Dictionary = item_var
+	_active_op_id = str(item.get("id", ""))
 	var url := _base_url() + str(item.get("path", "/api/earnings"))
 	var body_str := JSON.stringify(item.get("payload", {}))
 	var headers := PackedStringArray(["Content-Type: application/json"])
@@ -134,8 +189,8 @@ func _pump_post_queue() -> void:
 	var err := _post_http.request(url, headers, HTTPClient.METHOD_POST, body_str)
 	if err != OK:
 		_post_in_flight = false
-		EarningsState.set_error("Request failed: %s" % error_string(err))
-		_pump_post_queue()
+		_active_op_id = ""
+		EarningsState.set_error("Request failed (%d pending): %s" % [ops.size(), error_string(err)])
 
 
 func _on_post_done(
@@ -145,14 +200,50 @@ func _on_post_done(
 	body: PackedByteArray,
 ) -> void:
 	_post_in_flight = false
+	var finished_id := _active_op_id
+	_active_op_id = ""
+	var ops := _pending_ops()
+	var idx := _find_op_index(ops, finished_id)
+
 	if result == HTTPRequest.RESULT_SUCCESS and response_code >= 200 and response_code < 300:
+		if idx >= 0 and idx < ops.size():
+			ops.remove_at(idx)
+			_local_ledger["pending_ops"] = ops
+			_save_local_ledger()
 		var parsed := _parse_json_dict(body)
-		if not parsed.is_empty() and bool(parsed.get("ok", true)):
-			_sync_local_from_server(parsed)
-			EarningsState.apply_payload(parsed, true)
+		if ops.is_empty():
+			if not parsed.is_empty() and bool(parsed.get("ok", true)):
+				_sync_local_from_server(parsed)
+				EarningsState.apply_payload(parsed, true)
+		else:
+			_pump_post_queue()
+	elif result == HTTPRequest.RESULT_SUCCESS and response_code >= 400 and response_code < 500:
+		if idx >= 0 and idx < ops.size():
+			ops.remove_at(idx)
+			_local_ledger["pending_ops"] = ops
+			_save_local_ledger()
+		_pump_post_queue()
 	else:
-		EarningsState.set_error("Flask unreachable (saved locally)")
-	_pump_post_queue()
+		if idx >= 0 and idx < ops.size():
+			var item_var: Variant = ops[idx]
+			if typeof(item_var) == TYPE_DICTIONARY:
+				var item: Dictionary = item_var
+				if not bool(item.get("applied_locally", true)) and str(item.get("path", "")) == "/api/earnings/event":
+					var pl_var: Variant = item.get("payload", {})
+					if typeof(pl_var) == TYPE_DICTIONARY:
+						var pl: Dictionary = pl_var
+						_record_local_event(
+							str(pl.get("platform", "youtube")),
+							str(pl.get("kind", "")),
+							str(pl.get("username", "")),
+							int(pl.get("cents", 0))
+						)
+					item["applied_locally"] = true
+					ops[idx] = item
+					_local_ledger["pending_ops"] = ops
+					_save_local_ledger()
+					EarningsState.apply_payload(_local_snapshot(), false)
+		EarningsState.set_error("Flask unreachable (%d pending, saved locally)" % ops.size())
 
 
 func set_goal_cents(cents: int) -> void:
@@ -162,19 +253,19 @@ func set_goal_cents(cents: int) -> void:
 	_ensure_local_month()
 	_local_ledger["goal_cents"] = clamped
 	_save_local_ledger()
-	if not EarningsState.flask_connected:
+	if not EarningsState.flask_connected or not _pending_ops().is_empty():
 		EarningsState.apply_payload(_local_snapshot(), false)
 	else:
 		EarningsState.goal_cents = clamped
 		EarningsState.state_changed.emit()
-	_enqueue_post("/api/earnings", {"goal_cents": clamped})
+	_enqueue_post("/api/earnings", {"goal_cents": clamped}, true)
 
 
 func sync_pricing_to_server() -> void:
 	_enqueue_post("/api/earnings", {
 		"goal_cents": maxi(0, CompanionConfig.earnings_goal_cents),
 		"pricing": _pricing_dict(),
-	})
+	}, true)
 
 
 func add_manual_donation(username: String, platform: String, amount_cents: int) -> void:
@@ -184,7 +275,7 @@ func add_manual_donation(username: String, platform: String, amount_cents: int) 
 	if cents <= 0:
 		return
 	_record_local_event(clean_plat, "manual", clean_user, cents)
-	if not EarningsState.flask_connected:
+	if not EarningsState.flask_connected or not _pending_ops().is_empty():
 		EarningsState.apply_payload(_local_snapshot(), false)
 	_enqueue_post("/api/earnings/event", {
 		"platform": clean_plat,
@@ -192,7 +283,7 @@ func add_manual_donation(username: String, platform: String, amount_cents: int) 
 		"username": clean_user,
 		"cents": cents,
 		"source": "manual",
-	})
+	}, true)
 
 
 func reset_current_month() -> void:
@@ -202,8 +293,8 @@ func reset_current_month() -> void:
 	months[ym] = _empty_month_bucket()
 	_local_ledger["months"] = months
 	_save_local_ledger()
-	EarningsState.apply_payload(_local_snapshot(), EarningsState.flask_connected)
-	_enqueue_post("/api/earnings/reset", {"month": ym})
+	EarningsState.apply_payload(_local_snapshot(), EarningsState.flask_connected and _pending_ops().is_empty())
+	_enqueue_post("/api/earnings/reset", {"month": ym}, true)
 
 
 func _on_ui_event(data: Dictionary) -> void:
@@ -255,19 +346,47 @@ func _on_ui_event(data: Dictionary) -> void:
 	if cents <= 0:
 		return
 
-	if not EarningsState.flask_connected:
-		_record_local_event(norm_plat, norm_kind, user, cents)
-		EarningsState.apply_payload(_local_snapshot(), false)
-
-	_enqueue_post("/api/earnings/event", {
+	var cur := _detect_currency_from_event(data)
+	var amt_str := str(data.get("amount", data.get("value", ""))).strip_edges()
+	var micro_raw := str(data.get("micro_amount", data.get("microAmount", ""))).strip_edges()
+	var payload := {
 		"platform": norm_plat,
 		"kind": norm_kind,
 		"username": user,
 		"cents": cents,
+		"currency": cur,
 		"count": count,
 		"tier": tier,
 		"source": "udp",
-	})
+	}
+	if not amt_str.is_empty():
+		payload["raw_amount"] = amt_str
+	if not micro_raw.is_empty():
+		payload["micro_amount"] = micro_raw
+
+	var apply_now := (not EarningsState.flask_connected) or (not _pending_ops().is_empty())
+	if apply_now:
+		_record_local_event(norm_plat, norm_kind, user, cents)
+		EarningsState.apply_payload(_local_snapshot(), false)
+
+	_enqueue_post("/api/earnings/event", payload, apply_now)
+
+
+func _detect_currency_from_event(data: Dictionary) -> String:
+	var explicit := str(data.get("currency", data.get("currencyCode", ""))).strip_edges().to_upper().left(3)
+	if not explicit.is_empty():
+		return explicit
+	var amt := str(data.get("amount", data.get("value", ""))).strip_edges()
+	if not amt.is_empty():
+		var upper := amt.to_upper()
+		for code in _FALLBACK_USD_RATES.keys():
+			if upper.begins_with(code):
+				return code
+		for pair in _SYMBOL_CURRENCIES:
+			var sym: String = pair[0]
+			if upper.contains(sym) or amt.contains(sym):
+				return pair[1]
+	return "USD"
 
 
 func _extract_event_cents(
@@ -384,8 +503,11 @@ func _ensure_local_month() -> void:
 			"active_month": cur,
 			"goal_cents": maxi(0, CompanionConfig.earnings_goal_cents),
 			"months": {cur: _empty_month_bucket()},
+			"pending_ops": [],
 		}
 		return
+	if typeof(_local_ledger.get("pending_ops", [])) != TYPE_ARRAY:
+		_local_ledger["pending_ops"] = []
 	var months: Dictionary = _local_ledger.get("months", {})
 	if str(_local_ledger.get("active_month", "")) != cur:
 		_local_ledger["active_month"] = cur
@@ -483,6 +605,8 @@ func _sync_local_from_server(payload: Dictionary) -> void:
 	if payload.has("goal_cents"):
 		_local_ledger["goal_cents"] = maxi(0, int(payload.get("goal_cents", 0)))
 	_local_ledger["months"] = months
+	if typeof(_local_ledger.get("pending_ops", [])) != TYPE_ARRAY:
+		_local_ledger["pending_ops"] = []
 	_save_local_ledger()
 
 

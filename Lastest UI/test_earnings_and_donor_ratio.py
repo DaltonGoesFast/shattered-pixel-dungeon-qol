@@ -155,11 +155,16 @@ def test_cross_source_deduplication(_tmp: str) -> None:
     s3 = et.record_event("youtube", "superchat", "Alice", cents=300, source="http", now_ts=ts + 4.0)
     assert s3["deduped"] is False and s3["total_cents"] == 800
 
-    # 3) UDP arrives first with formatted amount, HTTP arrives 1s later with exact USD cents -> merges & adjusts
-    s4 = et.record_event("youtube", "superchat", "Bob", raw_amount="$10.00", source="udp", now_ts=ts + 5.0)
-    assert s4["deduped"] is False and s4["total_cents"] == 1800
-    s5 = et.record_event("youtube", "superchat", "Bob", cents=1005, source="http", now_ts=ts + 6.0)
-    assert s5["deduped"] is True and s5["total_cents"] == 1805
+    # 3) UDP arrives first with foreign formatted amount, HTTP arrives 1s later with exact FX cents -> merges & adjusts
+    orig_rate = pc.fetch_usd_rate
+    pc.fetch_usd_rate = lambda code: pc.FALLBACK_RATES.get(str(code).upper()[:3], 1.0)
+    try:
+        s4 = et.record_event("youtube", "superchat", "Bob", raw_amount="€10.00", source="udp", now_ts=ts + 5.0)
+        assert s4["deduped"] is False and s4["total_cents"] == 1850
+        s5 = et.record_event("youtube", "superchat", "Bob", cents=1080, currency="EUR", source="http", now_ts=ts + 6.0)
+        assert s5["deduped"] is True and s5["total_cents"] == 1880
+    finally:
+        pc.fetch_usd_rate = orig_rate
 
     # 4) Gift count upgrade across sources (HTTP 1 -> UDP 5)
     s6 = et.record_event("youtube", "gifted_membership", "Carol", count=1, source="http", now_ts=ts + 8.0)
@@ -202,7 +207,7 @@ def test_flask_endpoints(_tmp: str) -> None:
         "count": 2,
     })
     assert r_gm.status_code == 200
-    assert r_gm.get_json()["pointsAdded"] == 5000
+    assert r_gm.get_json()["pointsAdded"] == 10000
 
     # Legacy Twitch gift without gifter/platform should NOT miscredit recipient in earnings
     r_legacy = client.post("/api/donation/gift-membership", json={
@@ -240,6 +245,199 @@ def test_flask_endpoints(_tmp: str) -> None:
     assert r_rst.get_json()["top_donors"] == []
 
 
+@_with_temp_env
+def test_twitch_gift_bomb_no_double_count(_tmp: str) -> None:
+    ts = datetime.datetime(2026, 12, 2, 19, 0).timestamp()
+
+    # Order A: Legacy 5 single-recipient HTTP calls + 1 UDP bomb (count=5) -> exact $24.95 (2495 cents)
+    for i in range(5):
+        et.record_event("twitch", "gifted_subs", "GifterA", count=1, source="http", now_ts=ts + i * 0.2)
+    s_udp = et.record_event("twitch", "gifted_subs", "GifterA", count=5, source="udp", now_ts=ts + 1.5)
+    assert s_udp["total_cents"] == 2495, f"Order A expected 2495, got {s_udp['total_cents']}"
+
+    # Order B: UDP bomb first (count=5), then 5 single HTTP calls -> exact 2495 cents
+    et.reset_month(now_ts=ts + 100.0)
+    et.record_event("twitch", "gifted_subs", "GifterB", count=5, source="udp", now_ts=ts + 100.0)
+    for i in range(5):
+        et.record_event("twitch", "gifted_subs", "GifterB", count=1, source="http", now_ts=ts + 100.5 + i * 0.2)
+    snap_b = et.get_snapshot(now_ts=ts + 102.0)
+    assert snap_b["total_cents"] == 2495, f"Order B expected 2495, got {snap_b['total_cents']}"
+
+    # Order C: Interleaved (3 HTTP -> 1 UDP count=5 -> 2 HTTP) -> exact 2495 cents
+    et.reset_month(now_ts=ts + 200.0)
+    for i in range(3):
+        et.record_event("twitch", "gifted_subs", "GifterC", count=1, source="http", now_ts=ts + 200.0 + i * 0.1)
+    et.record_event("twitch", "gifted_subs", "GifterC", count=5, source="udp", now_ts=ts + 200.5)
+    for i in range(2):
+        et.record_event("twitch", "gifted_subs", "GifterC", count=1, source="http", now_ts=ts + 201.0 + i * 0.1)
+    snap_c = et.get_snapshot(now_ts=ts + 202.0)
+    assert snap_c["total_cents"] == 2495, f"Order C expected 2495, got {snap_c['total_cents']}"
+
+    # Order D: Flask endpoint with record_earnings / earnings_count + UDP forward
+    client = srv.app.test_client()
+    client.post("/api/earnings/reset", json={})
+    for i in range(5):
+        resp = client.post("/api/donation/gift-membership", json={
+            "platform": "twitch",
+            "gifter": "GifterD",
+            "username": f"Recip{i}",
+            "tier": "Tier 1",
+            "record_earnings": (i == 0),
+            "earnings_count": 5 if i == 0 else None,
+        })
+        assert resp.status_code == 200
+        assert resp.get_json()["pointsAdded"] == 5000
+    r_udp = client.post("/api/earnings/event", json={
+        "platform": "twitch",
+        "kind": "gifted_subs",
+        "username": "GifterD",
+        "count": 5,
+        "source": "udp",
+    })
+    assert r_udp.status_code == 200
+    assert r_udp.get_json()["total_cents"] == 2495
+
+    # Two separate 1-sub gifts from same gifter within 20s (each gets HTTP + UDP) -> exact 998 cents
+    et.reset_month(now_ts=ts + 300.0)
+    et.record_event("twitch", "gifted_subs", "GifterE", count=1, source="http", now_ts=ts + 300.0)
+    et.record_event("twitch", "gifted_subs", "GifterE", count=1, source="udp", now_ts=ts + 301.0)
+    et.record_event("twitch", "gifted_subs", "GifterE", count=1, source="http", now_ts=ts + 303.0)
+    et.record_event("twitch", "gifted_subs", "GifterE", count=1, source="udp", now_ts=ts + 304.0)
+    snap_e = et.get_snapshot(now_ts=ts + 305.0)
+    assert snap_e["total_cents"] == 998, f"Two 1-sub gifts expected 998, got {snap_e['total_cents']}"
+
+
+@_with_temp_env
+def test_same_user_multiple_donations_within_20s(_tmp: str) -> None:
+    ts = datetime.datetime(2026, 12, 2, 19, 30).timestamp()
+
+    # $5 HTTP Super Chat then $10 UDP Super Chat 3s later -> NOT swallowed ($15 total)
+    s1 = et.record_event("youtube", "superchat", "Alice", cents=500, source="http", now_ts=ts)
+    assert s1["total_cents"] == 500
+    s2 = et.record_event("youtube", "superchat", "Alice", raw_amount="$10.00", source="udp", now_ts=ts + 3.0)
+    assert s2["deduped"] is False
+    assert s2["total_cents"] == 1500, f"Expected 1500, got {s2['total_cents']}"
+
+    # 500 bits HTTP then 1000 bits UDP 2s later -> NOT swallowed (1500 cents total)
+    et.reset_month(now_ts=ts + 50.0)
+    et.record_event("twitch", "cheer", "Alice", cents=500, source="http", now_ts=ts + 50.0)
+    c2 = et.record_event("twitch", "cheer", "Alice", cents=1000, source="udp", now_ts=ts + 52.0)
+    assert c2["deduped"] is False and c2["total_cents"] == 1500
+
+    # Foreign currency FX tolerance: EUR 5.00 fallback (525) then EUR 5.50 HTTP -> merges cleanly
+    orig_rate = pc.fetch_usd_rate
+    pc.fetch_usd_rate = lambda code: pc.FALLBACK_RATES.get(str(code).upper()[:3], 1.0)
+    try:
+        et.reset_month(now_ts=ts + 100.0)
+        f1 = et.record_event("youtube", "superchat", "Boris", raw_amount="€5.00", source="udp", now_ts=ts + 100.0)
+        assert f1["total_cents"] == 525
+        f2 = et.record_event("youtube", "superchat", "Boris", cents=550, currency="EUR", source="http", now_ts=ts + 102.0)
+        assert f2["deduped"] is True and f2["total_cents"] == 550
+    finally:
+        pc.fetch_usd_rate = orig_rate
+
+
+@_with_temp_env
+def test_client_op_id_idempotency(_tmp: str) -> None:
+    client = srv.app.test_client()
+    r1 = client.post("/api/earnings/event", json={
+        "platform": "youtube",
+        "kind": "superchat",
+        "username": "OfflineDonor",
+        "cents": 1200,
+        "source": "udp",
+        "client_op_id": "op_test_1",
+    })
+    assert r1.status_code == 200 and r1.get_json()["total_cents"] == 1200
+
+    # Replay same client_op_id -> no double count
+    r2 = client.post("/api/earnings/event", json={
+        "platform": "youtube",
+        "kind": "superchat",
+        "username": "OfflineDonor",
+        "cents": 1200,
+        "source": "udp",
+        "client_op_id": "op_test_1",
+    })
+    assert r2.status_code == 200
+    assert r2.get_json()["total_cents"] == 1200
+    assert r2.get_json().get("replayed_op") is True
+
+    # Reset with client_op_id, add donation, then replay old reset op -> must NOT wipe new donation
+    rr1 = client.post("/api/earnings/reset", json={"client_op_id": "op_reset_1"})
+    assert rr1.status_code == 200 and rr1.get_json()["total_cents"] == 0
+    client.post("/api/earnings/event", json={
+        "platform": "twitch",
+        "kind": "cheer",
+        "username": "AfterReset",
+        "cents": 700,
+        "source": "http",
+        "client_op_id": "op_after_1",
+    })
+    rr2 = client.post("/api/earnings/reset", json={"client_op_id": "op_reset_1"})
+    assert rr2.status_code == 200
+    assert rr2.get_json()["total_cents"] == 700
+    assert rr2.get_json().get("replayed_op") is True
+
+
+@_with_temp_env
+def test_youtube_gift_count_awards_scaled_points(_tmp: str) -> None:
+    client = srv.app.test_client()
+    r = client.post("/api/donation/gift-membership", json={
+        "platform": "youtube",
+        "gifter": "Carol",
+        "username": "Carol",
+        "count": 2,
+    })
+    assert r.status_code == 200
+    assert r.get_json()["pointsAdded"] == 10000
+
+    r2 = client.post("/api/donation/gift-membership", json={
+        "platform": "youtube",
+        "gifter": "Carol",
+        "username": "Carol",
+        "tier": "Tier 2",
+        "count": 3,
+    })
+    assert r2.status_code == 200
+    assert r2.get_json()["pointsAdded"] == 30000
+    assert client.get("/api/earnings").get_json()["youtube_cents"] == 5 * 499
+
+
+@_with_temp_env
+def test_plain_subscription_endpoint_and_dedupe(_tmp: str) -> None:
+    client = srv.app.test_client()
+
+    # Plain Twitch Tier 2 sub via HTTP when companion is closed -> recorded
+    r_sub = client.post("/api/donation/subscription", json={
+        "platform": "twitch",
+        "username": "SubFan",
+        "tier": "Tier 2",
+    })
+    assert r_sub.status_code == 200
+    assert r_sub.get_json()["twitch_cents"] == 999
+
+    # Companion UDP also fires within 20s -> deduped cleanly
+    r_udp = client.post("/api/earnings/event", json={
+        "platform": "twitch",
+        "kind": "sub",
+        "username": "SubFan",
+        "tier": "Tier 2",
+        "source": "udp",
+    })
+    assert r_udp.status_code == 200
+    assert r_udp.get_json()["twitch_cents"] == 999
+    assert r_udp.get_json()["deduped"] is True
+
+    # Plain YouTube membership via HTTP -> recorded under youtube_cents
+    r_mem = client.post("/api/donation/membership", json={
+        "platform": "youtube",
+        "username": "YtMember",
+    })
+    assert r_mem.status_code == 200
+    assert r_mem.get_json()["youtube_cents"] == 499
+
+
 def main() -> int:
     tests = [
         test_donor_points_1_to_10_rates,
@@ -248,6 +446,11 @@ def main() -> int:
         test_monthly_top3_goal_reset_and_rollover,
         test_cross_source_deduplication,
         test_flask_endpoints,
+        test_twitch_gift_bomb_no_double_count,
+        test_same_user_multiple_donations_within_20s,
+        test_client_op_id_idempotency,
+        test_youtube_gift_count_awards_scaled_points,
+        test_plain_subscription_endpoint_and_dedupe,
     ]
     failed = 0
     for fn in tests:

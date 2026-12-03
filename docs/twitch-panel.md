@@ -1,6 +1,6 @@
 # Chat Commands (Twitch Panel)
 
-Spend points to mess with the run! Earn up to **500 chat points per stream** (2 pts per message, 20s cooldown). **`!bank`** saves **10%** into **donor points** (permanent). Super Chats & bits go to donor points (up to **4×** during bonuses). Chat resets when the stream ends; donor points never expire.
+Spend points to mess with the run! Earn up to **500 chat points per stream** (2 pts per message, 20s cooldown). **`!bank`** saves **10%** into **donor points** (permanent). Super Chats & bits go to donor points (10 pts per cent / bit, up to **4×** during bonuses). Chat resets when the stream ends; donor points never expire.
 
 **2× bonuses on chat earn (stack — up to 8×):** global !doublepoints + !fard → **Bestiary heat** leader (`!heat`, last 15 min of summon XP) → sub/member.
 

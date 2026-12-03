@@ -27,6 +27,7 @@ public class CPHInline
         bool isMember = ArgBool("userIsSponsor");
 
         int posted = 0;
+        bool earningsSent = false;
         for (int i = 0; i < total; i++)
         {
             string key = "gift.recipientUserName" + i;
@@ -34,11 +35,16 @@ public class CPHInline
             if (!CPH.TryGetArg(key, out user) || string.IsNullOrWhiteSpace(user))
                 continue;
 
-            string json = BuildJson(user, gifter, tier, isSub, isMember);
+            bool recordEarnings = !earningsSent;
+            string json = BuildJson(user, gifter, tier, isSub, isMember, recordEarnings, total);
             try
             {
                 File.WriteAllText(BODY_FILE, json);
-                if (PostCurl()) posted++;
+                if (PostCurl())
+                {
+                    posted++;
+                    if (recordEarnings) earningsSent = true;
+                }
             }
             catch (Exception ex)
             {
@@ -50,7 +56,7 @@ public class CPHInline
         return true;
     }
 
-    string BuildJson(string user, string gifter, string tier, bool isSub, bool isMember)
+    string BuildJson(string user, string gifter, string tier, bool isSub, bool isMember, bool recordEarnings, int earningsCount)
     {
         var sb = new StringBuilder();
         sb.Append("{");
@@ -59,6 +65,9 @@ public class CPHInline
             sb.Append("\"gifter\":\"").Append(JsonEsc(gifter)).Append("\",");
         sb.Append("\"username\":\"").Append(JsonEsc(user)).Append("\",");
         sb.Append("\"tier\":\"").Append(JsonEsc(tier)).Append("\",");
+        sb.Append("\"record_earnings\":").Append(recordEarnings ? "true" : "false").Append(",");
+        if (recordEarnings)
+            sb.Append("\"earnings_count\":").Append(earningsCount).Append(",");
         sb.Append("\"isSubscribed\":").Append(isSub ? "true" : "false").Append(",");
         sb.Append("\"userIsSponsor\":").Append(isMember ? "true" : "false");
         sb.Append("}");

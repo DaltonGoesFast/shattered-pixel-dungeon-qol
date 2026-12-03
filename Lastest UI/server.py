@@ -4196,6 +4196,8 @@ def donation_superchat_api():
                         kind="superchat",
                         username=username,
                         cents=cents,
+                        currency=currency,
+                        micro_amount=micro_raw,
                         source="http",
                     )
             except Exception as err:
@@ -4251,36 +4253,92 @@ def donation_gift_membership_api():
         from points_command import cmd_giftmembership
         body = request.get_json(force=True, silent=True) or {}
         username = str(body.get('username') or body.get('userName') or '')
+        try:
+            cnt = max(1, min(100, int(body.get('count') or body.get('totalGifts') or 1)))
+        except (TypeError, ValueError):
+            cnt = 1
         args = [username]
         if body.get('tier'):
             args.append(str(body['tier']))
         for key in ('isSubscribed', 'is_subscribed', 'userIsSponsor', 'user_is_sponsor', 'topFarder', 'top_farder'):
             if key in body:
                 args.append(str(body[key]))
-        _, msg = cmd_giftmembership(args)
+        _, msg = cmd_giftmembership(args, count=cnt)
         if str(msg or "").strip().lower().startswith("ok|"):
             try:
+                rec_raw = body.get('record_earnings', True)
+                if isinstance(rec_raw, str):
+                    record_earnings = rec_raw.strip().lower() not in ('0', 'false', 'no', 'off')
+                else:
+                    record_earnings = bool(rec_raw)
                 gifter = str(body.get('gifter') or body.get('gifterUserName') or '').strip()
                 plat = str(body.get('platform') or '').strip().lower()
-                if gifter or plat == 'youtube':
+                if record_earnings and (gifter or plat == 'youtube'):
                     import earnings_tracker
                     resolved_plat = 'youtube' if plat == 'youtube' else 'twitch'
                     kind = 'gifted_membership' if resolved_plat == 'youtube' else 'gifted_subs'
-                    try:
-                        cnt = max(1, int(body.get('count') or body.get('totalGifts') or 1))
-                    except (TypeError, ValueError):
-                        cnt = 1
+                    if 'earnings_count' in body and body.get('earnings_count') is not None:
+                        try:
+                            earnings_cnt = max(1, min(100, int(body.get('earnings_count'))))
+                        except (TypeError, ValueError):
+                            earnings_cnt = cnt
+                    else:
+                        earnings_cnt = cnt
                     earnings_tracker.record_event(
                         platform=resolved_plat,
                         kind=kind,
                         username=gifter or username,
-                        count=cnt,
+                        count=earnings_cnt,
                         tier=str(body.get('tier') or ''),
                         source="http",
                     )
             except Exception as err:
                 print(f"Earnings gift hook error: {err}")
         return _donation_json_response(msg, kind="gift-membership", username=username)
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route('/api/donation/subscription', methods=['POST', 'OPTIONS'])
+@app.route('/api/donation/membership', methods=['POST', 'OPTIONS'])
+def donation_subscription_api():
+    """Record a plain Twitch sub/resub or YouTube new membership into monthly earnings."""
+    if request.method == 'OPTIONS':
+        return '', 204
+    try:
+        import earnings_tracker
+        body = request.get_json(force=True, silent=True) or {}
+        plat = str(body.get('platform') or body.get('eventSource') or '').strip().lower()
+        kind_raw = str(body.get('kind') or body.get('ui') or '').strip().lower()
+        username = str(body.get('username') or body.get('userName') or body.get('user') or '').strip()
+        tier = str(body.get('tier') or body.get('subTier') or '').strip()
+        try:
+            cnt = max(1, min(100, int(body.get('count') or 1)))
+        except (TypeError, ValueError):
+            cnt = 1
+        cents_raw = body.get('cents')
+        cents_val = int(cents_raw) if cents_raw is not None else None
+        is_yt = (
+            'youtube' in plat
+            or plat == 'yt'
+            or request.path.endswith('/membership')
+            or kind_raw in ('membership', 'new_sponsor', 'sponsor', 'yt_member', 'yt_membership')
+        )
+        resolved_plat = 'youtube' if is_yt else 'twitch'
+        resolved_kind = 'membership' if is_yt else 'sub'
+        snap = earnings_tracker.record_event(
+            platform=resolved_plat,
+            kind=resolved_kind,
+            username=username,
+            cents=cents_val,
+            source="http",
+            count=cnt,
+            tier=tier,
+            client_op_id=str(body.get('client_op_id') or ''),
+        )
+        return jsonify(snap)
+    except (ValueError, TypeError) as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500
 
@@ -4306,6 +4364,7 @@ def earnings_api():
             pricing=body.get('pricing') if isinstance(body.get('pricing'), dict) else None,
             active_month=body.get('active_month') or body.get('month'),
             auto_rollover=body.get('auto_rollover') if 'auto_rollover' in body else None,
+            client_op_id=str(body.get('client_op_id') or ''),
         )
         return jsonify(snap)
     except (ValueError, TypeError) as e:
@@ -4342,6 +4401,7 @@ def earnings_event_api():
             currency=str(body.get('currency') or body.get('currencyCode') or ''),
             micro_amount=body.get('micro_amount') if body.get('micro_amount') is not None else body.get('microAmount'),
             month=body.get('month') or None,
+            client_op_id=str(body.get('client_op_id') or ''),
         )
         return jsonify(snap)
     except (ValueError, TypeError) as e:
@@ -4364,6 +4424,7 @@ def earnings_reset_api():
             month=body.get('month') or None,
             goal_cents=int(goal_cents) if goal_cents is not None else None,
             goal_usd=float(goal_usd) if goal_usd is not None else None,
+            client_op_id=str(body.get('client_op_id') or ''),
         )
         return jsonify(snap)
     except (ValueError, TypeError) as e:

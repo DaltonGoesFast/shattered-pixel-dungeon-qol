@@ -16,6 +16,7 @@ EARNINGS_FILE = os.path.join(SCRIPT_DIR, "monthly_earnings.json")
 
 DEDUPE_WINDOW_SEC = 20.0
 MAX_EVENTS_PER_MONTH = 500
+MAX_CLIENT_OPS = 200
 DEFAULT_GOAL_CENTS = 10000  # $100.00
 
 DEFAULT_PRICING: dict[str, int] = {
@@ -157,8 +158,19 @@ def _default_state(now_ts: Optional[float] = None) -> dict[str, Any]:
         "goal_cents": DEFAULT_GOAL_CENTS,
         "pricing": dict(DEFAULT_PRICING),
         "months": {ym: _empty_month_bucket()},
+        "processed_client_ops": [],
         "updated_at": float(now_ts if now_ts is not None else time.time()),
     }
+
+
+def _record_client_op(state: dict[str, Any], op_id: str) -> None:
+    if not op_id:
+        return
+    ops = state.setdefault("processed_client_ops", [])
+    if op_id not in ops:
+        ops.append(op_id)
+        if len(ops) > MAX_CLIENT_OPS:
+            state["processed_client_ops"] = ops[-MAX_CLIENT_OPS:]
 
 
 def _load_state_unlocked(now_ts: Optional[float] = None) -> dict[str, Any]:
@@ -190,6 +202,8 @@ def _load_state_unlocked(now_ts: Optional[float] = None) -> dict[str, Any]:
         months[mk] = _normalize_month_bucket(m_val)
     if active_month not in months:
         months[active_month] = _empty_month_bucket()
+    ops_raw = raw.get("processed_client_ops") if isinstance(raw.get("processed_client_ops"), list) else []
+    processed_ops = [str(op).strip() for op in ops_raw if str(op or "").strip()][-MAX_CLIENT_OPS:]
     try:
         updated_at = float(raw.get("updated_at") or time.time())
     except (TypeError, ValueError):
@@ -200,6 +214,7 @@ def _load_state_unlocked(now_ts: Optional[float] = None) -> dict[str, Any]:
         "goal_cents": goal_cents,
         "pricing": pricing,
         "months": months,
+        "processed_client_ops": processed_ops,
         "updated_at": updated_at,
     }
 
@@ -288,6 +303,23 @@ def _parse_number_token(text: str) -> float:
         return 0.0
 
 
+def _detect_currency_code(raw_amount: Any = "", currency_code: str = "") -> str:
+    """Detect ISO currency code from explicit hint, prefix, or currency symbol."""
+    detected = str(currency_code or "").strip().upper()[:3]
+    if detected:
+        return detected
+    text = str(raw_amount or "").strip()
+    if text:
+        m = re.match(r"^\s*([A-Z]{3})\b", text.upper())
+        if m:
+            return m.group(1)
+        upper_t = text.upper()
+        for sym, code in _SYMBOL_TO_CURRENCY:
+            if sym in upper_t or sym in text:
+                return code
+    return "USD"
+
+
 def parse_amount_to_usd_cents(
     raw_amount: Any = "",
     currency_code: str = "",
@@ -305,7 +337,7 @@ def parse_amount_to_usd_cents(
 
     if isinstance(raw_amount, (int, float)):
         val = max(0.0, float(raw_amount))
-        cur = (currency_code or "USD").strip().upper()[:3] or "USD"
+        cur = _detect_currency_code("", currency_code)
         rate = 1.0
         if cur != "USD":
             try:
@@ -318,19 +350,7 @@ def parse_amount_to_usd_cents(
     text = str(raw_amount or "").strip()
     if not text:
         return 0
-    detected_cur = (currency_code or "").strip().upper()[:3]
-    if not detected_cur:
-        m = re.match(r"^\s*([A-Z]{3})\b", text.upper())
-        if m:
-            detected_cur = m.group(1)
-        else:
-            upper_t = text.upper()
-            for sym, code in _SYMBOL_TO_CURRENCY:
-                if sym in upper_t or sym in text:
-                    detected_cur = code
-                    break
-    if not detected_cur:
-        detected_cur = "USD"
+    detected_cur = _detect_currency_code(text, currency_code)
 
     num = _parse_number_token(text)
     if num <= 0.0:
@@ -458,6 +478,25 @@ def get_snapshot(month: Optional[str] = None, now_ts: Optional[float] = None) ->
         return _build_snapshot(state, month=month)
 
 
+def _amounts_compatible_for_dedupe(
+    norm_kind: str,
+    resolved_cents: int,
+    resolved_currency: str,
+    ev: dict[str, Any],
+) -> bool:
+    """Return True if two events represent compatible amounts for cross-source merging."""
+    old_cents = int(ev.get("cents") or 0)
+    old_cur = str(ev.get("currency") or "USD").strip().upper()[:3] or "USD"
+    if norm_kind == "cheer":
+        return resolved_cents == old_cents
+    if norm_kind == "superchat":
+        if resolved_currency == "USD" and old_cur == "USD":
+            return abs(resolved_cents - old_cents) <= 1
+        tol = max(25, int(round(max(resolved_cents, old_cents) * 0.12)))
+        return abs(resolved_cents - old_cents) <= tol
+    return True
+
+
 def update_settings(
     goal_cents: Optional[int] = None,
     goal_usd: Optional[float] = None,
@@ -465,9 +504,13 @@ def update_settings(
     active_month: Optional[str] = None,
     auto_rollover: Optional[bool] = None,
     now_ts: Optional[float] = None,
+    client_op_id: str = "",
 ) -> dict[str, Any]:
+    op_id = str(client_op_id or "").strip()[:128]
     with _earnings_lock:
         state = _load_state_unlocked(now_ts)
+        if op_id and op_id in state["processed_client_ops"]:
+            return _build_snapshot(state, extra={"replayed_op": True})
         if goal_cents is not None:
             state["goal_cents"] = max(0, min(100_000_000, int(goal_cents)))
         elif goal_usd is not None:
@@ -481,6 +524,7 @@ def update_settings(
             state["active_month"] = ym
             if ym not in state["months"]:
                 state["months"][ym] = _empty_month_bucket()
+        _record_client_op(state, op_id)
         state["updated_at"] = float(now_ts if now_ts is not None else time.time())
         _save_state_unlocked(state)
         return _build_snapshot(state)
@@ -491,10 +535,14 @@ def reset_month(
     goal_cents: Optional[int] = None,
     goal_usd: Optional[float] = None,
     now_ts: Optional[float] = None,
+    client_op_id: str = "",
 ) -> dict[str, Any]:
+    op_id = str(client_op_id or "").strip()[:128]
     with _earnings_lock:
         state = _load_state_unlocked(now_ts)
         target_month = normalize_month_key(month, state["active_month"]) if month else state["active_month"]
+        if op_id and op_id in state["processed_client_ops"]:
+            return _build_snapshot(state, month=target_month, extra={"replayed_op": True})
         bucket = _empty_month_bucket()
         bucket["reset_at"] = float(now_ts if now_ts is not None else time.time())
         state["months"][target_month] = bucket
@@ -502,6 +550,7 @@ def reset_month(
             state["goal_cents"] = max(0, min(100_000_000, int(goal_cents)))
         elif goal_usd is not None:
             state["goal_cents"] = max(0, min(100_000_000, int(round(float(goal_usd) * 100))))
+        _record_client_op(state, op_id)
         state["updated_at"] = float(now_ts if now_ts is not None else time.time())
         _save_state_unlocked(state)
         return _build_snapshot(state, month=target_month)
@@ -520,8 +569,10 @@ def record_event(
     micro_amount: Any = None,
     month: Optional[str] = None,
     now_ts: Optional[float] = None,
+    client_op_id: str = "",
 ) -> dict[str, Any]:
     ts = float(now_ts if now_ts is not None else time.time())
+    op_id = str(client_op_id or "").strip()[:128]
     src = str(source or "http").strip().lower()
     if src not in ("http", "udp", "manual"):
         src = "http"
@@ -539,9 +590,17 @@ def record_event(
     except (TypeError, ValueError):
         ev_count = 1
 
+    resolved_currency = _detect_currency_code(raw_amount, currency)
+
     with _earnings_lock:
         state = _load_state_unlocked(ts)
         target_month = normalize_month_key(month, state["active_month"]) if month else state["active_month"]
+        if op_id and op_id in state["processed_client_ops"]:
+            return _build_snapshot(
+                state,
+                month=target_month,
+                extra={"deduped": True, "replayed_op": True, "added_cents": 0},
+            )
         if target_month not in state["months"]:
             state["months"][target_month] = _empty_month_bucket()
         bucket = state["months"][target_month]
@@ -560,6 +619,9 @@ def record_event(
             resolved_cents = price_cents_for_event(norm_kind, norm_platform, tier, ev_count, state["pricing"])
 
         if resolved_cents <= 0:
+            if op_id:
+                _record_client_op(state, op_id)
+                _save_state_unlocked(state)
             return _build_snapshot(state, month=target_month, extra={"deduped": False, "added_cents": 0})
 
         clean_user = str(username or "").strip()
@@ -567,6 +629,86 @@ def record_event(
         dedupe_key = _dedupe_bucket(norm_kind, norm_platform)
 
         if src in ("http", "udp") and user_key and user_key != "anonymous":
+            if dedupe_key.startswith("gift:"):
+                cov_field = "http_covered" if src == "http" else "udp_covered"
+                remaining = ev_count
+                claimed = 0
+                for ev in bucket["events"]:
+                    if remaining <= 0:
+                        break
+                    ev_ts = float(ev.get("ts") or 0.0)
+                    if abs(ts - ev_ts) > DEDUPE_WINDOW_SEC:
+                        continue
+                    if ev.get("user_key") != user_key:
+                        continue
+                    if ev.get("dedupe_bucket") != dedupe_key:
+                        continue
+                    ev_c = max(1, int(ev.get("count") or 1))
+                    merged_sources = ev.get("merged_sources")
+                    if not isinstance(merged_sources, list):
+                        merged_sources = [str(ev.get("source") or "")]
+                        ev["merged_sources"] = merged_sources
+                    cur_cov = int(ev.get(cov_field, ev_c if src in merged_sources else 0))
+                    if cur_cov >= ev_c:
+                        continue
+                    avail = ev_c - cur_cov
+                    take = min(remaining, avail)
+                    ev[cov_field] = cur_cov + take
+                    if ev[cov_field] >= ev_c and src not in merged_sources:
+                        merged_sources.append(src)
+                    remaining -= take
+                    claimed += take
+
+                if remaining == 0:
+                    _record_client_op(state, op_id)
+                    state["updated_at"] = ts
+                    _save_state_unlocked(state)
+                    return _build_snapshot(
+                        state,
+                        month=target_month,
+                        extra={"deduped": True, "added_cents": 0},
+                    )
+
+                added_cents = (
+                    resolved_cents
+                    if remaining == ev_count
+                    else max(0, int(round(resolved_cents * (remaining / float(ev_count)))))
+                )
+                _apply_month_delta(bucket, norm_platform, added_cents)
+                _apply_donor_delta(
+                    bucket,
+                    clean_user,
+                    norm_platform,
+                    added_cents,
+                    add_event=1 if claimed == 0 else 0,
+                )
+                bucket["events"].append({
+                    "ts": ts,
+                    "platform": norm_platform,
+                    "kind": norm_kind,
+                    "dedupe_bucket": dedupe_key,
+                    "user_key": user_key,
+                    "username": clean_user,
+                    "cents": added_cents,
+                    "currency": resolved_currency,
+                    "count": remaining,
+                    "http_covered": remaining if src == "http" else 0,
+                    "udp_covered": remaining if src == "udp" else 0,
+                    "tier": str(tier or "").strip(),
+                    "source": src,
+                    "merged_sources": [src],
+                })
+                if len(bucket["events"]) > MAX_EVENTS_PER_MONTH:
+                    bucket["events"] = bucket["events"][-MAX_EVENTS_PER_MONTH:]
+                _record_client_op(state, op_id)
+                state["updated_at"] = ts
+                _save_state_unlocked(state)
+                return _build_snapshot(
+                    state,
+                    month=target_month,
+                    extra={"deduped": claimed > 0, "added_cents": added_cents},
+                )
+
             for ev in reversed(bucket["events"]):
                 ev_ts = float(ev.get("ts") or 0.0)
                 if ts - ev_ts > DEDUPE_WINDOW_SEC:
@@ -583,6 +725,8 @@ def record_event(
                     ev["merged_sources"] = merged_sources
                 if src in merged_sources:
                     continue
+                if not _amounts_compatible_for_dedupe(norm_kind, resolved_cents, resolved_currency, ev):
+                    continue
 
                 # Cross-source match found! Merge instead of double counting.
                 merged_sources.append(src)
@@ -591,14 +735,21 @@ def record_event(
                 if src == "http" and norm_kind == "superchat" and resolved_cents > 0 and resolved_cents != old_cents:
                     delta = resolved_cents - old_cents
                     ev["cents"] = resolved_cents
-                elif dedupe_key.startswith("gift:") and ev_count > int(ev.get("count") or 1):
-                    new_cents = max(resolved_cents, old_cents)
-                    delta = new_cents - old_cents
-                    ev["count"] = ev_count
-                    ev["cents"] = new_cents
+                    ev["currency"] = resolved_currency
+                elif (
+                    src == "http"
+                    and norm_kind in ("sub", "membership")
+                    and str(tier or "").strip()
+                    and not str(ev.get("tier") or "").strip()
+                    and resolved_cents != old_cents
+                ):
+                    delta = resolved_cents - old_cents
+                    ev["cents"] = resolved_cents
+                    ev["tier"] = str(tier).strip()
                 if delta != 0:
                     _apply_month_delta(bucket, norm_platform, delta)
                     _apply_donor_delta(bucket, clean_user, norm_platform, delta, add_event=0)
+                _record_client_op(state, op_id)
                 state["updated_at"] = ts
                 _save_state_unlocked(state)
                 return _build_snapshot(
@@ -609,7 +760,7 @@ def record_event(
 
         _apply_month_delta(bucket, norm_platform, resolved_cents)
         _apply_donor_delta(bucket, clean_user, norm_platform, resolved_cents, add_event=1)
-        bucket["events"].append({
+        ev_entry: dict[str, Any] = {
             "ts": ts,
             "platform": norm_platform,
             "kind": norm_kind,
@@ -617,13 +768,19 @@ def record_event(
             "user_key": user_key,
             "username": clean_user,
             "cents": resolved_cents,
+            "currency": resolved_currency,
             "count": ev_count,
             "tier": str(tier or "").strip(),
             "source": src,
             "merged_sources": [src],
-        })
+        }
+        if dedupe_key.startswith("gift:"):
+            ev_entry["http_covered"] = ev_count if src == "http" else 0
+            ev_entry["udp_covered"] = ev_count if src == "udp" else 0
+        bucket["events"].append(ev_entry)
         if len(bucket["events"]) > MAX_EVENTS_PER_MONTH:
             bucket["events"] = bucket["events"][-MAX_EVENTS_PER_MONTH:]
+        _record_client_op(state, op_id)
         state["updated_at"] = ts
         _save_state_unlocked(state)
         return _build_snapshot(
