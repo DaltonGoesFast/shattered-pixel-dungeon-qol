@@ -28,8 +28,9 @@ import com.watabou.noosa.Image;
 import com.watabou.noosa.ui.Component;
 
 import java.util.ArrayList;
+import java.util.List;
 
-public class ScrollingListPane extends ScrollPane {
+public class ScrollingListPane extends ScrollPane implements FocusableScrollPane {
 
 	private ArrayList<Component> items = new ArrayList<>();
 
@@ -37,6 +38,23 @@ public class ScrollingListPane extends ScrollPane {
 
 	public ScrollingListPane(){
 		super(new Component());
+	}
+
+	@Override
+	public List<ScrollFocusItem> collectFocusItems() {
+		ArrayList<ScrollFocusItem> out = new ArrayList<>();
+		for (Component c : items) {
+			if (c instanceof ListItem && c.visible && c.active) {
+				ListItem li = (ListItem) c;
+				String lbl = li.label != null ? li.label.text() : null;
+				out.add(new ScrollFocusItem(
+						this, li.left(), li.top(), li.width(), li.height(),
+						true, lbl,
+						() -> li.onClick(li.centerX(), li.centerY()),
+						null, li));
+			}
+		}
+		return out;
 	}
 
 	@Override

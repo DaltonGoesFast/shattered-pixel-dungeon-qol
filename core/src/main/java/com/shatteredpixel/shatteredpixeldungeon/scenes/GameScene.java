@@ -236,6 +236,8 @@ public class GameScene extends PixelScene {
 
 	private Toolbar toolbar;
 	private Toast prompt;
+	private String basePromptText;
+	private TileCursor tileCursor;
 
 	private AttackIndicator attack;
 	private LootIndicator loot;
@@ -426,6 +428,7 @@ public class GameScene extends PixelScene {
 		add( emoicons );
 		
 		add( cellSelector = new CellSelector( tiles ) );
+		add( tileCursor = new TileCursor() );
 
 		int uiSize = SPDSettings.interfaceSize();
 
@@ -1426,7 +1429,8 @@ public class GameScene extends PixelScene {
 	}
 	
 	private synchronized void prompt( String text ) {
-		
+		basePromptText = text;
+
 		if (prompt != null) {
 			prompt.killAndErase();
 			toDestroy.add(prompt);
@@ -1437,18 +1441,50 @@ public class GameScene extends PixelScene {
 			prompt = new Toast( text ) {
 				@Override
 				protected void onClose() {
-					cancel();
+					if (tileCursor != null && tileCursor.mode() == TileCursor.Mode.FREE_LOOK) {
+						tileCursor.toggleFreeLook();
+					} else {
+						cancel();
+					}
 				}
 			};
-			prompt.camera = uiCamera;
-			prompt.setPos( (uiCamera.width - prompt.width()) / 2, uiCamera.height - 60 );
-
-			if (inventory != null && inventory.visible && prompt.right() > inventory.left() - 10){
-				prompt.setPos(inventory.left() - prompt.width() - 10, prompt.top());
-			}
-
+			positionPromptToast();
 			add( prompt );
 		}
+	}
+
+	private void positionPromptToast() {
+		if (prompt == null) return;
+		prompt.camera = uiCamera;
+		float px = (uiCamera.width - prompt.width()) / 2f;
+		float py = uiCamera.height - 60;
+		if (inventory != null && inventory.visible && px + prompt.width() > inventory.left() - 10) {
+			px = inventory.left() - prompt.width() - 10;
+		}
+		px = Math.max(2f, px);
+		prompt.setPos( px, py );
+	}
+
+	public static void promptExternal( String text ) {
+		if (scene != null) {
+			scene.prompt(text);
+		}
+	}
+
+	public static void updatePromptSubtitle( String subtitle ) {
+		if (scene == null) return;
+		if (subtitle == null && (scene.tileCursor == null || !scene.tileCursor.isActive())) {
+			if (scene.basePromptText != null) {
+				scene.prompt(null);
+			}
+			return;
+		}
+		if (scene.prompt == null || scene.basePromptText == null) return;
+		String combined = subtitle == null || subtitle.isEmpty()
+				? scene.basePromptText
+				: scene.basePromptText + " — " + subtitle;
+		scene.prompt.text(combined);
+		scene.positionPromptToast();
 	}
 	
 	private void showBanner( Banner banner ) {
@@ -1815,6 +1851,7 @@ public class GameScene extends PixelScene {
 	public ActionIndicator actionIndicator() { return action; }
 	public ResumeIndicator resumeIndicator() { return resume; }
 	public CellSelector cellSelector() { return cellSelector; }
+	public static TileCursor tileCursor() { return scene != null ? scene.tileCursor : null; }
 
 	public void showHudEditToast( boolean entering ) {
 		String text = entering
@@ -2055,7 +2092,14 @@ public class GameScene extends PixelScene {
 		cellSelector.enabled = Dungeon.hero.ready;
 		if (scene != null) {
 			scene.prompt(listener.prompt());
+			if (scene.tileCursor != null) {
+				scene.tileCursor.onCellSelectorChanged(listener, listener == defaultCellListener);
+			}
 		}
+	}
+
+	public static void triggerDefaultRightClick( int cell ) {
+		defaultCellListener.onRightClick(cell);
 	}
 	
 	public static boolean cancelCellSelector() {
@@ -2381,6 +2425,9 @@ public class GameScene extends PixelScene {
 			};
 			scene.addToFront(menu);
 			menu.camera = PixelScene.uiCamera;
+			if (com.shatteredpixel.shatteredpixeldungeon.ui.InputMode.lastDevice != com.shatteredpixel.shatteredpixeldungeon.ui.InputMode.Device.MOUSE) {
+				menu.setOpenedByFocus(true);
+			}
 			PointF mousePos = PointerEvent.currentHoverPos();
 			mousePos = menu.camera.screenToCamera((int)mousePos.x, (int)mousePos.y);
 			menu.setPos(mousePos.x-3, mousePos.y-3);

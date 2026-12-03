@@ -120,6 +120,32 @@ public class ScrollPane extends Component {
 		return false;
 	}
 
+	public Camera contentCamera() {
+		return content.camera;
+	}
+
+	public boolean canScrollVertically() {
+		return content.height() > height + 1f;
+	}
+
+	public void scrollToVisible(float itemTop, float itemBottom, float padding) {
+		Camera c = content.camera;
+		if (c == null) return;
+		float viewTop = c.scroll.y;
+		float viewBottom = viewTop + height;
+		if (itemTop - padding < viewTop) {
+			scrollTo(c.scroll.x, itemTop - padding);
+		} else if (itemBottom + padding > viewBottom) {
+			scrollTo(c.scroll.x, itemBottom + padding - height);
+		}
+	}
+
+	public void scrollByContent(float dy) {
+		Camera c = content.camera;
+		if (c == null) return;
+		scrollTo(c.scroll.x, c.scroll.y + dy);
+	}
+
 	private void clampCameraScroll() {
 		Camera c = content.camera;
 		float maxX = content.width() - width;

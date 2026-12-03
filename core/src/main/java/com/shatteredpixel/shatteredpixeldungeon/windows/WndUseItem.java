@@ -38,6 +38,8 @@ public class WndUseItem extends WndInfoItem {
 
 	public Window owner;
 	public Item item;
+	private RedButton defaultActionBtn;
+	private RedButton firstBtn;
 
 	public WndUseItem( final Window owner, final Item item ) {
 		
@@ -70,9 +72,11 @@ public class WndUseItem extends WndInfoItem {
 				btn.setSize(btn.reqWidth(), BUTTON_HEIGHT);
 				buttons.add(btn);
 				add(btn);
+				if (firstBtn == null) firstBtn = btn;
 
 				if (action.equals(item.defaultAction())) {
 					btn.textColor(TITLE_COLOR);
+					defaultActionBtn = btn;
 				}
 
 			}
@@ -84,6 +88,11 @@ public class WndUseItem extends WndInfoItem {
 		}
 
 		resize( width, (int)(y) );
+	}
+
+	@Override
+	public Object defaultFocusTarget() {
+		return defaultActionBtn != null ? defaultActionBtn : firstBtn;
 	}
 
 	private static float layoutButtons(ArrayList<RedButton> buttons, float width, float y){

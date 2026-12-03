@@ -34,6 +34,7 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIcon;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
+import com.shatteredpixel.shatteredpixeldungeon.ui.FocusableScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
@@ -314,18 +315,39 @@ public class WndHero extends WndTabbed {
 
 			super.createChildren();
 
-			buffList = new ScrollPane( new Component() ){
-				@Override
-				public void onClick( float x, float y ) {
-					int size = slots.size();
-					for (int i=0; i < size; i++) {
-						if (slots.get( i ).onClick( x, y )) {
-							break;
-						}
+			buffList = new BuffListPane();
+			add(buffList);
+		}
+
+		private class BuffListPane extends ScrollPane implements FocusableScrollPane {
+			public BuffListPane() {
+				super( new Component() );
+			}
+
+			@Override
+			public void onClick( float x, float y ) {
+				int size = slots.size();
+				for (int i=0; i < size; i++) {
+					if (slots.get( i ).onClick( x, y )) {
+						break;
 					}
 				}
-			};
-			add(buffList);
+			}
+
+			@Override
+			public java.util.List<ScrollFocusItem> collectFocusItems() {
+				ArrayList<ScrollFocusItem> out = new ArrayList<>();
+				for (BuffSlot s : slots) {
+					if (s.visible && s.active) {
+						out.add(new ScrollFocusItem(
+								this, s.left(), s.top(), s.width(), s.height(),
+								true, s.buff != null ? Messages.titleCase(s.buff.name()) : null,
+								() -> s.onClick(s.centerX(), s.centerY()),
+								null, s));
+					}
+				}
+				return out;
+			}
 		}
 		
 		@Override

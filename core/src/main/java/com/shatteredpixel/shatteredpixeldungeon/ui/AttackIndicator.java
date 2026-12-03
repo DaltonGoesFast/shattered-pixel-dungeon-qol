@@ -212,6 +212,20 @@ public class AttackIndicator extends Tag {
 		}
 	}
 	
+	public static boolean canAttackTarget() {
+		return instance != null && instance.enabled && instance.lastTarget != null
+				&& instance.lastTarget.isAlive() && Dungeon.hero != null && Dungeon.hero.ready;
+	}
+
+	public static boolean attackCurrentTarget() {
+		if (!canAttackTarget()) return false;
+		if (Dungeon.hero.handle(instance.lastTarget.pos)) {
+			Dungeon.hero.next();
+			return true;
+		}
+		return false;
+	}
+
 	public static void updateState() {
 		instance.checkEnemies();
 	}

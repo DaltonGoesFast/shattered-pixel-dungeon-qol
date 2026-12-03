@@ -32,6 +32,10 @@ public class InputHandler extends InputAdapter {
 
 	private InputMultiplexer multiplexer;
 
+	/** Optional hooks notified on real mouse or keyboard activity so InputMode can track active device. */
+	public static Runnable onMouseActivity;
+	public static Runnable onKeyboardActivity;
+
 	public InputHandler( Input input ){
 		multiplexer = new InputMultiplexer();
 		input.setInputProcessor(multiplexer);
@@ -81,6 +85,7 @@ public class InputHandler extends InputAdapter {
 		if (pointer != ControllerHandler.CONTROLLER_POINTER_ID) {
 			ControllerHandler.setControllerPointer(false);
 			ControllerHandler.controllerActive = false;
+			if (onMouseActivity != null) onMouseActivity.run();
 		}
 
 		if (button >= 3 && KeyBindings.isKeyBound( button + 1000 )) {
@@ -119,6 +124,9 @@ public class InputHandler extends InputAdapter {
 		return true;
 	}
 	
+	private int lastMouseX = Integer.MIN_VALUE;
+	private int lastMouseY = Integer.MIN_VALUE;
+
 	@Override
 	public boolean mouseMoved(int screenX, int screenY) {
 		if (ControllerHandler.controllerPointerActive()) {
@@ -126,7 +134,13 @@ public class InputHandler extends InputAdapter {
 			PointF hover = ControllerHandler.getControllerPointerPos();
 			screenX = (int)hover.x;
 			screenY = (int)hover.y;
+		} else if (lastMouseX != Integer.MIN_VALUE
+				&& (Math.abs(screenX - lastMouseX) >= 2 || Math.abs(screenY - lastMouseY) >= 2)) {
+			ControllerHandler.controllerActive = false;
+			if (onMouseActivity != null) onMouseActivity.run();
 		}
+		lastMouseX = screenX;
+		lastMouseY = screenY;
 		PointerEvent.addPointerEvent(new PointerEvent(screenX, screenY, -1, PointerEvent.Type.HOVER));
 		return true;
 	}
@@ -138,6 +152,10 @@ public class InputHandler extends InputAdapter {
 	@Override
 	public synchronized boolean keyDown( int keyCode ) {
 		if (KeyBindings.isKeyBound( keyCode )) {
+			if (KeyEvent.isKeyboardKey( keyCode )) {
+				ControllerHandler.controllerActive = false;
+				if (onKeyboardActivity != null) onKeyboardActivity.run();
+			}
 			KeyEvent.addKeyEvent( new KeyEvent( keyCode, true ) );
 			return true;
 		} else {

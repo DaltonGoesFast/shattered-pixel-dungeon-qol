@@ -472,6 +472,10 @@ public class QuickSlotButton extends Button {
 		}
 	}
 	
+	public static Item getTargetingItem() {
+		return targetingSlot != -1 ? Dungeon.quickslot.getItem(targetingSlot) : null;
+	}
+
 	public static void cancel() {
 		if (targetingSlot != -1) {
 			for (QuickSlotButton btn : instance) {
