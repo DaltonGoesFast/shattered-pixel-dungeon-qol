@@ -368,7 +368,7 @@ public class CellSelector extends ScrollArea {
 					return true;
 				}
 
-				if (action == SPDAction.CURSOR_MODE && !GameScene.interfaceBlockingHero() && !PlayAlongService.isSpectating()) {
+				if (InputMode.isCursorModeAction(event) && !GameScene.interfaceBlockingHero() && !PlayAlongService.isSpectating()) {
 					if (ControllerHandler.icControllerKey(event.code) && InputMode.isHybridMode()) {
 						InputMode.toggleHybridPointer();
 						return true;
@@ -495,10 +495,14 @@ public class CellSelector extends ScrollArea {
 			return;
 		}
 
-		GameAction newLeftStick = InputMode.directionFromStick(
-				ControllerHandler.leftStickPosition.x,
-				ControllerHandler.leftStickPosition.y,
-				InputMode.isDiagonalLockHeld());
+		GameAction newLeftStick = InputMode.isNativeController()
+				? InputMode.directionFromStick(
+						ControllerHandler.leftStickPosition.x,
+						ControllerHandler.leftStickPosition.y,
+						InputMode.isDiagonalLockHeld())
+				: actionFromStick(
+						ControllerHandler.leftStickPosition.x,
+						ControllerHandler.leftStickPosition.y);
 
 		//skip logic here if there's no input, or if input is blocked
 		if ((newLeftStick == leftStickAction

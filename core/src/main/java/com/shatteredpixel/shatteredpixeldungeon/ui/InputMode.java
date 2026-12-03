@@ -135,6 +135,11 @@ public class InputMode {
 				&& (action == SPDAction.TAG_LOOT || action == SPDAction.NONE)) {
 			return !isShiftHeld();
 		}
+		if (ControllerHandler.icControllerKey(event.code) && isNativeController()
+				&& KeyBindings.getFirstKeyForAction(SPDAction.CONFIRM, true) == 0) {
+			int confirmBtn = SPDSettings.swapConfirmCancel() ? Input.Keys.BUTTON_B : Input.Keys.BUTTON_A;
+			if (event.code == confirmBtn) return true;
+		}
 		if (allowSpace && action == SPDAction.WAIT_OR_PICKUP && event.code == Input.Keys.SPACE) {
 			return true;
 		}
@@ -142,12 +147,24 @@ public class InputMode {
 	}
 
 	public static boolean isBackAction(KeyEvent event) {
-		return resolveAction(event) == SPDAction.BACK;
+		GameAction action = resolveAction(event);
+		if (action == SPDAction.BACK) {
+			return true;
+		}
+		if (ControllerHandler.icControllerKey(event.code) && isNativeController()
+				&& action != SPDAction.CONFIRM) {
+			int backBtn = SPDSettings.swapConfirmCancel() ? Input.Keys.BUTTON_A : Input.Keys.BUTTON_B;
+			if (event.code == backBtn) return true;
+		}
+		return false;
 	}
 
 	public static boolean isSecondaryAction(KeyEvent event) {
 		GameAction action = resolveAction(event);
 		if (action == SPDAction.SECONDARY) {
+			return true;
+		}
+		if (event.code == Input.Keys.M && action == SPDAction.NONE) {
 			return true;
 		}
 		if (action == SPDAction.CONFIRM && isShiftHeld()) {
@@ -162,6 +179,35 @@ public class InputMode {
 			return true;
 		}
 		return false;
+	}
+
+	public static boolean isCursorModeAction(KeyEvent event) {
+		GameAction action = resolveAction(event);
+		if (action == SPDAction.CURSOR_MODE) {
+			return true;
+		}
+		if (event.code == Input.Keys.V && action == SPDAction.NONE && SPDSettings.keyboardNav()) {
+			return true;
+		}
+		if (ControllerHandler.icControllerKey(event.code) && isNativeController()
+				&& event.code == Input.Keys.BUTTON_THUMBR) {
+			return true;
+		}
+		return false;
+	}
+
+	public static Point navigationDirection(KeyEvent event) {
+		Point dir = directionFromAction(resolveAction(event));
+		if (!dir.isZero()) {
+			return dir;
+		}
+		if (ControllerHandler.icControllerKey(event.code)) {
+			if (event.code == Input.Keys.DPAD_UP + ControllerHandler.DPAD_KEY_OFFSET)    return new Point( 0, -1);
+			if (event.code == Input.Keys.DPAD_DOWN + ControllerHandler.DPAD_KEY_OFFSET)  return new Point( 0, +1);
+			if (event.code == Input.Keys.DPAD_LEFT + ControllerHandler.DPAD_KEY_OFFSET)  return new Point(-1,  0);
+			if (event.code == Input.Keys.DPAD_RIGHT + ControllerHandler.DPAD_KEY_OFFSET) return new Point(+1,  0);
+		}
+		return new Point();
 	}
 
 	public static boolean isTabPrev(KeyEvent event) {
@@ -262,6 +308,8 @@ public class InputMode {
 			return KeyBindings.getKeyName(key);
 		}
 		if (ctrl) {
+			if (action == SPDAction.CONFIRM)   return KeyBindings.getKeyName(SPDSettings.swapConfirmCancel() ? Input.Keys.BUTTON_B : Input.Keys.BUTTON_A);
+			if (action == SPDAction.BACK)      return KeyBindings.getKeyName(SPDSettings.swapConfirmCancel() ? Input.Keys.BUTTON_A : Input.Keys.BUTTON_B);
 			if (action == SPDAction.SECONDARY) return KeyBindings.getKeyName(Input.Keys.BUTTON_X);
 			if (action == SPDAction.TAB_PREV)  return KeyBindings.getKeyName(Input.Keys.BUTTON_L1);
 			if (action == SPDAction.TAB_NEXT)  return KeyBindings.getKeyName(Input.Keys.BUTTON_R1);

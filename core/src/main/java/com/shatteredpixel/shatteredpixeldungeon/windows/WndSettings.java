@@ -847,19 +847,9 @@ public class WndSettings extends WndTabbed {
 			) {
 				@Override
 				protected void onChange() {
-					int prevMode = SPDSettings.controllerMode();
 					int mode = getSelectedValue();
 					SPDSettings.controllerMode(mode);
 					setTitle(controllerModeTitle(mode));
-					if (prevMode == 2 && mode != 2
-							&& KeyBindings.getAllControllerBindings().equals(SPDAction.getClassicControllerDefaults())) {
-						KeyBindings.setAllControllerBindings(SPDAction.getModernControllerDefaults());
-						SPDAction.saveBindings();
-					} else if (prevMode != 2 && mode == 2
-							&& KeyBindings.getAllControllerBindings().equals(SPDAction.getModernControllerDefaults())) {
-						KeyBindings.setAllControllerBindings(SPDAction.getClassicControllerDefaults());
-						SPDAction.saveBindings();
-					}
 					if (mode != 2) {
 						ControllerHandler.setControllerPointer(false);
 					}

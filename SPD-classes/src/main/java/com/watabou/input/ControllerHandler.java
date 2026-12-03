@@ -32,7 +32,6 @@ import com.watabou.noosa.Game;
 import com.watabou.noosa.ui.Cursor;
 import com.watabou.utils.PointF;
 
-import java.util.ArrayList;
 import java.util.HashSet;
 
 public class ControllerHandler implements ControllerListener {
@@ -140,19 +139,26 @@ public class ControllerHandler implements ControllerListener {
 	public void releaseAllHeldInputs() {
 		leftStickPosition.set(0, 0);
 		rightStickPosition.set(0, 0);
-		if (!heldKeys.isEmpty()) {
-			ArrayList<Integer> toRelease = new ArrayList<>(heldKeys);
-			heldKeys.clear();
-			for (int code : toRelease) {
-				KeyEvent.addKeyEvent(new KeyEvent(code, false));
-			}
-		}
-		l2Pressed = false;
-		r2Pressed = false;
+		HashSet<Integer> toRelease = new HashSet<>(heldButtonKeys);
+		if (l2AxisPressed) toRelease.add(Input.Keys.BUTTON_L2);
+		if (r2AxisPressed) toRelease.add(Input.Keys.BUTTON_R2);
+		heldButtonKeys.clear();
+		l2AxisPressed = false;
+		r2AxisPressed = false;
 		l2RestNeg = false;
 		r2RestNeg = false;
 		L2Trigger = Float.NaN;
 		R2Trigger = Float.NaN;
+		for (int code : toRelease) {
+			KeyEvent.addKeyEvent(new KeyEvent(code, false));
+		}
+	}
+
+	private boolean isKeyHeld(int keyCode) {
+		if (heldButtonKeys.contains(keyCode)) return true;
+		if (keyCode == Input.Keys.BUTTON_L2 && l2AxisPressed) return true;
+		if (keyCode == Input.Keys.BUTTON_R2 && r2AxisPressed) return true;
+		return false;
 	}
 
 	@Override
@@ -161,7 +167,9 @@ public class ControllerHandler implements ControllerListener {
 		notifyControllerActivity();
 		int keyCode = buttonToKey(controller, buttonCode);
 		if (keyCode != Input.Keys.UNKNOWN){
-			if (heldKeys.add(keyCode)) {
+			boolean wasHeld = isKeyHeld(keyCode);
+			heldButtonKeys.add(keyCode);
+			if (!wasHeld) {
 				KeyEvent.addKeyEvent(new KeyEvent(keyCode, true));
 			}
 			return true;
@@ -175,7 +183,9 @@ public class ControllerHandler implements ControllerListener {
 		notifyControllerActivity();
 		int keyCode = buttonToKey(controller, buttonCode);
 		if (keyCode != Input.Keys.UNKNOWN){
-			if (heldKeys.remove(keyCode)) {
+			boolean wasHeld = isKeyHeld(keyCode);
+			heldButtonKeys.remove(keyCode);
+			if (wasHeld && !isKeyHeld(keyCode)) {
 				KeyEvent.addKeyEvent(new KeyEvent(keyCode, false));
 			}
 			return true;
@@ -186,12 +196,12 @@ public class ControllerHandler implements ControllerListener {
 	public static PointF leftStickPosition = new PointF();
 	public static PointF rightStickPosition = new PointF();
 
-	private final HashSet<Integer> heldKeys = new HashSet<>();
+	private final HashSet<Integer> heldButtonKeys = new HashSet<>();
 
 	private float L2Trigger = Float.NaN;
 	private float R2Trigger = Float.NaN;
-	private boolean l2Pressed = false;
-	private boolean r2Pressed = false;
+	private boolean l2AxisPressed = false;
+	private boolean r2AxisPressed = false;
 	private boolean l2RestNeg = false;
 	private boolean r2RestNeg = false;
 
@@ -205,37 +215,39 @@ public class ControllerHandler implements ControllerListener {
 		int keyCode;
 		if (isL2) {
 			L2Trigger = value;
-			if (value < -0.5f) l2RestNeg = true;
+			if (value <= -0.75f) l2RestNeg = true;
 			restNeg = l2RestNeg;
-			pressed = l2Pressed;
+			pressed = l2AxisPressed;
 			keyCode = Input.Keys.BUTTON_L2;
 		} else {
 			R2Trigger = value;
-			if (value < -0.5f) r2RestNeg = true;
+			if (value <= -0.75f) r2RestNeg = true;
 			restNeg = r2RestNeg;
-			pressed = r2Pressed;
+			pressed = r2AxisPressed;
 			keyCode = Input.Keys.BUTTON_R2;
 		}
 
 		float norm = restNeg ? (value + 1f) * 0.5f : value;
+		boolean nextPressed = pressed;
 		if (!pressed && norm >= 0.55f) {
-			if (isL2) l2Pressed = true;
-			else r2Pressed = true;
-			if (heldKeys.add(keyCode)) {
-				KeyEvent.addKeyEvent(new KeyEvent(keyCode, true));
-			}
-			notifyControllerActivity();
-			return true;
+			nextPressed = true;
 		} else if (pressed && norm <= 0.35f) {
-			if (isL2) l2Pressed = false;
-			else r2Pressed = false;
-			if (heldKeys.remove(keyCode)) {
-				KeyEvent.addKeyEvent(new KeyEvent(keyCode, false));
-			}
-			notifyControllerActivity();
-			return true;
+			nextPressed = false;
 		}
-		return false;
+		if (nextPressed == pressed) {
+			return false;
+		}
+
+		boolean wasHeld = isKeyHeld(keyCode);
+		if (isL2) l2AxisPressed = nextPressed;
+		else r2AxisPressed = nextPressed;
+		boolean nowHeld = isKeyHeld(keyCode);
+
+		if (nowHeld != wasHeld) {
+			KeyEvent.addKeyEvent(new KeyEvent(keyCode, nowHeld));
+		}
+		notifyControllerActivity();
+		return true;
 	}
 
 	@Override

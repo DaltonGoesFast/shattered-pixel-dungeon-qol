@@ -23,6 +23,7 @@ import java.util.LinkedHashMap;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class InputBindingsAndStickTest {
@@ -32,17 +33,36 @@ public class InputBindingsAndStickTest {
 		LinkedHashMap<Integer, GameAction> defs = SPDAction.getDefaults();
 		assertEquals(SPDAction.TAG_LOOT, defs.get(Input.Keys.ENTER));
 		assertEquals(SPDAction.TAG_LOOT, defs.get(Input.Keys.C));
-		assertEquals(SPDAction.SECONDARY, defs.get(Input.Keys.M));
-		assertEquals(SPDAction.CURSOR_MODE, defs.get(Input.Keys.V));
+		assertNull(defs.get(Input.Keys.M));
+		assertNull(defs.get(Input.Keys.V));
 
 		LinkedHashMap<Integer, GameAction> prev = KeyBindings.getAllBindings();
 		try {
 			KeyBindings.setAllBindings(defs);
 			assertTrue(InputMode.isConfirmAction(new KeyEvent(Input.Keys.ENTER, false), true));
 			assertTrue(InputMode.isConfirmAction(new KeyEvent(Input.Keys.NUMPAD_ENTER, false), true));
+			assertTrue(InputMode.isSecondaryAction(new KeyEvent(Input.Keys.M, false)));
 			assertFalse(InputMode.isConfirmAction(new KeyEvent(Input.Keys.C, false), true));
 		} finally {
 			KeyBindings.setAllBindings(prev);
+		}
+	}
+
+	@Test
+	public void classicControllerDpadStillNavigatesMenus() {
+		LinkedHashMap<Integer, GameAction> prevCtrl = KeyBindings.getAllControllerBindings();
+		try {
+			KeyBindings.setAllControllerBindings(SPDAction.getClassicControllerDefaults());
+			assertEquals(new Point(0, -1), InputMode.navigationDirection(
+					new KeyEvent(Input.Keys.DPAD_UP + ControllerHandler.DPAD_KEY_OFFSET, true)));
+			assertEquals(new Point(0, 1), InputMode.navigationDirection(
+					new KeyEvent(Input.Keys.DPAD_DOWN + ControllerHandler.DPAD_KEY_OFFSET, true)));
+			assertEquals(new Point(-1, 0), InputMode.navigationDirection(
+					new KeyEvent(Input.Keys.DPAD_LEFT + ControllerHandler.DPAD_KEY_OFFSET, true)));
+			assertEquals(new Point(1, 0), InputMode.navigationDirection(
+					new KeyEvent(Input.Keys.DPAD_RIGHT + ControllerHandler.DPAD_KEY_OFFSET, true)));
+		} finally {
+			KeyBindings.setAllControllerBindings(prevCtrl);
 		}
 	}
 
@@ -94,6 +114,12 @@ public class InputBindingsAndStickTest {
 			observed.clear();
 
 			// Simulate reconnecting a [0, 1] trigger at rest (0.0f) -> must NOT stick or press
+			assertFalse(handler.processTriggerAxis(true, 0.0f));
+			KeyEvent.processKeyEvents();
+			assertTrue(observed.isEmpty());
+
+			// Re-verify negative-rest noise (-0.6f) does NOT falsely latch [-1, 1] calibration
+			assertFalse(handler.processTriggerAxis(true, -0.6f));
 			assertFalse(handler.processTriggerAxis(true, 0.0f));
 			KeyEvent.processKeyEvents();
 			assertTrue(observed.isEmpty());

@@ -280,23 +280,24 @@ public class TileCursor extends Group {
 		GameAction action = InputMode.resolveAction(event);
 
 		// Handle directional hold/release
-		Point dir = InputMode.directionFromAction(action);
+		Point dir = InputMode.navigationDirection(event);
 		if (!dir.isZero()) {
+			GameAction dirAction = !InputMode.directionFromAction(action).isZero() ? action : directionActionFor(dir);
 			if (event.pressed) {
 				if (heldDir1 == SPDAction.NONE) {
-					heldDir1 = action;
+					heldDir1 = dirAction;
 					stepCombinedHeld();
 					armRepeat();
-				} else if (heldDir2 == SPDAction.NONE && heldDir2 != action && heldDir1 != action) {
-					heldDir2 = action;
+				} else if (heldDir2 == SPDAction.NONE && heldDir2 != dirAction && heldDir1 != dirAction) {
+					heldDir2 = dirAction;
 					stepCombinedHeld();
 					armRepeat();
 				}
 			} else {
-				if (heldDir1 == action) {
+				if (heldDir1 == dirAction) {
 					heldDir1 = heldDir2;
 					heldDir2 = SPDAction.NONE;
-				} else if (heldDir2 == action) {
+				} else if (heldDir2 == dirAction) {
 					heldDir2 = SPDAction.NONE;
 				}
 				if (heldDir1 == SPDAction.NONE) {
@@ -315,13 +316,13 @@ public class TileCursor extends Group {
 					|| InputMode.isTabNext(event)
 					|| InputMode.isTabPrev(event)
 					|| action == SPDAction.EXAMINE
-					|| action == SPDAction.CURSOR_MODE) {
+					|| InputMode.isCursorModeAction(event)) {
 				return true;
 			}
 			return false;
 		}
 
-		if (InputMode.isBackAction(event) || (mode == Mode.FREE_LOOK && action == SPDAction.CURSOR_MODE)) {
+		if (InputMode.isBackAction(event) || (mode == Mode.FREE_LOOK && InputMode.isCursorModeAction(event))) {
 			if (mode == Mode.FREE_LOOK) {
 				toggleFreeLook();
 			} else {
@@ -363,11 +364,21 @@ public class TileCursor extends Group {
 		return false;
 	}
 
-	private void confirmSelection() {
+	private static GameAction directionActionFor(Point dir) {
+		if (dir.x == 0 && dir.y < 0)  return SPDAction.N;
+		if (dir.x > 0 && dir.y < 0)   return SPDAction.NE;
+		if (dir.x > 0 && dir.y == 0)  return SPDAction.E;
+		if (dir.x > 0 && dir.y > 0)   return SPDAction.SE;
+		if (dir.x == 0 && dir.y > 0)  return SPDAction.S;
+		if (dir.x < 0 && dir.y > 0)   return SPDAction.SW;
+		if (dir.x < 0 && dir.y == 0)  return SPDAction.W;
+		if (dir.x < 0 && dir.y < 0)   return SPDAction.NW;
+		return SPDAction.NONE;
+	}
+
+	private int resolvedTargetCell(Item item) {
 		int targetCell = cell;
 		if (mode == Mode.AIM && !manuallyMoved && autoAimChar != null) {
-			Item item = QuickSlotButton.getTargetingItem();
-			if (item == null) item = InventoryPane.getTargetingItem();
 			int aimed = item != null
 					? QuickSlotButton.autoAim(autoAimChar, item)
 					: QuickSlotButton.autoAim(autoAimChar);
@@ -375,6 +386,12 @@ public class TileCursor extends Group {
 				targetCell = aimed;
 			}
 		}
+		return targetCell;
+	}
+
+	private void confirmSelection() {
+		Item item = resolveTargetingItem();
+		int targetCell = resolvedTargetCell(item);
 		Mode prevMode = mode;
 		deactivate();
 		if (prevMode == Mode.FREE_LOOK) {
@@ -652,15 +669,7 @@ public class TileCursor extends Group {
 		}
 
 		Item item = resolveTargetingItem();
-		int targetCell = cell;
-		if (!manuallyMoved && autoAimChar != null) {
-			int aimed = item != null
-					? QuickSlotButton.autoAim(autoAimChar, item)
-					: QuickSlotButton.autoAim(autoAimChar);
-			if (aimed != -1) {
-				targetCell = aimed;
-			}
-		}
+		int targetCell = resolvedTargetCell(item);
 
 		int props = trajectoryCollisionProperties(item, targetCell);
 		int maxDist = trajectoryMaxDistance(item);

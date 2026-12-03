@@ -34,6 +34,7 @@ import com.watabou.input.ControllerHandler;
 import com.watabou.input.GameAction;
 import com.watabou.input.KeyBindings;
 import com.watabou.input.KeyEvent;
+import com.watabou.input.PointerEvent;
 import com.watabou.noosa.Camera;
 import com.watabou.noosa.ColorBlock;
 import com.watabou.noosa.Game;
@@ -137,6 +138,36 @@ public class UiFocusManager {
 	}
 
 	private static boolean onPreKeyEvent(KeyEvent event) {
+		if (KeyBindings.bindingKey || HudEditMode.isEditing()) return false;
+
+		// In Hybrid controller mode, allow R3 to toggle pointer mode anywhere and ensure A/RT left-click & X/LT right-click work even with untouched Classic bindings
+		if (InputMode.isHybridMode() && ControllerHandler.icControllerKey(event.code)) {
+			if (event.code == Input.Keys.BUTTON_THUMBR || KeyBindings.getActionForKey(event) == SPDAction.CURSOR_MODE) {
+				if (!event.pressed) {
+					InputMode.toggleHybridPointer();
+				}
+				return true;
+			}
+			if (InputMode.isHybridPointerActive() && ControllerHandler.controllerPointerActive()) {
+				GameAction raw = KeyBindings.getActionForKey(event);
+				if (raw == GameAction.LEFT_CLICK || raw == GameAction.RIGHT_CLICK || raw == GameAction.MIDDLE_CLICK) {
+					return false;
+				}
+				if (event.code == Input.Keys.BUTTON_R2 || event.code == Input.Keys.BUTTON_A || raw == SPDAction.CONFIRM) {
+					if (Game.inputHandler != null) {
+						Game.inputHandler.emulateTouch(ControllerHandler.CONTROLLER_POINTER_ID, PointerEvent.LEFT, event.pressed);
+					}
+					return true;
+				}
+				if (event.code == Input.Keys.BUTTON_L2 || event.code == Input.Keys.BUTTON_X || raw == SPDAction.SECONDARY) {
+					if (Game.inputHandler != null) {
+						Game.inputHandler.emulateTouch(ControllerHandler.CONTROLLER_POINTER_ID, PointerEvent.RIGHT, event.pressed);
+					}
+					return true;
+				}
+			}
+		}
+
 		if (shouldYieldAll()) return false;
 
 		if (!event.pressed && swallowedCancelKey != -1 && event.code == swallowedCancelKey) {
@@ -233,15 +264,16 @@ public class UiFocusManager {
 		}
 
 		// Directional navigation
-		Point dir = InputMode.directionFromAction(action);
+		Point dir = InputMode.navigationDirection(event);
 		if (!dir.isZero()) {
+			GameAction dirAction = !InputMode.directionFromAction(action).isZero() ? action : directionActionFor(dir);
 			if (event.pressed) {
 				if (heldDir1 == SPDAction.NONE) {
-					heldDir1 = action;
+					heldDir1 = dirAction;
 					handleDirection(dir.x, dir.y, scope);
 					armRepeat();
-				} else if (heldDir2 == SPDAction.NONE && heldDir1 != action) {
-					heldDir2 = action;
+				} else if (heldDir2 == SPDAction.NONE && heldDir1 != dirAction) {
+					heldDir2 = dirAction;
 					Point combined = combinedHeldDir();
 					if (!combined.isZero()) {
 						handleDirection(combined.x, combined.y, scope);
@@ -249,10 +281,10 @@ public class UiFocusManager {
 					}
 				}
 			} else {
-				if (heldDir1 == action) {
+				if (heldDir1 == dirAction) {
 					heldDir1 = heldDir2;
 					heldDir2 = SPDAction.NONE;
-				} else if (heldDir2 == action) {
+				} else if (heldDir2 == dirAction) {
 					heldDir2 = SPDAction.NONE;
 				}
 				if (heldDir1 == SPDAction.NONE) {
@@ -615,6 +647,18 @@ public class UiFocusManager {
 				}
 			}
 		}
+	}
+
+	private static GameAction directionActionFor(Point dir) {
+		if (dir.x == 0 && dir.y < 0)  return SPDAction.N;
+		if (dir.x > 0 && dir.y < 0)   return SPDAction.NE;
+		if (dir.x > 0 && dir.y == 0)  return SPDAction.E;
+		if (dir.x > 0 && dir.y > 0)   return SPDAction.SE;
+		if (dir.x == 0 && dir.y > 0)  return SPDAction.S;
+		if (dir.x < 0 && dir.y > 0)   return SPDAction.SW;
+		if (dir.x < 0 && dir.y == 0)  return SPDAction.W;
+		if (dir.x < 0 && dir.y < 0)   return SPDAction.NW;
+		return SPDAction.NONE;
 	}
 
 	private static Point combinedHeldDir() {

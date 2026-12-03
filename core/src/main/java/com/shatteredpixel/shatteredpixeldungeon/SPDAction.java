@@ -122,9 +122,6 @@ public class SPDAction extends GameAction {
 		defaultBindings.put( Input.Keys.ESCAPE,         SPDAction.BACK );
 		defaultBindings.put( Input.Keys.BACKSPACE,      SPDAction.BACK );
 
-		defaultBindings.put( Input.Keys.M,              SPDAction.SECONDARY );
-		defaultBindings.put( Input.Keys.V,              SPDAction.CURSOR_MODE );
-
 		defaultBindings.put( Input.Keys.W,              SPDAction.N );
 		defaultBindings.put( Input.Keys.A,              SPDAction.W );
 		defaultBindings.put( Input.Keys.S,              SPDAction.S );
