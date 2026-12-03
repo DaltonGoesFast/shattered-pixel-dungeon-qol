@@ -1907,6 +1907,7 @@ def points_config_api():
                 data.setdefault("bank_ratio_auto", 0.05)
                 data.setdefault("bank_ratio_auto_member", 0.10)
                 data.setdefault("donation_multiplier_cap", 4)
+                data.setdefault("donor_points_per_cent", 10)
                 data.setdefault("reset_debounce_hours", 4)
                 data.setdefault("curse_class_kit_duration_turns", 100)
                 data.setdefault("cooldown_bypass_users", ["DaltonGoesFast"])
@@ -1960,6 +1961,7 @@ def points_config_api():
                     "bank_ratio_auto": 0.05,
                     "bank_ratio_auto_member": 0.10,
                     "donation_multiplier_cap": 4,
+                    "donor_points_per_cent": 10,
                     "reset_debounce_hours": 4,
                     "curse_class_kit_duration_turns": 100,
                     "death_cost_inflation_enabled": True,
@@ -2068,6 +2070,7 @@ def points_config_api():
             "bank_ratio_auto": max(0, min(1, float(data.get("bank_ratio_auto", 0.05)))),
             "bank_ratio_auto_member": max(0, min(1, float(data.get("bank_ratio_auto_member", 0.10)))),
             "donation_multiplier_cap": max(1, int(data.get("donation_multiplier_cap", 4))),
+            "donor_points_per_cent": max(1, int(data.get("donor_points_per_cent", existing.get("donor_points_per_cent", 10)))),
             "reset_debounce_hours": max(0, float(data.get("reset_debounce_hours", 4))),
             "curse_class_kit_duration_turns": max(1, int(data.get("curse_class_kit_duration_turns", 100))),
             "death_cost_inflation_enabled": death_cost_enabled,
@@ -2081,6 +2084,23 @@ def points_config_api():
                 data["spawn_scale"] if "spawn_scale" in data else existing.get("spawn_scale")
             ),
         }
+        for gk in (
+            "points_per_gift_sub_tier1",
+            "points_per_gift_sub_tier2",
+            "points_per_gift_sub_tier3",
+            "points_per_gift_sub_prime",
+            "points_per_gift_membership",
+        ):
+            if gk in data and data[gk] is not None:
+                try:
+                    cfg[gk] = max(0, int(data[gk]))
+                except (ValueError, TypeError):
+                    pass
+            elif gk in existing and existing[gk] is not None:
+                try:
+                    cfg[gk] = max(0, int(existing[gk]))
+                except (ValueError, TypeError):
+                    pass
         for k, v in (data.get("cost_per_monster") or {}).items():
             try:
                 cfg["cost_per_monster"][str(k)] = max(0, int(v))
@@ -4152,18 +4172,36 @@ def donation_superchat_api():
     if request.method == 'OPTIONS':
         return '', 204
     try:
-        from points_command import cmd_superchat
+        from points_command import cmd_superchat, superchat_usd_cents
         body = request.get_json(force=True, silent=True) or {}
         username = str(body.get('username') or body.get('userName') or '')
+        micro_raw = body.get('microAmount') or body.get('micro_amount') or ''
+        currency = str(body.get('currencyCode') or body.get('currency') or 'USD')
         args = [
-            str(body.get('microAmount') or body.get('micro_amount') or ''),
-            str(body.get('currencyCode') or body.get('currency') or 'USD'),
+            str(micro_raw),
+            currency,
             username,
         ]
         for key in ('isSubscribed', 'is_subscribed', 'userIsSponsor', 'user_is_sponsor', 'topFarder', 'top_farder'):
             if key in body:
                 args.append(str(body[key]))
         _, msg = cmd_superchat(args)
+        if str(msg or "").strip().lower().startswith("ok|"):
+            try:
+                import earnings_tracker
+                cents = superchat_usd_cents(micro_raw, currency)
+                if cents > 0:
+                    earnings_tracker.record_event(
+                        platform="youtube",
+                        kind="superchat",
+                        username=username,
+                        cents=cents,
+                        currency=currency,
+                        micro_amount=micro_raw,
+                        source="http",
+                    )
+            except Exception as err:
+                print(f"Earnings superchat hook error: {err}")
         return _donation_json_response(msg, kind="superchat", username=username)
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500
@@ -4175,20 +4213,61 @@ def donation_cheer_api():
     if request.method == 'OPTIONS':
         return '', 204
     try:
-        from points_command import cmd_cheer
+        from points_command import cmd_cheer, _parse_positive_int
         body = request.get_json(force=True, silent=True) or {}
         username = str(body.get('username') or body.get('userName') or '')
+        bits_raw = body.get('bits') or body.get('amount') or 0
         args = [
-            str(body.get('bits') or body.get('amount') or 0),
+            str(bits_raw),
             username,
         ]
         for key in ('isSubscribed', 'is_subscribed', 'userIsSponsor', 'user_is_sponsor', 'topFarder', 'top_farder'):
             if key in body:
                 args.append(str(body[key]))
         _, msg = cmd_cheer(args)
+        if str(msg or "").strip().lower().startswith("ok|"):
+            try:
+                import earnings_tracker
+                bits_cents = _parse_positive_int(bits_raw, 0)
+                if bits_cents > 0:
+                    earnings_tracker.record_event(
+                        platform="twitch",
+                        kind="cheer",
+                        username=username,
+                        cents=bits_cents,
+                        source="http",
+                    )
+            except Exception as err:
+                print(f"Earnings cheer hook error: {err}")
         return _donation_json_response(msg, kind="cheer", username=username)
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500
+
+
+def _parse_paid_months(body: dict) -> int:
+    """Extract paid multi-month subscription duration (never total streak)."""
+    if not isinstance(body, dict):
+        return 1
+    for key in (
+        'paid_months',
+        'paidMonths',
+        'multi_month_duration',
+        'multiMonthDuration',
+        'duration_months',
+        'durationMonths',
+        'months_paid',
+        'monthsPaid',
+    ):
+        raw = body.get(key)
+        if raw is None or str(raw).strip() == "":
+            continue
+        try:
+            val = int(raw)
+        except (TypeError, ValueError):
+            continue
+        if val >= 1:
+            return min(24, val)
+    return 1
 
 
 @app.route('/api/donation/gift-membership', methods=['POST', 'OPTIONS'])
@@ -4200,14 +4279,185 @@ def donation_gift_membership_api():
         from points_command import cmd_giftmembership
         body = request.get_json(force=True, silent=True) or {}
         username = str(body.get('username') or body.get('userName') or '')
+        try:
+            cnt = max(1, min(100, int(body.get('count') or body.get('totalGifts') or 1)))
+        except (TypeError, ValueError):
+            cnt = 1
         args = [username]
         if body.get('tier'):
             args.append(str(body['tier']))
         for key in ('isSubscribed', 'is_subscribed', 'userIsSponsor', 'user_is_sponsor', 'topFarder', 'top_farder'):
             if key in body:
                 args.append(str(body[key]))
-        _, msg = cmd_giftmembership(args)
+        _, msg = cmd_giftmembership(args, count=cnt)
+        if str(msg or "").strip().lower().startswith("ok|"):
+            try:
+                rec_raw = body.get('record_earnings', True)
+                if isinstance(rec_raw, str):
+                    record_earnings = rec_raw.strip().lower() not in ('0', 'false', 'no', 'off')
+                else:
+                    record_earnings = bool(rec_raw)
+                gifter = str(body.get('gifter') or body.get('gifterUserName') or '').strip()
+                plat = str(body.get('platform') or '').strip().lower()
+                if record_earnings and (gifter or plat == 'youtube'):
+                    import earnings_tracker
+                    resolved_plat = 'youtube' if plat == 'youtube' else 'twitch'
+                    kind = 'gifted_membership' if resolved_plat == 'youtube' else 'gifted_subs'
+                    if 'earnings_count' in body and body.get('earnings_count') is not None:
+                        try:
+                            earnings_cnt = max(1, min(100, int(body.get('earnings_count'))))
+                        except (TypeError, ValueError):
+                            earnings_cnt = cnt
+                    else:
+                        earnings_cnt = cnt
+                    earnings_tracker.record_event(
+                        platform=resolved_plat,
+                        kind=kind,
+                        username=gifter or username,
+                        count=earnings_cnt,
+                        tier=str(body.get('tier') or ''),
+                        source="http",
+                        paid_months=_parse_paid_months(body),
+                    )
+            except Exception as err:
+                print(f"Earnings gift hook error: {err}")
         return _donation_json_response(msg, kind="gift-membership", username=username)
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route('/api/donation/subscription', methods=['POST', 'OPTIONS'])
+@app.route('/api/donation/membership', methods=['POST', 'OPTIONS'])
+def donation_subscription_api():
+    """Record a plain Twitch sub/resub or YouTube new membership into monthly earnings."""
+    if request.method == 'OPTIONS':
+        return '', 204
+    try:
+        import earnings_tracker
+        body = request.get_json(force=True, silent=True) or {}
+        plat = str(body.get('platform') or body.get('eventSource') or '').strip().lower()
+        kind_raw = str(body.get('kind') or body.get('ui') or '').strip().lower()
+        username = str(body.get('username') or body.get('userName') or body.get('user') or '').strip()
+        tier = str(body.get('tier') or body.get('subTier') or '').strip()
+        try:
+            cnt = max(1, min(100, int(body.get('count') or 1)))
+        except (TypeError, ValueError):
+            cnt = 1
+        cents_raw = body.get('cents')
+        cents_val = int(cents_raw) if cents_raw is not None else None
+        is_yt = (
+            'youtube' in plat
+            or plat == 'yt'
+            or request.path.endswith('/membership')
+            or kind_raw in ('membership', 'new_sponsor', 'sponsor', 'yt_member', 'yt_membership')
+        )
+        resolved_plat = 'youtube' if is_yt else 'twitch'
+        resolved_kind = 'membership' if is_yt else 'sub'
+        snap = earnings_tracker.record_event(
+            platform=resolved_plat,
+            kind=resolved_kind,
+            username=username,
+            cents=cents_val,
+            source="http",
+            count=cnt,
+            tier=tier,
+            client_op_id=str(body.get('client_op_id') or ''),
+            paid_months=_parse_paid_months(body),
+        )
+        return jsonify(snap)
+    except (ValueError, TypeError) as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route('/api/earnings', methods=['GET', 'POST', 'OPTIONS'])
+def earnings_api():
+    """Get monthly earnings snapshot or update goal/pricing/month settings."""
+    if request.method == 'OPTIONS':
+        return '', 204
+    try:
+        import earnings_tracker
+        if request.method == 'GET':
+            month = request.args.get('month') or None
+            return jsonify(earnings_tracker.get_snapshot(month=month))
+        body = request.get_json(force=True, silent=True) or {}
+        goal_cents = body.get('goal_cents')
+        goal_usd = body.get('goal_usd')
+        if goal_cents is None and goal_usd is None and 'goal' in body:
+            goal_usd = body.get('goal')
+        snap = earnings_tracker.update_settings(
+            goal_cents=int(goal_cents) if goal_cents is not None else None,
+            goal_usd=float(goal_usd) if goal_usd is not None else None,
+            pricing=body.get('pricing') if isinstance(body.get('pricing'), dict) else None,
+            active_month=body.get('active_month') or body.get('month'),
+            auto_rollover=body.get('auto_rollover') if 'auto_rollover' in body else None,
+            client_op_id=str(body.get('client_op_id') or ''),
+        )
+        return jsonify(snap)
+    except (ValueError, TypeError) as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route('/api/earnings/event', methods=['POST', 'OPTIONS'])
+def earnings_event_api():
+    """Record a YouTube or Twitch earning event (from HTTP, companion UDP forward, or manual F2 add)."""
+    if request.method == 'OPTIONS':
+        return '', 204
+    try:
+        import earnings_tracker
+        body = request.get_json(force=True, silent=True) or {}
+        cents_val = body.get('cents')
+        if cents_val is None and body.get('amount_cents') is not None:
+            cents_val = body.get('amount_cents')
+        if cents_val is None and (body.get('amount_usd') is not None or body.get('amountUsd') is not None):
+            usd_raw = body.get('amount_usd') if body.get('amount_usd') is not None else body.get('amountUsd')
+            cents_val = int(round(float(usd_raw) * 100))
+        if cents_val is None and body.get('bits') is not None:
+            cents_val = int(body.get('bits') or 0)
+        snap = earnings_tracker.record_event(
+            platform=str(body.get('platform') or ''),
+            kind=str(body.get('kind') or body.get('ui') or ''),
+            username=str(body.get('username') or body.get('userName') or body.get('donor') or ''),
+            cents=int(cents_val) if cents_val is not None else None,
+            source=str(body.get('source') or 'http'),
+            count=int(body.get('count') or body.get('gift_count') or 1),
+            tier=str(body.get('tier') or ''),
+            raw_amount=body.get('raw_amount') if body.get('raw_amount') is not None else body.get('amount', ''),
+            currency=str(body.get('currency') or body.get('currencyCode') or ''),
+            micro_amount=body.get('micro_amount') if body.get('micro_amount') is not None else body.get('microAmount'),
+            month=body.get('month') or None,
+            client_op_id=str(body.get('client_op_id') or ''),
+            paid_months=_parse_paid_months(body),
+        )
+        return jsonify(snap)
+    except (ValueError, TypeError) as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route('/api/earnings/reset', methods=['POST', 'OPTIONS'])
+def earnings_reset_api():
+    """Manually reset the active (or specified) month's earnings and donor leaderboard."""
+    if request.method == 'OPTIONS':
+        return '', 204
+    try:
+        import earnings_tracker
+        body = request.get_json(force=True, silent=True) or {}
+        goal_cents = body.get('goal_cents')
+        goal_usd = body.get('goal_usd')
+        snap = earnings_tracker.reset_month(
+            month=body.get('month') or None,
+            goal_cents=int(goal_cents) if goal_cents is not None else None,
+            goal_usd=float(goal_usd) if goal_usd is not None else None,
+            client_op_id=str(body.get('client_op_id') or ''),
+        )
+        return jsonify(snap)
+    except (ValueError, TypeError) as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500
 
@@ -5495,6 +5745,7 @@ if __name__ == '__main__':
         '/game_summary',
         '/api/double-points-remaining',
         '/api/nine-challenge-deaths',
+        '/api/earnings',
         '/api/game-data',
         '/api/bestiary',
         '/api/bestiary-config',

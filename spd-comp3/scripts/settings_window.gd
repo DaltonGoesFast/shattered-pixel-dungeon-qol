@@ -404,6 +404,68 @@ var _vtalents_corner: OptionButton
 var _vtalents_mx: SpinBox
 var _vtalents_my: SpinBox
 
+var _vert_show_earnings: CheckBox
+var _vez_x: SpinBox
+var _vez_y: SpinBox
+var _vez_w: SpinBox
+var _vez_h: SpinBox
+var _vez_bm: SpinBox
+
+## Monthly earnings widget page controls.
+var _earn_summary_label: Label
+var _earn_status_label: Label
+var _earn_goal_usd: SpinBox
+var _earn_manual_user: LineEdit
+var _earn_manual_plat: OptionButton
+var _earn_manual_usd: SpinBox
+var _earn_on: CheckBox
+var _earn_track_yt: CheckBox
+var _earn_track_tw: CheckBox
+var _earn_url: LineEdit
+var _earn_poll: SpinBox
+var _earn_yt_mem_usd: SpinBox
+var _earn_tw_t1_usd: SpinBox
+var _earn_tw_t2_usd: SpinBox
+var _earn_tw_t3_usd: SpinBox
+var _earn_tw_prime_usd: SpinBox
+var _earn_header_txt: LineEdit
+var _earn_sub_txt: LineEdit
+var _earn_show_bar: CheckBox
+var _earn_show_goal_txt: CheckBox
+var _earn_goal_over: CheckBox
+var _earn_show_breakdown: CheckBox
+var _earn_show_donors: CheckBox
+var _earn_show_amounts: CheckBox
+var _earn_show_icons: CheckBox
+var _earn_hide_empty: CheckBox
+var _earn_name_max: SpinBox
+var _earn_zx: SpinBox
+var _earn_zy: SpinBox
+var _earn_zw: SpinBox
+var _earn_zh: SpinBox
+var _earn_zbm: SpinBox
+var _earn_hud_scale: SpinBox
+var _earn_chrome_style: OptionButton
+var _earn_chrome_scale: SpinBox
+var _earn_pad_h: SpinBox
+var _earn_pad_v: SpinBox
+var _earn_sep: SpinBox
+var _earn_align: OptionButton
+var _earn_bar_h: SpinBox
+var _earn_spd_bar: CheckBox
+var _earn_bar_fill_col: ColorPickerButton
+var _earn_bar_track_col: ColorPickerButton
+var _earn_header_fs: SpinBox
+var _earn_header_col: ColorPickerButton
+var _earn_sub_fs: SpinBox
+var _earn_sub_col: ColorPickerButton
+var _earn_goal_fs: SpinBox
+var _earn_goal_col: ColorPickerButton
+var _earn_donors_fs: SpinBox
+var _earn_donors_col: ColorPickerButton
+var _earn_shadow: CheckBox
+var _earn_preview_pin: CheckBox
+
 
 func _ready() -> void:
 	title = "SPD Companion — settings"
@@ -420,6 +482,9 @@ func _ready() -> void:
 	if CompanionSettingsPollService != null:
 		CompanionSettingsPollService.applied.connect(func(_r: int) -> void: _refresh_remote_status())
 		CompanionSettingsPollService.pushed.connect(func(_r: int) -> void: _refresh_remote_status())
+	if EarningsState != null and not EarningsState.state_changed.is_connected(_refresh_earnings_status):
+		EarningsState.state_changed.connect(_refresh_earnings_status)
+	_refresh_earnings_status()
 
 
 func _on_close_requested() -> void:
@@ -1646,6 +1711,218 @@ func _build_ui() -> void:
 		]
 	)
 
+	# --- Monthly earnings (YouTube + Twitch goal & top 3 donors) ---
+	var earn_sc := _make_scroll_vbox()
+	_add_settings_page("Earnings", earn_sc)
+	var earn_vb := earn_sc.get_node("InnerVBox") as VBoxContainer
+
+	_earn_summary_label = Label.new()
+	_earn_summary_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_earn_status_label = Label.new()
+	_earn_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_earn_goal_usd = _spin_f(0.0, 100000.0, 5.0)
+	_earn_manual_user = _line()
+	_earn_manual_user.placeholder_text = "Donor username"
+	_earn_manual_plat = _opt(PackedStringArray(["YouTube", "Twitch"]))
+	_earn_manual_usd = _spin_f(0.01, 50000.0, 1.0)
+	_earn_on = CheckBox.new()
+	_earn_track_yt = CheckBox.new()
+	_earn_track_tw = CheckBox.new()
+	_earn_url = _line()
+	_earn_poll = _spin_f(0.5, 60.0, 0.5)
+	_earn_yt_mem_usd = _spin_f(0.0, 500.0, 0.5)
+	_earn_tw_t1_usd = _spin_f(0.0, 500.0, 0.5)
+	_earn_tw_t2_usd = _spin_f(0.0, 500.0, 0.5)
+	_earn_tw_t3_usd = _spin_f(0.0, 500.0, 0.5)
+	_earn_tw_prime_usd = _spin_f(0.0, 500.0, 0.5)
+	_earn_header_txt = _line()
+	_earn_sub_txt = _line()
+	_earn_show_bar = CheckBox.new()
+	_earn_show_goal_txt = CheckBox.new()
+	_earn_goal_over = CheckBox.new()
+	_earn_show_breakdown = CheckBox.new()
+	_earn_show_donors = CheckBox.new()
+	_earn_show_amounts = CheckBox.new()
+	_earn_show_icons = CheckBox.new()
+	_earn_hide_empty = CheckBox.new()
+	_earn_name_max = _spin_i(0, 32)
+	_earn_zx = _spin_i(0, 4000)
+	_earn_zy = _spin_i(0, 4000)
+	_earn_zw = _spin_i(64, 1920)
+	_earn_zh = _spin_i(0, 1080)
+	_earn_zbm = _spin_i(0, 400)
+	_earn_hud_scale = _spin_f(0.5, 4.0, 0.05)
+	_earn_chrome_style = _opt(PackedStringArray(_SpdUiArt.CHROME_STYLE_LABELS))
+	_earn_chrome_scale = _spin_f(0.5, 4.0, 0.05)
+	_earn_pad_h = _spin_i(0, 64)
+	_earn_pad_v = _spin_i(0, 64)
+	_earn_sep = _spin_i(0, 48)
+	_earn_align = _opt(PackedStringArray(["Left", "Center"]))
+	_earn_bar_h = _spin_i(4, 64)
+	_earn_spd_bar = CheckBox.new()
+	_earn_bar_fill_col = _color_picker()
+	_earn_bar_track_col = _color_picker()
+	_earn_header_fs = _spin_i(8, 96)
+	_earn_header_col = _color_picker()
+	_earn_sub_fs = _spin_i(8, 96)
+	_earn_sub_col = _color_picker()
+	_earn_goal_fs = _spin_i(8, 96)
+	_earn_goal_col = _color_picker()
+	_earn_donors_fs = _spin_i(8, 96)
+	_earn_donors_col = _color_picker()
+	_earn_shadow = CheckBox.new()
+	_earn_preview_pin = CheckBox.new()
+
+	_add_section_header(earn_sc, "Monthly status & manual controls")
+	earn_vb.add_child(_earn_summary_label)
+	_add_rows(
+		earn_sc,
+		[
+			["Monthly goal ($ USD)", _earn_goal_usd],
+		]
+	)
+	var earn_goal_btns := HBoxContainer.new()
+	earn_goal_btns.add_theme_constant_override("separation", 8)
+	var btn_set_goal := Button.new()
+	btn_set_goal.text = "Update goal now"
+	btn_set_goal.pressed.connect(_on_earnings_set_goal_pressed)
+	var btn_reset_month := Button.new()
+	btn_reset_month.text = "Reset current month"
+	btn_reset_month.pressed.connect(_on_earnings_reset_pressed)
+	var btn_refresh_earn := Button.new()
+	btn_refresh_earn.text = "Refresh from server"
+	btn_refresh_earn.pressed.connect(_on_earnings_refresh_pressed)
+	earn_goal_btns.add_child(btn_set_goal)
+	earn_goal_btns.add_child(btn_reset_month)
+	earn_goal_btns.add_child(btn_refresh_earn)
+	earn_vb.add_child(earn_goal_btns)
+
+	_add_rows(
+		earn_sc,
+		[
+			["Manual add: donor name", _earn_manual_user],
+			["Manual add: platform", _earn_manual_plat],
+			["Manual add: amount ($ USD)", _earn_manual_usd],
+		]
+	)
+	var btn_add_manual := Button.new()
+	btn_add_manual.text = "Add donation"
+	btn_add_manual.pressed.connect(_on_earnings_add_manual_pressed)
+	earn_vb.add_child(btn_add_manual)
+	earn_vb.add_child(_earn_status_label)
+
+	_add_section_header(earn_sc, "Header & additional text")
+	var earn_tpl_note := _section_note()
+	earn_tpl_note.text = (
+		"Placeholders: {month} {earned} {goal} {percent} {youtube} {twitch}. "
+		+ "Leave additional text line empty to hide it."
+	)
+	earn_tpl_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	earn_vb.add_child(earn_tpl_note)
+	_add_rows(
+		earn_sc,
+		[
+			["Header text", _earn_header_txt],
+			["Additional text line", _earn_sub_txt],
+		]
+	)
+
+	_add_section_header(earn_sc, "Tracking & pricing")
+	_add_rows(
+		earn_sc,
+		[
+			["Enable earnings widget", _earn_on],
+			["Track YouTube (Super Chat + memberships)", _earn_track_yt],
+			["Track Twitch (Bits + subs/gifts)", _earn_track_tw],
+			["Server base URL", _earn_url],
+			["Poll interval (sec)", _earn_poll],
+			["YouTube membership value ($)", _earn_yt_mem_usd],
+			["Twitch Tier 1 sub value ($)", _earn_tw_t1_usd],
+			["Twitch Tier 2 sub value ($)", _earn_tw_t2_usd],
+			["Twitch Tier 3 sub value ($)", _earn_tw_t3_usd],
+			["Twitch Prime sub value ($)", _earn_tw_prime_usd],
+		]
+	)
+
+	_add_section_header(earn_sc, "Display")
+	_add_rows(
+		earn_sc,
+		[
+			["Show progress bar", _earn_show_bar],
+			["Show goal amount text", _earn_show_goal_txt],
+			["Draw goal text over bar", _earn_goal_over],
+			["Show YT / Twitch breakdown", _earn_show_breakdown],
+			["Show top 3 donors", _earn_show_donors],
+			["Show donor amounts", _earn_show_amounts],
+			["Show platform icons", _earn_show_icons],
+			["Hide empty donors message", _earn_hide_empty],
+			["Donor name max chars (0=off)", _earn_name_max],
+		]
+	)
+
+	_add_section_header(earn_sc, "Position & chrome")
+	_add_rows(
+		earn_sc,
+		[
+			["Zone X (px)", _earn_zx],
+			["Zone Y (px)", _earn_zy],
+			["Zone width (px)", _earn_zw],
+			["Zone height (0=fit content)", _earn_zh],
+			["Bottom margin if height is auto", _earn_zbm],
+			["Overall scale", _earn_hud_scale],
+			["Chrome style", _earn_chrome_style],
+			["Chrome scale (border)", _earn_chrome_scale],
+			["Padding horizontal (px)", _earn_pad_h],
+			["Padding vertical (px)", _earn_pad_v],
+			["Line separation (px)", _earn_sep],
+			["Text align", _earn_align],
+		]
+	)
+
+	_add_section_header(earn_sc, "Progress bar & typography")
+	_add_rows(
+		earn_sc,
+		[
+			["Progress bar height (px)", _earn_bar_h],
+			["Use SPD exp bar art", _earn_spd_bar],
+			["Bar fill color (solid mode)", _earn_bar_fill_col],
+			["Bar track color", _earn_bar_track_col],
+			["Header font size (px)", _earn_header_fs],
+			["Header color", _earn_header_col],
+			["Additional text font size (px)", _earn_sub_fs],
+			["Additional text color", _earn_sub_col],
+			["Goal font size (px)", _earn_goal_fs],
+			["Goal color", _earn_goal_col],
+			["Top donors font size (px)", _earn_donors_fs],
+			["Top donors color", _earn_donors_col],
+			["Text shadow", _earn_shadow],
+		]
+	)
+
+	_add_section_header(earn_sc, "Preview")
+	_earn_preview_pin.toggled.connect(_on_earnings_preview_pin_toggled)
+	_add_rows(
+		earn_sc,
+		[
+			["Pin sample preview (for positioning)", _earn_preview_pin],
+		]
+	)
+	_connect_preview_inputs(
+		[
+			_earn_on, _earn_track_yt, _earn_track_tw, _earn_goal_usd,
+			_earn_header_txt, _earn_sub_txt, _earn_show_bar, _earn_show_goal_txt,
+			_earn_goal_over, _earn_show_breakdown, _earn_show_donors, _earn_show_amounts,
+			_earn_show_icons, _earn_hide_empty, _earn_name_max,
+			_earn_zx, _earn_zy, _earn_zw, _earn_zh, _earn_zbm, _earn_hud_scale,
+			_earn_chrome_style, _earn_chrome_scale, _earn_pad_h, _earn_pad_v,
+			_earn_sep, _earn_align, _earn_bar_h, _earn_spd_bar,
+			_earn_bar_fill_col, _earn_bar_track_col, _earn_header_fs, _earn_header_col,
+			_earn_sub_fs, _earn_sub_col, _earn_goal_fs, _earn_goal_col,
+			_earn_donors_fs, _earn_donors_col, _earn_shadow,
+		],
+		_on_earnings_preview_input_changed
+	)
+
 	# --- Vertical companion (1080×1920 atlas pane) ---
 	var vert_sc := _make_scroll_vbox() as ScrollContainer
 	_add_settings_page("Vertical", vert_sc)
@@ -1671,6 +1948,12 @@ func _build_ui() -> void:
 	_vtalents_corner = _opt(PackedStringArray(["Top-left", "Top-right", "Bottom-left", "Bottom-right"]))
 	_vtalents_mx = _spin_i(0, 4000)
 	_vtalents_my = _spin_i(0, 4000)
+	_vert_show_earnings = CheckBox.new()
+	_vez_x = _spin_i(0, 4000)
+	_vez_y = _spin_i(0, 4000)
+	_vez_w = _spin_i(64, 4000)
+	_vez_h = _spin_i(0, 4000)
+	_vez_bm = _spin_i(0, 4000)
 	_vsoon_x = _spin_i(-2000, 4000)
 	_vsoon_y = _spin_i(-2000, 4000)
 	_vsoon_scale = _spin_f(0.25, 12.0, 0.05)
@@ -1757,6 +2040,7 @@ func _build_ui() -> void:
 			["Viewer counts", _vert_show_viewers],
 			["Starting soon", _vert_show_soon],
 			["Talents", _vert_show_talents],
+			["Earnings", _vert_show_earnings],
 		]
 	)
 	_add_section_header(vert_sc, "Alert zone")
@@ -1812,6 +2096,17 @@ func _build_ui() -> void:
 			["Width", _vfwz_w],
 			["Height", _vfwz_h],
 			["Bottom margin", _vfwz_bm],
+		]
+	)
+	_add_section_header(vert_sc, "Earnings zone")
+	_add_rows(
+		vert_sc,
+		[
+			["X", _vez_x],
+			["Y", _vez_y],
+			["Width", _vez_w],
+			["Height (0 = auto)", _vez_h],
+			["Bottom margin", _vez_bm],
 		]
 	)
 	_add_section_header(vert_sc, "Live water")
@@ -2584,6 +2879,61 @@ func _sync_from_config() -> void:
 	_id_block.value = CompanionConfig.id_block_separation_px
 	_icon_cell_bg.color = CompanionConfig.icon_cell_background_color
 
+	var active_goal_c := CompanionConfig.earnings_goal_cents
+	if EarningsState and EarningsState.flask_connected and EarningsState.goal_cents > 0:
+		active_goal_c = EarningsState.goal_cents
+	_earn_goal_usd.value = float(active_goal_c) / 100.0
+	_earn_on.button_pressed = CompanionConfig.earnings_enabled
+	_earn_track_yt.button_pressed = CompanionConfig.earnings_track_youtube
+	_earn_track_tw.button_pressed = CompanionConfig.earnings_track_twitch
+	_earn_url.text = CompanionConfig.earnings_base_url
+	_earn_poll.value = CompanionConfig.earnings_poll_sec
+	_earn_yt_mem_usd.value = float(CompanionConfig.earnings_yt_membership_cents) / 100.0
+	_earn_tw_t1_usd.value = float(CompanionConfig.earnings_tw_sub_t1_cents) / 100.0
+	_earn_tw_t2_usd.value = float(CompanionConfig.earnings_tw_sub_t2_cents) / 100.0
+	_earn_tw_t3_usd.value = float(CompanionConfig.earnings_tw_sub_t3_cents) / 100.0
+	_earn_tw_prime_usd.value = float(CompanionConfig.earnings_tw_sub_prime_cents) / 100.0
+	_earn_header_txt.text = CompanionConfig.earnings_header_text
+	_earn_sub_txt.text = CompanionConfig.earnings_subtitle_text
+	_earn_show_bar.button_pressed = CompanionConfig.earnings_show_progress_bar
+	_earn_show_goal_txt.button_pressed = CompanionConfig.earnings_show_goal_text
+	_earn_goal_over.button_pressed = CompanionConfig.earnings_goal_text_over_bar
+	_earn_show_breakdown.button_pressed = CompanionConfig.earnings_show_platform_breakdown
+	_earn_show_donors.button_pressed = CompanionConfig.earnings_show_top_donors
+	_earn_show_amounts.button_pressed = CompanionConfig.earnings_show_donor_amounts
+	_earn_show_icons.button_pressed = CompanionConfig.earnings_show_platform_icons
+	_earn_hide_empty.button_pressed = CompanionConfig.earnings_hide_empty_donors
+	_earn_name_max.value = CompanionConfig.earnings_donor_name_max_chars
+	_earn_zx.value = CompanionConfig.earnings_zone_x_px
+	_earn_zy.value = CompanionConfig.earnings_zone_y_px
+	_earn_zw.value = CompanionConfig.earnings_zone_width_px
+	_earn_zh.value = CompanionConfig.earnings_zone_height_px
+	_earn_zbm.value = CompanionConfig.earnings_zone_bottom_margin_px
+	_earn_hud_scale.value = CompanionConfig.earnings_hud_scale
+	_earn_chrome_style.select(
+		_SpdUiArt.chrome_style_id_index(CompanionConfig.earnings_chrome_style)
+	)
+	_earn_chrome_scale.value = CompanionConfig.earnings_chrome_scale
+	_earn_pad_h.value = CompanionConfig.earnings_padding_h_px
+	_earn_pad_v.value = CompanionConfig.earnings_padding_v_px
+	_earn_sep.value = CompanionConfig.earnings_line_separation_px
+	_earn_align.select(1 if CompanionConfig.earnings_text_align == "center" else 0)
+	_earn_bar_h.value = CompanionConfig.earnings_bar_height_px
+	_earn_spd_bar.button_pressed = CompanionConfig.earnings_use_spd_bar_art
+	_earn_bar_fill_col.color = CompanionConfig.earnings_bar_fill_color
+	_earn_bar_track_col.color = CompanionConfig.earnings_bar_track_color
+	_earn_header_fs.value = CompanionConfig.earnings_header_font_size_px
+	_earn_header_col.color = CompanionConfig.earnings_header_font_color
+	_earn_sub_fs.value = CompanionConfig.earnings_subtitle_font_size_px
+	_earn_sub_col.color = CompanionConfig.earnings_subtitle_font_color
+	_earn_goal_fs.value = CompanionConfig.earnings_goal_font_size_px
+	_earn_goal_col.color = CompanionConfig.earnings_goal_font_color
+	_earn_donors_fs.value = CompanionConfig.earnings_donors_font_size_px
+	_earn_donors_col.color = CompanionConfig.earnings_donors_font_color
+	_earn_shadow.button_pressed = CompanionConfig.earnings_text_shadow
+	_earn_preview_pin.set_pressed_no_signal(CompanionConfig.preview_pin_earnings)
+	_refresh_earnings_status()
+
 	_chrome_draft = CompanionConfig.duplicate_chrome_boxes_for_profile(_chrome_profile_name())
 	if _chrome_layout_pick:
 		_chrome_layout_pick.select(_chrome_layout_profile_idx)
@@ -2657,6 +3007,12 @@ func _sync_vertical_from_config() -> void:
 	_vtalents_corner.select(clampi(L.talents_corner, 0, 3))
 	_vtalents_mx.value = L.talents_margin_x
 	_vtalents_my.value = L.talents_margin_y
+	_vert_show_earnings.button_pressed = L.show_earnings
+	_vez_x.value = L.earnings_zone_x_px
+	_vez_y.value = L.earnings_zone_y_px
+	_vez_w.value = L.earnings_zone_width_px
+	_vez_h.value = L.earnings_zone_height_px
+	_vez_bm.value = L.earnings_zone_bottom_margin_px
 	_vsoon_x.value = L.starting_soon_x_px
 	_vsoon_y.value = L.starting_soon_y_px
 	_vsoon_scale.value = L.starting_soon_scale
@@ -2739,6 +3095,12 @@ func _apply_vertical_to_config() -> void:
 	L.talents_corner = clampi(_vtalents_corner.selected, 0, 3)
 	L.talents_margin_x = int(_vtalents_mx.value)
 	L.talents_margin_y = int(_vtalents_my.value)
+	L.show_earnings = _vert_show_earnings.button_pressed
+	L.earnings_zone_x_px = int(_vez_x.value)
+	L.earnings_zone_y_px = int(_vez_y.value)
+	L.earnings_zone_width_px = int(_vez_w.value)
+	L.earnings_zone_height_px = int(_vez_h.value)
+	L.earnings_zone_bottom_margin_px = int(_vez_bm.value)
 	L.starting_soon_x_px = int(_vsoon_x.value)
 	L.starting_soon_y_px = int(_vsoon_y.value)
 	L.starting_soon_scale = clampf(float(_vsoon_scale.value), 0.25, 12.0)
@@ -3187,11 +3549,77 @@ func _on_apply_pressed() -> void:
 	CompanionConfig.id_block_separation_px = int(_id_block.value)
 	CompanionConfig.icon_cell_background_color = _icon_cell_bg.color
 
+	CompanionConfig.earnings_enabled = _earn_on.button_pressed
+	CompanionConfig.earnings_track_youtube = _earn_track_yt.button_pressed
+	CompanionConfig.earnings_track_twitch = _earn_track_tw.button_pressed
+	CompanionConfig.earnings_base_url = _earn_url.text.strip_edges()
+	CompanionConfig.earnings_poll_sec = maxf(0.5, float(_earn_poll.value))
+	CompanionConfig.earnings_goal_cents = clampi(
+		int(round(float(_earn_goal_usd.value) * 100.0)), 0, 100000000
+	)
+	CompanionConfig.earnings_yt_membership_cents = clampi(
+		int(round(float(_earn_yt_mem_usd.value) * 100.0)), 0, 100000
+	)
+	CompanionConfig.earnings_tw_sub_t1_cents = clampi(
+		int(round(float(_earn_tw_t1_usd.value) * 100.0)), 0, 100000
+	)
+	CompanionConfig.earnings_tw_sub_t2_cents = clampi(
+		int(round(float(_earn_tw_t2_usd.value) * 100.0)), 0, 100000
+	)
+	CompanionConfig.earnings_tw_sub_t3_cents = clampi(
+		int(round(float(_earn_tw_t3_usd.value) * 100.0)), 0, 100000
+	)
+	CompanionConfig.earnings_tw_sub_prime_cents = clampi(
+		int(round(float(_earn_tw_prime_usd.value) * 100.0)), 0, 100000
+	)
+	CompanionConfig.earnings_header_text = _earn_header_txt.text
+	CompanionConfig.earnings_subtitle_text = _earn_sub_txt.text
+	CompanionConfig.earnings_show_progress_bar = _earn_show_bar.button_pressed
+	CompanionConfig.earnings_show_goal_text = _earn_show_goal_txt.button_pressed
+	CompanionConfig.earnings_goal_text_over_bar = _earn_goal_over.button_pressed
+	CompanionConfig.earnings_show_platform_breakdown = _earn_show_breakdown.button_pressed
+	CompanionConfig.earnings_show_top_donors = _earn_show_donors.button_pressed
+	CompanionConfig.earnings_show_donor_amounts = _earn_show_amounts.button_pressed
+	CompanionConfig.earnings_show_platform_icons = _earn_show_icons.button_pressed
+	CompanionConfig.earnings_hide_empty_donors = _earn_hide_empty.button_pressed
+	CompanionConfig.earnings_donor_name_max_chars = clampi(int(_earn_name_max.value), 0, 32)
+	CompanionConfig.earnings_zone_x_px = int(_earn_zx.value)
+	CompanionConfig.earnings_zone_y_px = int(_earn_zy.value)
+	CompanionConfig.earnings_zone_width_px = clampi(int(_earn_zw.value), 64, 1920)
+	CompanionConfig.earnings_zone_height_px = clampi(int(_earn_zh.value), 0, 1080)
+	CompanionConfig.earnings_zone_bottom_margin_px = int(_earn_zbm.value)
+	CompanionConfig.earnings_hud_scale = clampf(float(_earn_hud_scale.value), 0.5, 4.0)
+	if (
+		_earn_chrome_style.selected >= 0
+		and _earn_chrome_style.selected < _SpdUiArt.CHROME_STYLE_IDS.size()
+	):
+		CompanionConfig.earnings_chrome_style = _SpdUiArt.CHROME_STYLE_IDS[_earn_chrome_style.selected]
+	CompanionConfig.earnings_chrome_scale = clampf(float(_earn_chrome_scale.value), 0.5, 4.0)
+	CompanionConfig.earnings_padding_h_px = clampi(int(_earn_pad_h.value), 0, 64)
+	CompanionConfig.earnings_padding_v_px = clampi(int(_earn_pad_v.value), 0, 64)
+	CompanionConfig.earnings_line_separation_px = clampi(int(_earn_sep.value), 0, 48)
+	CompanionConfig.earnings_text_align = "center" if _earn_align.selected == 1 else "left"
+	CompanionConfig.earnings_bar_height_px = clampi(int(_earn_bar_h.value), 4, 64)
+	CompanionConfig.earnings_use_spd_bar_art = _earn_spd_bar.button_pressed
+	CompanionConfig.earnings_bar_fill_color = _earn_bar_fill_col.color
+	CompanionConfig.earnings_bar_track_color = _earn_bar_track_col.color
+	CompanionConfig.earnings_header_font_size_px = clampi(int(_earn_header_fs.value), 8, 96)
+	CompanionConfig.earnings_header_font_color = _earn_header_col.color
+	CompanionConfig.earnings_subtitle_font_size_px = clampi(int(_earn_sub_fs.value), 8, 96)
+	CompanionConfig.earnings_subtitle_font_color = _earn_sub_col.color
+	CompanionConfig.earnings_goal_font_size_px = clampi(int(_earn_goal_fs.value), 8, 96)
+	CompanionConfig.earnings_goal_font_color = _earn_goal_col.color
+	CompanionConfig.earnings_donors_font_size_px = clampi(int(_earn_donors_fs.value), 8, 96)
+	CompanionConfig.earnings_donors_font_color = _earn_donors_col.color
+	CompanionConfig.earnings_text_shadow = _earn_shadow.button_pressed
+
 	_apply_vertical_to_config()
 	_apply_scene_gates_to_config()
 	_commit_chrome_draft_to_config()
 
 	CompanionConfig.save_settings()
+	if EarningsService != null:
+		EarningsService.sync_pricing_to_server()
 	_chrome_draft = CompanionConfig.duplicate_chrome_boxes_for_profile(_chrome_profile_name())
 	_rebuild_chrome_tabs()
 	_refresh_remote_status()
@@ -3520,6 +3948,141 @@ func _on_tip_preview_pin_toggled(pinned: bool) -> void:
 func _on_tip_preview_input_changed(_value: Variant) -> void:
 	if _tip_preview_pin.button_pressed:
 		_on_tip_preview_pin_toggled(true)
+
+
+func _refresh_earnings_status() -> void:
+	if _earn_summary_label == null or EarningsState == null:
+		return
+	var m_lbl := EarningsState.month_label
+	if m_lbl.is_empty():
+		m_lbl = EarningsState.format_month_label(EarningsState.current_month_key())
+	var earned := EarningsState.filtered_total_cents(
+		CompanionConfig.earnings_track_youtube, CompanionConfig.earnings_track_twitch
+	)
+	var goal_c := EarningsState.goal_cents if EarningsState.flask_connected else CompanionConfig.earnings_goal_cents
+	var top := EarningsState.filtered_top_donors(
+		CompanionConfig.earnings_track_youtube, CompanionConfig.earnings_track_twitch, 3
+	)
+	var top_parts: PackedStringArray = []
+	for i in range(top.size()):
+		var d: Dictionary = top[i]
+		top_parts.append(
+			"%d. %s (%s)"
+			% [i + 1, str(d.get("username", "")), EarningsState.format_usd(int(d.get("cents", 0)))]
+		)
+	var donors_str := ", ".join(top_parts) if not top_parts.is_empty() else "none yet"
+	var src_str := "Flask connected" if EarningsState.flask_connected else "Local fallback"
+	_earn_summary_label.text = (
+		"%s: %s / %s (YT %s · TW %s) · %s\nTop 3: %s"
+		% [
+			m_lbl,
+			EarningsState.format_usd(earned),
+			EarningsState.format_usd(goal_c),
+			EarningsState.format_usd(EarningsState.youtube_cents),
+			EarningsState.format_usd(EarningsState.twitch_cents),
+			src_str,
+			donors_str,
+		]
+	)
+
+
+func _on_earnings_set_goal_pressed() -> void:
+	var cents := clampi(int(round(float(_earn_goal_usd.value) * 100.0)), 0, 100000000)
+	if EarningsService != null:
+		EarningsService.set_goal_cents(cents)
+	if _earn_status_label:
+		_earn_status_label.text = "Goal updated to %s." % EarningsState.format_usd(cents)
+
+
+func _on_earnings_reset_pressed() -> void:
+	if EarningsService != null:
+		EarningsService.reset_current_month()
+	if _earn_status_label:
+		_earn_status_label.text = "Current month earnings & top donors reset."
+
+
+func _on_earnings_refresh_pressed() -> void:
+	if EarningsService != null:
+		EarningsService.refresh_now()
+	if _earn_status_label:
+		_earn_status_label.text = "Refreshing from server..."
+
+
+func _on_earnings_add_manual_pressed() -> void:
+	var user := _earn_manual_user.text.strip_edges()
+	var plat := "twitch" if _earn_manual_plat.selected == 1 else "youtube"
+	var cents := clampi(int(round(float(_earn_manual_usd.value) * 100.0)), 1, 10000000)
+	if EarningsService != null:
+		EarningsService.add_manual_donation(user, plat, cents)
+	if _earn_status_label:
+		var who := user if not user.is_empty() else "Anonymous"
+		_earn_status_label.text = "Added %s (%s, %s)." % [
+			EarningsState.format_usd(cents),
+			plat.capitalize(),
+			who,
+		]
+	_earn_manual_user.text = ""
+
+
+func _apply_earnings_preview_values() -> void:
+	CompanionConfig.earnings_enabled = _earn_on.button_pressed
+	CompanionConfig.earnings_track_youtube = _earn_track_yt.button_pressed
+	CompanionConfig.earnings_track_twitch = _earn_track_tw.button_pressed
+	CompanionConfig.earnings_goal_cents = clampi(
+		int(round(float(_earn_goal_usd.value) * 100.0)), 0, 100000000
+	)
+	CompanionConfig.earnings_header_text = _earn_header_txt.text
+	CompanionConfig.earnings_subtitle_text = _earn_sub_txt.text
+	CompanionConfig.earnings_show_progress_bar = _earn_show_bar.button_pressed
+	CompanionConfig.earnings_show_goal_text = _earn_show_goal_txt.button_pressed
+	CompanionConfig.earnings_goal_text_over_bar = _earn_goal_over.button_pressed
+	CompanionConfig.earnings_show_platform_breakdown = _earn_show_breakdown.button_pressed
+	CompanionConfig.earnings_show_top_donors = _earn_show_donors.button_pressed
+	CompanionConfig.earnings_show_donor_amounts = _earn_show_amounts.button_pressed
+	CompanionConfig.earnings_show_platform_icons = _earn_show_icons.button_pressed
+	CompanionConfig.earnings_hide_empty_donors = _earn_hide_empty.button_pressed
+	CompanionConfig.earnings_donor_name_max_chars = clampi(int(_earn_name_max.value), 0, 32)
+	CompanionConfig.earnings_zone_x_px = int(_earn_zx.value)
+	CompanionConfig.earnings_zone_y_px = int(_earn_zy.value)
+	CompanionConfig.earnings_zone_width_px = clampi(int(_earn_zw.value), 64, 1920)
+	CompanionConfig.earnings_zone_height_px = clampi(int(_earn_zh.value), 0, 1080)
+	CompanionConfig.earnings_zone_bottom_margin_px = int(_earn_zbm.value)
+	CompanionConfig.earnings_hud_scale = clampf(float(_earn_hud_scale.value), 0.5, 4.0)
+	if (
+		_earn_chrome_style.selected >= 0
+		and _earn_chrome_style.selected < _SpdUiArt.CHROME_STYLE_IDS.size()
+	):
+		CompanionConfig.earnings_chrome_style = _SpdUiArt.CHROME_STYLE_IDS[_earn_chrome_style.selected]
+	CompanionConfig.earnings_chrome_scale = clampf(float(_earn_chrome_scale.value), 0.5, 4.0)
+	CompanionConfig.earnings_padding_h_px = clampi(int(_earn_pad_h.value), 0, 64)
+	CompanionConfig.earnings_padding_v_px = clampi(int(_earn_pad_v.value), 0, 64)
+	CompanionConfig.earnings_line_separation_px = clampi(int(_earn_sep.value), 0, 48)
+	CompanionConfig.earnings_text_align = "center" if _earn_align.selected == 1 else "left"
+	CompanionConfig.earnings_bar_height_px = clampi(int(_earn_bar_h.value), 4, 64)
+	CompanionConfig.earnings_use_spd_bar_art = _earn_spd_bar.button_pressed
+	CompanionConfig.earnings_bar_fill_color = _earn_bar_fill_col.color
+	CompanionConfig.earnings_bar_track_color = _earn_bar_track_col.color
+	CompanionConfig.earnings_header_font_size_px = clampi(int(_earn_header_fs.value), 8, 96)
+	CompanionConfig.earnings_header_font_color = _earn_header_col.color
+	CompanionConfig.earnings_subtitle_font_size_px = clampi(int(_earn_sub_fs.value), 8, 96)
+	CompanionConfig.earnings_subtitle_font_color = _earn_sub_col.color
+	CompanionConfig.earnings_goal_font_size_px = clampi(int(_earn_goal_fs.value), 8, 96)
+	CompanionConfig.earnings_goal_font_color = _earn_goal_col.color
+	CompanionConfig.earnings_donors_font_size_px = clampi(int(_earn_donors_fs.value), 8, 96)
+	CompanionConfig.earnings_donors_font_color = _earn_donors_col.color
+	CompanionConfig.earnings_text_shadow = _earn_shadow.button_pressed
+
+
+func _on_earnings_preview_pin_toggled(pinned: bool) -> void:
+	if pinned:
+		_apply_earnings_preview_values()
+	CompanionConfig.set_preview_pin("earnings", pinned)
+
+
+func _on_earnings_preview_input_changed(_value: Variant) -> void:
+	if _earn_preview_pin and _earn_preview_pin.button_pressed:
+		_apply_earnings_preview_values()
+		CompanionConfig.preview_visibility_changed.emit()
 
 
 func _refresh_remote_status() -> void:

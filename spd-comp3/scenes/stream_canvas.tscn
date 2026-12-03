@@ -21,6 +21,7 @@
 [ext_resource type="Script" path="res://scripts/viewer_counts_panel.gd" id="21_viewer_counts"]
 [ext_resource type="Script" path="res://scripts/starting_soon_banner.gd" id="22_starting_soon"]
 [ext_resource type="Script" path="res://scripts/talents_hud.gd" id="23_talents"]
+[ext_resource type="Script" path="res://scripts/earnings_widget.gd" id="24_earnings"]
 
 [sub_resource type="StyleBoxTexture" id="StyleBoxTexture_alert_toast"]
 texture = ExtResource("6_toast_chrome")
@@ -363,6 +364,18 @@ offset_right = 420.0
 offset_bottom = 160.0
 mouse_filter = 2
 script = ExtResource("14_bestiary")
+
+[node name="CanvasLayerEarnings" type="CanvasLayer" parent="."]
+layer = 7
+
+[node name="EarningsWidget" type="Control" parent="CanvasLayerEarnings"]
+visible = false
+layout_mode = 3
+anchors_preset = 0
+offset_right = 340.0
+offset_bottom = 180.0
+mouse_filter = 2
+script = ExtResource("24_earnings")
 
 [node name="CanvasLayerPaidNotices" type="CanvasLayer" parent="."]
 layer = 11

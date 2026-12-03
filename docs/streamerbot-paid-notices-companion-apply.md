@@ -113,8 +113,9 @@ Do **not** add a 6s delay + hide for the companion; `ttl_sec` / `companionTtlSec
 
 1. Set `%companionUi%` = `sub` *(keep this for both platforms)*  
 2. Execute C# · 3. Speaker.bot Speak *(optional)*  
+4. *(Optional, for monthly earnings when companion is closed)* Execute C# ([`Lastest UI/streamerbot/phase2/BuildSubMembershipBody.cs`](../Lastest%20UI/streamerbot/phase2/BuildSubMembershipBody.cs)) → **Run a Program** `C:\Windows\System32\curl.exe` with arguments `-s -S -m 12 -X POST -H "Content-Type: application/json" --data-binary "@C:\Users\dalto\Documents\My Games\SPD\march26 mod\shattered-pixel-dungeon-qol\Lastest UI\donation_sub_body.json" http://127.0.0.1:5000/api/donation/subscription`.
 
-C# reads `%eventSource%` / `%platform%` and sends `ui=membership` for YouTube (companion: “became a member”) or `ui=sub` for Twitch (“subscribed”). Also `%userName%`, `%message%`, `%cumulativeMonths%` / `%months%`, `%tier%`.
+C# reads `%eventSource%` / `%platform%` and sends `ui=membership` for YouTube (companion: “became a member”) or `ui=sub` for Twitch (“subscribed”). Also `%userName%`, `%message%`, `%cumulativeMonths%` / `%months%`, `%tier%`. When both the HTTP step and companion UDP fire, Flask deduplicates them within 20s so it never double-counts.
 
 ### C03 - Gifted
 
