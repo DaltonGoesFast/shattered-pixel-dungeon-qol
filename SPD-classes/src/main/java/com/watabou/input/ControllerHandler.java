@@ -32,6 +32,9 @@ import com.watabou.noosa.Game;
 import com.watabou.noosa.ui.Cursor;
 import com.watabou.utils.PointF;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+
 public class ControllerHandler implements ControllerListener {
 
 	public enum ControllerType {
@@ -124,24 +127,32 @@ public class ControllerHandler implements ControllerListener {
 
 	@Override
 	public void connected(Controller controller) {
+		releaseAllHeldInputs();
 		notifyControllerActivity();
 		setControllerType(controller);
 	}
 
 	@Override
 	public void disconnected(Controller controller) {
+		releaseAllHeldInputs();
+	}
+
+	public void releaseAllHeldInputs() {
 		leftStickPosition.set(0, 0);
 		rightStickPosition.set(0, 0);
-		if (l2Pressed) {
-			l2Pressed = false;
-			KeyEvent.addKeyEvent(new KeyEvent(Input.Keys.BUTTON_L2, false));
+		if (!heldKeys.isEmpty()) {
+			ArrayList<Integer> toRelease = new ArrayList<>(heldKeys);
+			heldKeys.clear();
+			for (int code : toRelease) {
+				KeyEvent.addKeyEvent(new KeyEvent(code, false));
+			}
 		}
-		if (r2Pressed) {
-			r2Pressed = false;
-			KeyEvent.addKeyEvent(new KeyEvent(Input.Keys.BUTTON_R2, false));
-		}
-		L2Trigger = 0f;
-		R2Trigger = 0f;
+		l2Pressed = false;
+		r2Pressed = false;
+		l2RestNeg = false;
+		r2RestNeg = false;
+		L2Trigger = Float.NaN;
+		R2Trigger = Float.NaN;
 	}
 
 	@Override
@@ -150,7 +161,9 @@ public class ControllerHandler implements ControllerListener {
 		notifyControllerActivity();
 		int keyCode = buttonToKey(controller, buttonCode);
 		if (keyCode != Input.Keys.UNKNOWN){
-			KeyEvent.addKeyEvent(new KeyEvent(keyCode, true));
+			if (heldKeys.add(keyCode)) {
+				KeyEvent.addKeyEvent(new KeyEvent(keyCode, true));
+			}
 			return true;
 		}
 		return false;
@@ -162,7 +175,9 @@ public class ControllerHandler implements ControllerListener {
 		notifyControllerActivity();
 		int keyCode = buttonToKey(controller, buttonCode);
 		if (keyCode != Input.Keys.UNKNOWN){
-			KeyEvent.addKeyEvent(new KeyEvent(keyCode, false));
+			if (heldKeys.remove(keyCode)) {
+				KeyEvent.addKeyEvent(new KeyEvent(keyCode, false));
+			}
 			return true;
 		}
 		return false;
@@ -171,12 +186,57 @@ public class ControllerHandler implements ControllerListener {
 	public static PointF leftStickPosition = new PointF();
 	public static PointF rightStickPosition = new PointF();
 
-	private float L2Trigger = 0f;
-	private float R2Trigger = 0f;
+	private final HashSet<Integer> heldKeys = new HashSet<>();
+
+	private float L2Trigger = Float.NaN;
+	private float R2Trigger = Float.NaN;
 	private boolean l2Pressed = false;
 	private boolean r2Pressed = false;
 	private boolean l2RestNeg = false;
 	private boolean r2RestNeg = false;
+
+	public boolean processTriggerAxis(boolean isL2, float value) {
+		float prev = isL2 ? L2Trigger : R2Trigger;
+		if (prev == value) {
+			return false;
+		}
+		boolean pressed;
+		boolean restNeg;
+		int keyCode;
+		if (isL2) {
+			L2Trigger = value;
+			if (value < -0.5f) l2RestNeg = true;
+			restNeg = l2RestNeg;
+			pressed = l2Pressed;
+			keyCode = Input.Keys.BUTTON_L2;
+		} else {
+			R2Trigger = value;
+			if (value < -0.5f) r2RestNeg = true;
+			restNeg = r2RestNeg;
+			pressed = r2Pressed;
+			keyCode = Input.Keys.BUTTON_R2;
+		}
+
+		float norm = restNeg ? (value + 1f) * 0.5f : value;
+		if (!pressed && norm >= 0.55f) {
+			if (isL2) l2Pressed = true;
+			else r2Pressed = true;
+			if (heldKeys.add(keyCode)) {
+				KeyEvent.addKeyEvent(new KeyEvent(keyCode, true));
+			}
+			notifyControllerActivity();
+			return true;
+		} else if (pressed && norm <= 0.35f) {
+			if (isL2) l2Pressed = false;
+			else r2Pressed = false;
+			if (heldKeys.remove(keyCode)) {
+				KeyEvent.addKeyEvent(new KeyEvent(keyCode, false));
+			}
+			notifyControllerActivity();
+			return true;
+		}
+		return false;
+	}
 
 	@Override
 	public boolean axisMoved(Controller controller, int axisCode, float value) {
@@ -196,33 +256,11 @@ public class ControllerHandler implements ControllerListener {
 			if (Math.abs(value) >= 0.25f) notifyControllerActivity();
 
 		//L2 and R2 triggers on Desktop (handles both [0, 1] and [-1, 1] resting ranges with hysteresis)
-		} else if (axisCode == 4 && Gdx.app.getType() == Application.ApplicationType.Desktop && L2Trigger != value) {
-			L2Trigger = value;
-			if (value < -0.5f) l2RestNeg = true;
-			float norm = l2RestNeg ? (value + 1f) * 0.5f : value;
-			if (!l2Pressed && norm >= 0.55f) {
-				l2Pressed = true;
-				KeyEvent.addKeyEvent(new KeyEvent(Input.Keys.BUTTON_L2, true));
-				notifyControllerActivity();
-			} else if (l2Pressed && norm <= 0.35f) {
-				l2Pressed = false;
-				KeyEvent.addKeyEvent(new KeyEvent(Input.Keys.BUTTON_L2, false));
-				notifyControllerActivity();
-			}
+		} else if (axisCode == 4 && Gdx.app != null && Gdx.app.getType() == Application.ApplicationType.Desktop) {
+			processTriggerAxis(true, value);
 
-		} else if (axisCode == 5 && Gdx.app.getType() == Application.ApplicationType.Desktop && R2Trigger != value) {
-			R2Trigger = value;
-			if (value < -0.5f) r2RestNeg = true;
-			float norm = r2RestNeg ? (value + 1f) * 0.5f : value;
-			if (!r2Pressed && norm >= 0.55f) {
-				r2Pressed = true;
-				KeyEvent.addKeyEvent(new KeyEvent(Input.Keys.BUTTON_R2, true));
-				notifyControllerActivity();
-			} else if (r2Pressed && norm <= 0.35f) {
-				r2Pressed = false;
-				KeyEvent.addKeyEvent(new KeyEvent(Input.Keys.BUTTON_R2, false));
-				notifyControllerActivity();
-			}
+		} else if (axisCode == 5 && Gdx.app != null && Gdx.app.getType() == Application.ApplicationType.Desktop) {
+			processTriggerAxis(false, value);
 		}
 		return true;
 	}

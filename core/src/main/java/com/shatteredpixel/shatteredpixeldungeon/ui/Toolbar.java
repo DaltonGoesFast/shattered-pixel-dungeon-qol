@@ -376,7 +376,7 @@ public class Toolbar extends Component {
 				if (Dungeon.hero != null && (Dungeon.hero.ready || !Dungeon.hero.isAlive())) {
 					if (SPDSettings.interfaceSize() == 2) {
 						InventoryPane inv = GameScene.getScene() != null ? GameScene.getScene().inventoryPane() : null;
-						if (inv != null && InputMode.lastDevice != InputMode.Device.MOUSE && !InputMode.isShiftHeld()) {
+						if (inv != null && InputMode.isFocusNavigationActive() && !InputMode.isShiftHeld()) {
 							if (!inv.visible) {
 								GameScene.toggleInvPane();
 								inv.setKbFocused(true);

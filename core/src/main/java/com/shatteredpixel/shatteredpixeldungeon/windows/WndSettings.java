@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.windows;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.SPDAction;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.ArabicUtils;
@@ -53,6 +54,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.utils.PlayerDebugActions;
 import com.shatteredpixel.shatteredpixeldungeon.utils.TalentAutoPlan;
 import com.watabou.input.ControllerHandler;
+import com.watabou.input.KeyBindings;
 import com.watabou.noosa.ColorBlock;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.Image;
@@ -845,9 +847,19 @@ public class WndSettings extends WndTabbed {
 			) {
 				@Override
 				protected void onChange() {
+					int prevMode = SPDSettings.controllerMode();
 					int mode = getSelectedValue();
 					SPDSettings.controllerMode(mode);
 					setTitle(controllerModeTitle(mode));
+					if (prevMode == 2 && mode != 2
+							&& KeyBindings.getAllControllerBindings().equals(SPDAction.getClassicControllerDefaults())) {
+						KeyBindings.setAllControllerBindings(SPDAction.getModernControllerDefaults());
+						SPDAction.saveBindings();
+					} else if (prevMode != 2 && mode == 2
+							&& KeyBindings.getAllControllerBindings().equals(SPDAction.getModernControllerDefaults())) {
+						KeyBindings.setAllControllerBindings(SPDAction.getClassicControllerDefaults());
+						SPDAction.saveBindings();
+					}
 					if (mode != 2) {
 						ControllerHandler.setControllerPointer(false);
 					}

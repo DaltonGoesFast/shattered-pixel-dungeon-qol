@@ -522,7 +522,7 @@ public class InventoryPane extends Component {
 	public synchronized void update() {
 		super.update();
 
-		if (selector == null && kbFocused && InputMode.lastDevice != InputMode.Device.MOUSE) {
+		if (selector == null && kbFocused && InputMode.isFocusNavigationActive()) {
 			UiFocusManager.FocusTarget ft = UiFocusManager.currentFocused();
 			String focusName = ft != null ? ft.label : null;
 			if (focusName != null && !focusName.isEmpty()) {
@@ -535,7 +535,7 @@ public class InventoryPane extends Component {
 				goldTxt.visible = gold.visible = true;
 				energyTxt.visible = energy.visible = Dungeon.energy > 0;
 			}
-		} else if (selector == null && kbFocused && InputMode.lastDevice == InputMode.Device.MOUSE) {
+		} else if (selector == null && kbFocused && !InputMode.isFocusNavigationActive()) {
 			setKbFocused(false);
 		}
 
@@ -688,7 +688,7 @@ public class InventoryPane extends Component {
 				RightClickMenu r = new RightClickMenu(item);
 				parent.addToFront(r);
 				r.camera = camera();
-				if (InputMode.lastDevice != InputMode.Device.MOUSE) {
+				if (InputMode.isFocusNavigationActive()) {
 					r.setOpenedByFocus(true);
 					r.setPos(centerX() - 3, centerY() - 3);
 				} else {

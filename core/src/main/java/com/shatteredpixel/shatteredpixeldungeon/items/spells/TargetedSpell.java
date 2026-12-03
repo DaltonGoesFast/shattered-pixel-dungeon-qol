@@ -116,5 +116,13 @@ public abstract class TargetedSpell extends Spell {
 			return Messages.get(TargetedSpell.class, "prompt");
 		}
 	};
-	
+
+	public int collisionProperties() {
+		return collisionProperties;
+	}
+
+	public static CellSelector.Listener targeter() {
+		return targeter;
+	}
+
 }

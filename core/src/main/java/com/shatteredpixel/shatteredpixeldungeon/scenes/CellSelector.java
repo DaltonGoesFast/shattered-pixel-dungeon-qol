@@ -373,13 +373,14 @@ public class CellSelector extends ScrollArea {
 						InputMode.toggleHybridPointer();
 						return true;
 					}
-					if (GameScene.tileCursor() != null) {
+					if (InputMode.isFocusNavigationActive() && GameScene.tileCursor() != null) {
 						GameScene.tileCursor().toggleFreeLook();
 						return true;
 					}
 				}
 
-				if (action == SPDAction.CONFIRM && !GameScene.interfaceBlockingHero() && !PlayAlongService.isSpectating()) {
+				if ((action == SPDAction.CONFIRM || (SPDSettings.keyboardNav() && InputMode.isConfirmAction(event, false)))
+						&& !GameScene.interfaceBlockingHero() && !PlayAlongService.isSpectating()) {
 					if (Dungeon.hero != null && Dungeon.hero.ready) {
 						boolean isCtrl = ControllerHandler.icControllerKey(event.code);
 						if (isCtrl && AttackIndicator.attackCurrentTarget()) {
@@ -387,7 +388,9 @@ public class CellSelector extends ScrollArea {
 						}
 						int pos = Dungeon.hero.pos;
 						int ter = Dungeon.level.map[pos];
-						boolean canInteract = Dungeon.level.heaps.get(pos) != null
+						boolean hasHeap = Dungeon.level.heaps.get(pos) != null;
+						// When a heap is on the hero's tile, let LootIndicator handle TAG_LOOT (Enter) unless CONFIRM is explicit.
+						boolean canInteract = (hasHeap && action == SPDAction.CONFIRM)
 								|| Dungeon.hero.canSelfTrample()
 								|| ter == Terrain.ENTRANCE || ter == Terrain.EXIT
 								|| ter == Terrain.UNLOCKED_EXIT || ter == Terrain.ALCHEMY

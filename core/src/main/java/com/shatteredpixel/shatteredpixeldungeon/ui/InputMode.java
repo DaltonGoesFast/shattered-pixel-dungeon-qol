@@ -131,6 +131,10 @@ public class InputMode {
 		if (action == SPDAction.CONFIRM) {
 			return !isShiftHeld();
 		}
+		if ((event.code == Input.Keys.ENTER || event.code == Input.Keys.NUMPAD_ENTER)
+				&& (action == SPDAction.TAG_LOOT || action == SPDAction.NONE)) {
+			return !isShiftHeld();
+		}
 		if (allowSpace && action == SPDAction.WAIT_OR_PICKUP && event.code == Input.Keys.SPACE) {
 			return true;
 		}
@@ -147,6 +151,10 @@ public class InputMode {
 			return true;
 		}
 		if (action == SPDAction.CONFIRM && isShiftHeld()) {
+			return true;
+		}
+		if (isShiftHeld() && (event.code == Input.Keys.ENTER || event.code == Input.Keys.NUMPAD_ENTER)
+				&& (action == SPDAction.TAG_LOOT || action == SPDAction.NONE)) {
 			return true;
 		}
 		if (ControllerHandler.icControllerKey(event.code)

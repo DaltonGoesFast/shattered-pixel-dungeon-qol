@@ -30,6 +30,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.spells.TargetedSpell;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
@@ -75,6 +78,7 @@ public class TileCursor extends Group {
 	private static final int COLOR_FREE_LOOK = 0xFFFFFF88;
 
 	private Mode mode = Mode.NONE;
+	private CellSelector.Listener activeListener = null;
 	private int cell = -1;
 	private Char autoAimChar = null;
 	private boolean manuallyMoved = false;
@@ -120,6 +124,7 @@ public class TileCursor extends Group {
 
 	public void deactivate() {
 		mode = Mode.NONE;
+		activeListener = null;
 		cell = -1;
 		autoAimChar = null;
 		manuallyMoved = false;
@@ -141,11 +146,12 @@ public class TileCursor extends Group {
 			return;
 		}
 
-		if (Dungeon.level == null || Dungeon.hero == null) {
+		if (Dungeon.level == null || Dungeon.hero == null || !InputMode.isFocusNavigationActive()) {
 			deactivate();
 			return;
 		}
 
+		activeListener = listener;
 		boolean examining = Toolbar.getInstance() != null && Toolbar.getInstance().examining;
 		mode = examining ? Mode.EXAMINE : Mode.AIM;
 		manuallyMoved = false;
@@ -182,6 +188,10 @@ public class TileCursor extends Group {
 			if (Dungeon.hero.sprite != null && Camera.main != null) {
 				Camera.main.panTo(Dungeon.hero.sprite.center(), 10f);
 			}
+			return;
+		}
+
+		if (!InputMode.isFocusNavigationActive()) {
 			return;
 		}
 
@@ -326,6 +336,15 @@ public class TileCursor extends Group {
 			return true;
 		}
 
+		if (InputMode.isTabNext(event)) {
+			cycleTarget(+1);
+			return true;
+		}
+		if (InputMode.isTabPrev(event)) {
+			cycleTarget(-1);
+			return true;
+		}
+
 		if (action == SPDAction.EXAMINE || (mode == Mode.AIM && InputMode.isSecondaryAction(event))) {
 			// Inspect current tile without canceling active aiming!
 			GameScene.examineCell(cell);
@@ -338,15 +357,6 @@ public class TileCursor extends Group {
 			GameScene.updatePromptSubtitle(null);
 			moveHoverToCell(target);
 			GameScene.triggerDefaultRightClick(target);
-			return true;
-		}
-
-		if (InputMode.isTabNext(event)) {
-			cycleTarget(+1);
-			return true;
-		}
-		if (InputMode.isTabPrev(event)) {
-			cycleTarget(-1);
 			return true;
 		}
 
@@ -592,6 +602,48 @@ public class TileCursor extends Group {
 		}
 	}
 
+	private Item resolveTargetingItem() {
+		Item item = QuickSlotButton.getTargetingItem();
+		if (item != null) return item;
+		item = InventoryPane.getTargetingItem();
+		if (item != null) return item;
+		Item cur = Item.curItem();
+		if ((activeListener == Wand.zapper() && cur instanceof Wand)
+				|| (activeListener == TargetedSpell.targeter() && cur instanceof TargetedSpell)) {
+			return cur;
+		}
+		return null;
+	}
+
+	public static int trajectoryCollisionProperties(Item item, int targetCell) {
+		if (item instanceof MagesStaff) {
+			Wand w = ((MagesStaff) item).wand();
+			if (w != null) {
+				if (item.cursed && item.cursedKnown) return Ballistica.MAGIC_BOLT;
+				return w.previewCollisionProperties(targetCell);
+			}
+			return Ballistica.PROJECTILE;
+		}
+		if (item instanceof Wand) {
+			return ((Wand) item).previewCollisionProperties(targetCell);
+		}
+		if (item instanceof TargetedSpell) {
+			return ((TargetedSpell) item).collisionProperties();
+		}
+		return Ballistica.PROJECTILE;
+	}
+
+	public static int trajectoryMaxDistance(Item item) {
+		if (item instanceof MagesStaff) {
+			Wand w = ((MagesStaff) item).wand();
+			return w != null ? w.previewMaxDistance() : Integer.MAX_VALUE;
+		}
+		if (item instanceof Wand) {
+			return ((Wand) item).previewMaxDistance();
+		}
+		return Integer.MAX_VALUE;
+	}
+
 	private void updateTrajectory() {
 		hideTrajectory();
 		if (mode != Mode.AIM || !SPDSettings.aimTrajectoryPreview()
@@ -599,10 +651,9 @@ public class TileCursor extends Group {
 			return;
 		}
 
+		Item item = resolveTargetingItem();
 		int targetCell = cell;
 		if (!manuallyMoved && autoAimChar != null) {
-			Item item = QuickSlotButton.getTargetingItem();
-			if (item == null) item = InventoryPane.getTargetingItem();
 			int aimed = item != null
 					? QuickSlotButton.autoAim(autoAimChar, item)
 					: QuickSlotButton.autoAim(autoAimChar);
@@ -611,18 +662,25 @@ public class TileCursor extends Group {
 			}
 		}
 
-		Ballistica b = new Ballistica(Dungeon.hero.pos, targetCell, Ballistica.PROJECTILE);
-		int count = Math.min(b.dist, b.path.size() - 1);
+		int props = trajectoryCollisionProperties(item, targetCell);
+		int maxDist = trajectoryMaxDistance(item);
+		Ballistica b = new Ballistica(Dungeon.hero.pos, targetCell, props);
+		int count = Math.min(Math.min(b.dist, b.path.size() - 1), maxDist);
+		int dotIdx = 0;
 		for (int i = 1; i <= count; i++) {
 			int pathCell = b.path.get(i);
+			if (Dungeon.level != null && !Dungeon.level.visited[pathCell] && !Dungeon.level.mapped[pathCell]) {
+				continue;
+			}
 			ColorBlock dot;
-			if (i - 1 < trajectoryDots.size()) {
-				dot = trajectoryDots.get(i - 1);
+			if (dotIdx < trajectoryDots.size()) {
+				dot = trajectoryDots.get(dotIdx);
 			} else {
 				dot = new ColorBlock(3, 3, 0xAAFFDD44);
 				trajectoryDots.add(dot);
 				addToBack(dot);
 			}
+			dotIdx++;
 			PointF c = DungeonTilemap.tileCenterToWorld(pathCell);
 			boolean isCollision = (i == count);
 			dot.size(isCollision ? 4 : 2.5f, isCollision ? 4 : 2.5f);

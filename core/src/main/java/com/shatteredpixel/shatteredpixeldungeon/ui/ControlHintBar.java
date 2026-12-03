@@ -105,9 +105,12 @@ public class ControlHintBar {
 				placeAtTop = true;
 				String examineKey = InputMode.hintLabel(SPDAction.EXAMINE);
 				if (tc.mode() == TileCursor.Mode.AIM) {
-					return "[Move] Aim  [" + tab + "] Target  [" + confirm + "] Fire  [" + examineKey + "] Inspect  [" + back + "] Cancel";
+					String inspectKey = InputMode.lastDevice == InputMode.Device.CONTROLLER ? sec : examineKey;
+					return "[Move] Aim  [" + tab + "] Target  [" + confirm + "] Fire  [" + inspectKey + "] Inspect  [" + back + "] Cancel";
 				} else if (tc.mode() == TileCursor.Mode.EXAMINE) {
 					return "[Move] Cursor  [" + tab + "] Next  [" + confirm + "] Examine  [" + back + "] Cancel";
+				} else if (InputMode.lastDevice == InputMode.Device.CONTROLLER) {
+					return "[Move] Cursor  [" + confirm + "] Act  [" + tab + "] Next  [" + sec + "] Menu  [" + back + "] Cancel";
 				} else {
 					return "[Move] Cursor  [" + confirm + "] Act  [" + examineKey + "] Examine  [" + sec + "] Menu  [" + back + "] Cancel";
 				}

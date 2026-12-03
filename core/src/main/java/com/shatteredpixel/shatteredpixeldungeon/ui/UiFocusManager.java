@@ -63,6 +63,14 @@ public class UiFocusManager {
 	private static boolean sliderGrabbed = false;
 	private static boolean needsRefocus = true;
 
+	private static int swallowedCancelKey = -1;
+	private static ScrollPane trackedScrollPane = null;
+	private static float lastScrollX = Float.NaN;
+	private static float lastScrollY = Float.NaN;
+	private static float lastFocusedLeft = Float.NaN;
+	private static float lastFocusedTop = Float.NaN;
+	private static boolean scrollDirty = false;
+
 	private static final ArrayList<FocusTarget> targets = new ArrayList<>();
 	private static FocusTarget focused = null;
 
@@ -90,7 +98,17 @@ public class UiFocusManager {
 		focused = null;
 		sliderGrabbed = false;
 		needsRefocus = true;
+		resetTracking();
 		clearHold();
+	}
+
+	private static void resetTracking() {
+		trackedScrollPane = null;
+		lastScrollX = Float.NaN;
+		lastScrollY = Float.NaN;
+		lastFocusedLeft = Float.NaN;
+		lastFocusedTop = Float.NaN;
+		scrollDirty = false;
 	}
 
 	public static FocusTarget currentFocused() {
@@ -115,17 +133,16 @@ public class UiFocusManager {
 	}
 
 	private static boolean isNavAllowedForCurrentDevice() {
-		if (InputMode.lastDevice == InputMode.Device.CONTROLLER) {
-			return InputMode.isNativeController() && !InputMode.isHybridPointerActive();
-		}
-		if (InputMode.lastDevice == InputMode.Device.KEYBOARD) {
-			return SPDSettings.keyboardNav();
-		}
-		return SPDSettings.keyboardNav() || ControllerHandler.controllerActive;
+		return InputMode.isFocusNavigationActive();
 	}
 
 	private static boolean onPreKeyEvent(KeyEvent event) {
 		if (shouldYieldAll()) return false;
+
+		if (!event.pressed && swallowedCancelKey != -1 && event.code == swallowedCancelKey) {
+			swallowedCancelKey = -1;
+			return true;
+		}
 
 		// Preserve desktop Right-Alt + Enter fullscreen shortcut
 		if (event.code == Input.Keys.ENTER && InputMode.isAltHeld()) {
@@ -152,9 +169,22 @@ public class UiFocusManager {
 		if (!(s instanceof PixelScene)) return false;
 		PixelScene scene = (PixelScene) s;
 
-		// Check TileCursor in GameScene when no Window / RightClickMenu / InventoryPane covers it
+		// Check InventoryPane item-picker / TileCursor in GameScene when no Window / RightClickMenu covers it
 		if (scene instanceof GameScene && !GameScene.showingWindow() && findRightClickMenu(scene) == null) {
 			InventoryPane inv = ((GameScene) scene).inventoryPane();
+			if (inv != null && inv.visible && inv.isSelecting() && !isNavAllowedForCurrentDevice()) {
+				GameAction bagAction = KeyBindings.getActionForKey(event);
+				if (bagAction == SPDAction.BAG_1 || bagAction == SPDAction.BAG_2
+						|| bagAction == SPDAction.BAG_3 || bagAction == SPDAction.BAG_4
+						|| bagAction == SPDAction.BAG_5) {
+					return false;
+				}
+				if (event.pressed) {
+					inv.cancelSelectorFromFocus();
+					swallowedCancelKey = event.code;
+				}
+				return true;
+			}
 			boolean invActive = inv != null && inv.visible && (inv.isSelecting() || inv.isKbFocused());
 			if (!invActive) {
 				TileCursor cursor = GameScene.tileCursor();
@@ -172,10 +202,14 @@ public class UiFocusManager {
 			return false;
 		}
 
-		if (scope != currentScope) {
-			onScopeChanged(scope);
+		if (scope != currentScope || needsRefocus || scrollDirty || !isFocusedStillValid() || targets.isEmpty()) {
+			if (scope != currentScope) {
+				onScopeChanged(scope);
+			}
+			refreshTargets(scope);
+			needsRefocus = false;
+			scrollDirty = false;
 		}
-		refreshTargets(scope);
 
 		GameAction action = InputMode.resolveAction(event);
 
@@ -292,6 +326,11 @@ public class UiFocusManager {
 			if (!event.pressed) {
 				triggerBack(scene, scope);
 			}
+			return true;
+		}
+
+		// Block unrelated gameplay hotkeys (Z, Q, 1-6, etc.) from leaking while InventoryPane is active
+		if (scope instanceof InventoryPane) {
 			return true;
 		}
 
@@ -473,7 +512,12 @@ public class UiFocusManager {
 		if (scene == null) return;
 		pulseTime += Game.elapsed;
 
-		if (shouldYieldAll()) return;
+		if (shouldYieldAll() || !isNavAllowedForCurrentDevice()) {
+			if (currentScope != null) {
+				clearFocus();
+			}
+			return;
+		}
 
 		Group scope = resolveActiveScope(scene);
 		if (scope == null || scope instanceof RadialMenu) {
@@ -483,15 +527,34 @@ public class UiFocusManager {
 			return;
 		}
 
-		if (scope != currentScope || needsRefocus) {
+		if (scope != currentScope || needsRefocus || !isFocusedStillValid()) {
 			if (scope != currentScope) {
 				onScopeChanged(scope);
 			}
 			refreshTargets(scope);
 			needsRefocus = false;
+			scrollDirty = false;
 		} else {
-			// Keep coordinates synced when scroll panes move
-			refreshTargets(scope);
+			if (trackedScrollPane != null && trackedScrollPane.contentCamera() != null) {
+				float sx = trackedScrollPane.contentCamera().scroll.x;
+				float sy = trackedScrollPane.contentCamera().scroll.y;
+				if (sx != lastScrollX || sy != lastScrollY) {
+					lastScrollX = sx;
+					lastScrollY = sy;
+					scrollDirty = true;
+					if (focused != null) {
+						refreshCoordinatesOnly(focused);
+						updateTrackedFocusedPos();
+					}
+				}
+			} else if (focused != null && focused.component != null) {
+				float lx = focused.component.left();
+				float ty = focused.component.top();
+				if (lx != lastFocusedLeft || ty != lastFocusedTop) {
+					refreshCoordinatesOnly(focused);
+					updateTrackedFocusedPos();
+				}
+			}
 		}
 
 		// Controller stick nav & scroll inside UI scopes
@@ -503,6 +566,11 @@ public class UiFocusManager {
 			if (newStick != stickDir) {
 				stickDir = newStick;
 				if (stickDir != SPDAction.NONE) {
+					if (scrollDirty || needsRefocus || targets.isEmpty()) {
+						refreshTargets(scope);
+						needsRefocus = false;
+						scrollDirty = false;
+					}
 					Point d = InputMode.directionFromAction(stickDir);
 					handleDirection(d.x, d.y, scope);
 					armRepeat();
@@ -513,7 +581,7 @@ public class UiFocusManager {
 
 			float rsy = ControllerHandler.rightStickPosition.y;
 			if (Math.abs(rsy) >= InputMode.stickDeadzone()) {
-				ScrollPane sp = findScrollablePane(scope);
+				ScrollPane sp = trackedScrollPane != null ? trackedScrollPane : findScrollablePane(scope);
 				if (sp != null && sp.canScrollVertically()) {
 					sp.scrollByContent(rsy * 140f * Game.elapsed);
 				}
@@ -525,9 +593,19 @@ public class UiFocusManager {
 			if (repeatTimer <= 0f) {
 				repeatTimer = InputMode.uiRepeatInterval();
 				if (stickDir != SPDAction.NONE) {
+					if (scrollDirty || needsRefocus || targets.isEmpty()) {
+						refreshTargets(scope);
+						needsRefocus = false;
+						scrollDirty = false;
+					}
 					Point d = InputMode.directionFromAction(stickDir);
 					handleDirection(d.x, d.y, scope);
 				} else if (heldDir1 != SPDAction.NONE) {
+					if (scrollDirty || needsRefocus || targets.isEmpty()) {
+						refreshTargets(scope);
+						needsRefocus = false;
+						scrollDirty = false;
+					}
 					Point combined = combinedHeldDir();
 					if (!combined.isZero()) {
 						handleDirection(combined.x, combined.y, scope);
@@ -624,7 +702,38 @@ public class UiFocusManager {
 		focused = null;
 		sliderGrabbed = false;
 		needsRefocus = true;
+		resetTracking();
 		clearHold();
+	}
+
+	private static boolean isFocusedStillValid() {
+		if (focused == null) {
+			return targets.isEmpty();
+		}
+		if (focused.button != null) {
+			return focused.button.exists && focused.button.visible && focused.button.active && focused.button.isFocusable();
+		}
+		if (focused.slider != null) {
+			return focused.slider.exists && focused.slider.visible && focused.slider.active && focused.slider.isFocusable();
+		}
+		if (focused.textInput != null) {
+			return focused.textInput.exists && focused.textInput.visible && focused.textInput.active;
+		}
+		if (focused.scrollItem != null) {
+			return focused.scrollItem.pane != null && focused.scrollItem.pane.exists
+					&& focused.scrollItem.pane.visible && focused.scrollItem.pane.active;
+		}
+		return true;
+	}
+
+	private static void updateTrackedFocusedPos() {
+		if (focused != null && focused.component != null) {
+			lastFocusedLeft = focused.component.left();
+			lastFocusedTop = focused.component.top();
+		} else {
+			lastFocusedLeft = Float.NaN;
+			lastFocusedTop = Float.NaN;
+		}
 	}
 
 	private static Group resolveActiveScope(PixelScene scene) {
@@ -692,6 +801,16 @@ public class UiFocusManager {
 		} else {
 			selectInitialTarget(scope);
 		}
+
+		trackedScrollPane = findScrollablePane(scope);
+		if (trackedScrollPane != null && trackedScrollPane.contentCamera() != null) {
+			lastScrollX = trackedScrollPane.contentCamera().scroll.x;
+			lastScrollY = trackedScrollPane.contentCamera().scroll.y;
+		} else {
+			lastScrollX = Float.NaN;
+			lastScrollY = Float.NaN;
+		}
+		updateTrackedFocusedPos();
 	}
 
 	private static void selectInitialTarget(Group scope) {
@@ -744,6 +863,7 @@ public class UiFocusManager {
 			target.enclosingScrollPane.scrollToVisible(target.slider.top(), target.slider.bottom(), 8f);
 			refreshCoordinatesOnly(target);
 		}
+		updateTrackedFocusedPos();
 	}
 
 	private static void refreshCoordinatesOnly(FocusTarget t) {

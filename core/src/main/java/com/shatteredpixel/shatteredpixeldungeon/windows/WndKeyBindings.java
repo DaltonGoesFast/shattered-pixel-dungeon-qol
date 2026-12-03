@@ -23,6 +23,7 @@ package com.shatteredpixel.shatteredpixeldungeon.windows;
 
 import com.badlogic.gdx.Input;
 import com.shatteredpixel.shatteredpixeldungeon.SPDAction;
+import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
@@ -62,6 +63,7 @@ public class WndKeyBindings extends Window {
 	private LinkedHashMap<Integer, GameAction> changedBindings;
 
 	private static boolean controller = false;
+	private int pendingControllerMode = -1;
 
 	public WndKeyBindings(Boolean controller) {
 
@@ -165,7 +167,8 @@ public class WndKeyBindings extends Window {
 			RedButton btnModern = new RedButton(Messages.get(this, "default_modern"), 7){
 				@Override
 				protected void onClick() {
-					applyPreset(SPDAction.getControllerDefaults());
+					applyPreset(SPDAction.getModernControllerDefaults());
+					pendingControllerMode = 0;
 				}
 			};
 			btnModern.setRect(0, defaultsTop, WIDTH / 2, BTN_HEIGHT);
@@ -175,6 +178,7 @@ public class WndKeyBindings extends Window {
 				@Override
 				protected void onClick() {
 					applyPreset(SPDAction.getClassicControllerDefaults());
+					pendingControllerMode = 2;
 				}
 			};
 			btnClassic.setRect(WIDTH / 2 + 1, defaultsTop, WIDTH / 2 - 1, BTN_HEIGHT);
@@ -196,6 +200,12 @@ public class WndKeyBindings extends Window {
 				if (controller) KeyBindings.setAllControllerBindings(changedBindings);
 				else            KeyBindings.setAllBindings(changedBindings);
 				SPDAction.saveBindings();
+				if (controller && pendingControllerMode != -1) {
+					SPDSettings.controllerMode(pendingControllerMode);
+					if (pendingControllerMode != 2) {
+						ControllerHandler.setControllerPointer(false);
+					}
+				}
 				hide();
 			}
 		};

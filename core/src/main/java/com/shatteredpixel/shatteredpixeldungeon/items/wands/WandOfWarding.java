@@ -69,6 +69,13 @@ public class WandOfWarding extends Wand {
 	}
 
 	@Override
+	public int previewCollisionProperties(int target) {
+		if (cursed && cursedKnown) return Ballistica.MAGIC_BOLT;
+		if (Dungeon.level != null && !Dungeon.level.heroFOV[target]) return Ballistica.PROJECTILE;
+		return Ballistica.STOP_TARGET;
+	}
+
+	@Override
 	public void execute(Hero hero, String action) {
 		//cursed warding does use targeting as it's just doing regular cursed zaps
 		usesTargeting = cursed && cursedKnown;

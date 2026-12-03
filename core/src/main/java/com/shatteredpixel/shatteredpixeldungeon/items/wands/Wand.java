@@ -678,6 +678,20 @@ public abstract class Wand extends Item {
 		else            return collisionProperties;
 	}
 
+	public int previewCollisionProperties(int target) {
+		if (cursed && cursedKnown) return Ballistica.MAGIC_BOLT;
+		if (cursed) return collisionProperties;
+		return collisionProperties(target);
+	}
+
+	public int previewMaxDistance() {
+		return Integer.MAX_VALUE;
+	}
+
+	public static CellSelector.Listener zapper() {
+		return zapper;
+	}
+
 	public static class PlaceHolder extends Wand {
 
 		{

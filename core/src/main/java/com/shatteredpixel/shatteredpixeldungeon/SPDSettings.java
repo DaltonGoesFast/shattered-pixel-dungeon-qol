@@ -535,7 +535,7 @@ public class SPDSettings extends GameSettings {
 	}
 
 	public static boolean keyboardNav(){
-		return getBoolean(KEY_KEYBOARD_NAV, true);
+		return getBoolean(KEY_KEYBOARD_NAV, false);
 	}
 
 	public static void aimTrajectoryPreview( boolean value ){
@@ -552,7 +552,7 @@ public class SPDSettings extends GameSettings {
 	}
 
 	public static int controllerMode(){
-		return getInt(KEY_CONTROLLER_MODE, 0, 0, 2);
+		return getInt(KEY_CONTROLLER_MODE, 2, 0, 2);
 	}
 
 	public static void controllerDeadzone( int value ){

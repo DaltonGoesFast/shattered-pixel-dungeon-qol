@@ -117,6 +117,7 @@ public class WndTabbed extends Window {
 			}
 			
 			selected = tab;
+			com.shatteredpixel.shatteredpixeldungeon.ui.UiFocusManager.requestRefocus();
 		}
 	}
 	
