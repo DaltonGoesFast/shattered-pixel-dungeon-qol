@@ -1021,9 +1021,10 @@ public final class PlayAlongService {
 	}
 
 	public static boolean isConfiguredStreamRoom() {
-		return hostHoldsStreamRoom()
-				|| PlayAlongProtocol.isReservedRoom(SPDSettings.playAlongRelayHostRoomOrNull())
-				|| PlayAlongProtocol.isReservedRoom(relayRoomCode());
+		return PlayAlongChat.isStreamRoomForChat(
+				SPDSettings.playAlongRelayHost(),
+				relayRoomCode(),
+				SPDSettings.playAlongRelayHostRoomOrNull());
 	}
 
 	public static boolean isRoomChatEnabled() {

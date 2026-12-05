@@ -1021,6 +1021,11 @@ public class WndSettings extends WndTabbed {
 						super.onClick();
 						SPDSettings.playAlongRelayHost(checked());
 						com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.onRelaySettingChanged(checked());
+						if (chkPlayAlongRoomChat != null
+								&& !com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.isHosting()) {
+							chkPlayAlongRoomChat.checked(SPDSettings.playAlongRoomChatEnabled(
+									com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.isConfiguredStreamRoom()));
+						}
 						refreshPlayAlongStatus();
 					}
 				};

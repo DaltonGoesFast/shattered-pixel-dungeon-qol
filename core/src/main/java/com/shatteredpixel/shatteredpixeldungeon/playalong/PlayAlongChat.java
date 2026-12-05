@@ -105,4 +105,19 @@ public final class PlayAlongChat {
 	public static boolean defaultEnabledForRoom(boolean isStreamRoom) {
 		return !isStreamRoom;
 	}
+
+	/**
+	 * Determines whether the host's current or configured session is Dalton's reserved stream room.
+	 * Once a live relay room is open, its actual code takes precedence over saved relay settings.
+	 * Direct (non-relay) hosting is never the reserved stream room.
+	 */
+	public static boolean isStreamRoomForChat(boolean relayHostEnabled, String liveRoomCode, String configuredRelayRoom) {
+		if (liveRoomCode != null && !liveRoomCode.trim().isEmpty()) {
+			return PlayAlongProtocol.isReservedRoom(liveRoomCode.trim());
+		}
+		if (!relayHostEnabled) {
+			return false;
+		}
+		return PlayAlongProtocol.isReservedRoom(configuredRelayRoom);
+	}
 }

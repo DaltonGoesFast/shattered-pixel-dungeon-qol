@@ -42,11 +42,12 @@ public class PlayAlongChatButton extends StyledButton {
 		super(Chrome.Type.TAG, "CHAT", 6);
 		textColor(PlayAlongChat.LOG_COLOR);
 		setSize(Math.max(34, reqWidth() + 6), 14);
+		visible = false;
 	}
 
 	@Override
 	public GameAction keyAction() {
-		return SPDAction.PLAY_ALONG_CHAT;
+		return PlayAlongService.canSendTextChat() ? SPDAction.PLAY_ALONG_CHAT : null;
 	}
 
 	@Override
@@ -56,9 +57,12 @@ public class PlayAlongChatButton extends StyledButton {
 
 	@Override
 	public void update() {
-		super.update();
 		boolean show = PlayAlongService.canSendTextChat();
-		visible = active = show;
+		if (!show && visible) {
+			killTooltip();
+		}
+		visible = show;
+		super.update();
 	}
 
 	@Override
