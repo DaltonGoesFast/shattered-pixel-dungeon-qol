@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.ui;
 
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
+import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongChat;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
@@ -84,6 +85,10 @@ public class GameLog extends Component implements Signal.Listener<String> {
 					if (text.startsWith( GLog.HIGHLIGHT )) {
 						text = text.substring( GLog.HIGHLIGHT.length() );
 						color = CharSprite.NEUTRAL;
+					} else
+					if (text.startsWith( GLog.CHAT )) {
+						text = text.substring( GLog.CHAT.length() );
+						color = PlayAlongChat.LOG_COLOR;
 					}
 
 					if (lastEntry != null && color == lastColor && lastEntry.nLines < maxLines) {

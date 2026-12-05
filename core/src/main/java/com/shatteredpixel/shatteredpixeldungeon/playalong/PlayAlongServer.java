@@ -78,6 +78,7 @@ public class PlayAlongServer extends WebSocketServer {
 		void onChatterDied(String username, int depth, String cause);
 		void onChatterWon(String username, long durationMs);
 		void onChatterBossSlain(String username, int depth, int awardedPts);
+		default void onRoomChatReceived(String username, boolean fromHost, String message) {}
 	}
 
 	private static final int MAX_CLIENTS = 100;
@@ -98,6 +99,7 @@ public class PlayAlongServer extends WebSocketServer {
 		long disconnectedAtMs = 0L;
 		long rateWindowStartMs = 0L;
 		int rateCount = 0;
+		long lastTextChatMs = 0L;
 		final PlayAlongVision.VisionCache vision = new PlayAlongVision.VisionCache();
 		/**
 		 * Who this client is watching for Spirit Cam.
@@ -118,6 +120,7 @@ public class PlayAlongServer extends WebSocketServer {
 	private volatile WipeEvent lastWipeEvent;
 	private volatile boolean dirty = false;
 	private volatile boolean visionDirty = false;
+	private volatile long lastHostTextChatMs = 0L;
 	/**
 	 * Chat mirrors (bombs, spawns, …) queued so a raid becomes one frame per
 	 * broadcast tick instead of one frame per command per player. The tick
@@ -211,6 +214,7 @@ public class PlayAlongServer extends WebSocketServer {
 		}
 		this.dirty = true;
 		this.visionDirty = false;
+		this.lastHostTextChatMs = 0L;
 	}
 
 	/** Tell connected racers the host moved to a different save / new run before sockets close. */
@@ -257,6 +261,7 @@ public class PlayAlongServer extends WebSocketServer {
 		}
 		this.dirty = false;
 		this.visionDirty = false;
+		this.lastHostTextChatMs = 0L;
 	}
 
 	public void updateHostState(GhostState ghost) {
@@ -498,6 +503,9 @@ public class PlayAlongServer extends WebSocketServer {
 			case "shatter_cast":
 				handleShatterCast(conn, msg);
 				break;
+			case "room_chat":
+				handleRoomChat(conn, msg);
+				break;
 			default:
 				// Strict host authority: ignore any unauthorized or host-only packet types from clients.
 				break;
@@ -567,6 +575,65 @@ public class PlayAlongServer extends WebSocketServer {
 		sendToSessionClients(PlayAlongProtocol.GSON.toJson(msg));
 	}
 
+	private void handleRoomChat(WebSocket conn, WireMessage msg) {
+		SessionInfo session = activeSession;
+		if (session == null || !session.active || !session.textChatEnabled) return;
+		ClientRecord sender = connToClient.get(conn);
+		if (sender == null) return;
+		String text = PlayAlongChat.sanitizeMessage(msg.message);
+		if (text.isEmpty()) return;
+
+		long now = System.currentTimeMillis();
+		synchronized (sender) {
+			if (!PlayAlongChat.allowSend(sender.lastTextChatMs, now)) {
+				return;
+			}
+			sender.lastTextChatMs = now;
+		}
+		broadcastRoomChatInternal(session, sender.userId, sender.username, false, text);
+	}
+
+	public synchronized boolean broadcastHostChat(String hostDisplayName, String rawMessage) {
+		SessionInfo session = activeSession;
+		if (session == null || !session.active || !session.textChatEnabled) return false;
+		String text = PlayAlongChat.sanitizeMessage(rawMessage);
+		if (text.isEmpty()) return false;
+
+		long now = System.currentTimeMillis();
+		if (!PlayAlongChat.allowSend(lastHostTextChatMs, now)) {
+			return false;
+		}
+		lastHostTextChatMs = now;
+		broadcastRoomChatInternal(session, PlayAlongVision.HOST_USER_ID, hostDisplayName, true, text);
+		return true;
+	}
+
+	private void broadcastRoomChatInternal(SessionInfo session, String userId, String username,
+	                                       boolean fromHost, String text) {
+		WireMessage out = new WireMessage();
+		out.type = "room_chat";
+		out.sessionId = session.sessionId;
+		out.userId = userId;
+		out.username = username;
+		out.fromHost = fromHost;
+		out.message = text;
+		sendToSessionClients(PlayAlongProtocol.GSON.toJson(out));
+		if (callbacks != null) {
+			callbacks.onRoomChatReceived(username, fromHost, text);
+		}
+	}
+
+	public synchronized void setTextChatEnabled(boolean enabled) {
+		SessionInfo session = activeSession;
+		if (session == null || !session.active) return;
+		session.textChatEnabled = enabled;
+		WireMessage msg = new WireMessage();
+		msg.type = "chat_state";
+		msg.sessionId = session.sessionId;
+		msg.session = snapshotSessionInfo();
+		sendToSessionClients(PlayAlongProtocol.GSON.toJson(msg));
+	}
+
 	private boolean allowRate(WebSocket conn) {
 		long now = System.currentTimeMillis();
 		ClientRecord rec = connToClient.get(conn);
@@ -612,7 +679,9 @@ public class PlayAlongServer extends WebSocketServer {
 		}
 
 		SessionInfo session = activeSession;
-		String hostName = PlayAlongService.hostDisplayNameForSession();
+		String hostName = (session != null && session.hostDisplayName != null && !session.hostDisplayName.isEmpty())
+				? session.hostDisplayName
+				: safeHostDisplayName();
 		if (session == null || !session.active) {
 			if (isRejoin && session == null && !sessionExplicitlyEnded
 					&& (System.currentTimeMillis() - serverStartedAtMs) < BOOT_REJOIN_GRACE_MS) {
@@ -1063,7 +1132,7 @@ public class PlayAlongServer extends WebSocketServer {
 				if (Dungeon.hero.heroClass != null) {
 					copy.hostClass = Dungeon.hero.heroClass.name();
 				}
-				copy.hostDisplayName = PlayAlongService.hostDisplayNameForSession();
+				copy.hostDisplayName = safeHostDisplayName();
 			}
 			return copy;
 		}
@@ -1077,7 +1146,7 @@ public class PlayAlongServer extends WebSocketServer {
 		copy.hostClass = src.hostClass;
 		copy.hostDisplayName = (src.hostDisplayName != null && !src.hostDisplayName.isEmpty())
 				? src.hostDisplayName
-				: PlayAlongService.hostDisplayNameForSession();
+				: safeHostDisplayName();
 		copy.hostDepth = src.hostDepth;
 		copy.hostPos = src.hostPos;
 		copy.hostHp = src.hostHp;
@@ -1086,7 +1155,17 @@ public class PlayAlongServer extends WebSocketServer {
 		PlayAlongCatchup.fillSession(copy);
 		stampAscent(copy);
 		copy.shatterEnabled = !PlayAlongService.hostHoldsStreamRoom() && ShatterCommands.roomEnabled();
+		copy.textChatEnabled = src.textChatEnabled;
 		return copy;
+	}
+
+	private static String safeHostDisplayName() {
+		try {
+			String name = PlayAlongService.hostDisplayNameForSession();
+			return (name != null && !name.trim().isEmpty()) ? name.trim() : "Host";
+		} catch (Throwable ignored) {
+			return "Host";
+		}
 	}
 
 	/** Live climb state. Joiners read this off the status snapshot, not a stale session copy. */

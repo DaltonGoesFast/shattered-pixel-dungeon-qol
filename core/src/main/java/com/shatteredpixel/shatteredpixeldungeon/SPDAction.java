@@ -109,6 +109,9 @@ public class SPDAction extends GameAction {
 	/** Toggle gameplay HUD layout edit mode (desktop full UI). */
 	public static final GameAction HUD_LAYOUT_EDIT = new SPDAction("hud_layout_edit");
 
+	/** Open Play Along room text chat compose popup. */
+	public static final GameAction PLAY_ALONG_CHAT = new SPDAction("play_along_chat");
+
 	private static final LinkedHashMap<Integer, GameAction> defaultBindings = new LinkedHashMap<>();
 	static {
 		defaultBindings.put( Input.Keys.ESCAPE,         SPDAction.BACK );
@@ -169,6 +172,7 @@ public class SPDAction extends GameAction {
 		defaultBindings.put( Input.Keys.MINUS,          SPDAction.ZOOM_OUT );
 
 		defaultBindings.put( Input.Keys.F8,             SPDAction.HUD_LAYOUT_EDIT );
+		defaultBindings.put( Input.Keys.T,              SPDAction.PLAY_ALONG_CHAT );
 	}
 
 	public static LinkedHashMap<Integer, GameAction> getDefaults() {

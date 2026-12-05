@@ -165,6 +165,8 @@ public final class PlayAlongProtocol {
 		public PlayAlongCatchupKit.CatchupKit catchupKit;
 		/** Shatter Commands room flag. Always false for DaltonGoesFast. */
 		public boolean shatterEnabled = false;
+		/** Room text chat flag. Host-toggleable; default ON for community rooms, OFF for Dalton's stream room. */
+		public boolean textChatEnabled = false;
 	}
 
 	public static class StreamEconomyState {
@@ -301,6 +303,7 @@ public final class PlayAlongProtocol {
 		public int linkExpiresSec;
 		public boolean commandOk;
 		public String message;
+		public boolean fromHost;
 		public int pointsBalance;
 		public int pointsAwarded;
 		public String rewardKind;

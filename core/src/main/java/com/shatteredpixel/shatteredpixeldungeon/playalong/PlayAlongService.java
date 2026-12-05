@@ -201,6 +201,10 @@ public final class PlayAlongService {
 	/** Spirit Cam: camera locked onto the watched ghost. */
 	private static volatile boolean spectateFollowLocked = true;
 
+	private static volatile boolean roomChatEnabled = false;
+	private static volatile boolean hostChatOverriddenThisSession = false;
+	private static volatile long lastLocalChatSendMs = 0L;
+
 	private PlayAlongService() {}
 
 	public static Role getRole() {
@@ -526,6 +530,11 @@ public final class PlayAlongService {
 						"⚔ @%s defeated the Depth %d boss in Play Along (+%d pts)!",
 						username, depth, awardedPts));
 			}
+
+			@Override
+			public void onRoomChatReceived(String username, boolean fromHost, String message) {
+				displayRoomChat(username, fromHost, message);
+			}
 		});
 		try {
 			srv.start();
@@ -662,6 +671,13 @@ public final class PlayAlongService {
 					+ ". Share it from the Play Along lobby, or host a public name for the browser.");
 		}
 		publishRelayMeta(true);
+		if (!hostChatOverriddenThisSession && role == Role.HOST && hostServer != null) {
+			boolean target = SPDSettings.playAlongRoomChatEnabled(PlayAlongProtocol.isReservedRoom(code));
+			if (target != roomChatEnabled) {
+				roomChatEnabled = target;
+				hostServer.setTextChatEnabled(target);
+			}
+		}
 	}
 
 	private static void announceRelayDown() {
@@ -1004,6 +1020,94 @@ public final class PlayAlongService {
 		startOrResumeHostSession(false, false, false);
 	}
 
+	public static boolean isConfiguredStreamRoom() {
+		return hostHoldsStreamRoom()
+				|| PlayAlongProtocol.isReservedRoom(SPDSettings.playAlongRelayHostRoomOrNull())
+				|| PlayAlongProtocol.isReservedRoom(relayRoomCode());
+	}
+
+	public static boolean isRoomChatEnabled() {
+		return isActive() && roomChatEnabled;
+	}
+
+	public static boolean canSendTextChat() {
+		return isActive() && roomChatEnabled;
+	}
+
+	public static void setRoomChatEnabled(boolean enabled) {
+		SPDSettings.playAlongRoomChatEnabled(isConfiguredStreamRoom(), enabled);
+		if (role != Role.HOST) return;
+		roomChatEnabled = enabled;
+		hostChatOverriddenThisSession = true;
+		if (hostServer != null) {
+			hostServer.setTextChatEnabled(enabled);
+		}
+		Game.runOnRenderThread(() -> {
+			GLog.newLine();
+			GLog.i(enabled ? "Room text chat is ON." : "Room text chat is OFF.");
+			GLog.newLine();
+		});
+	}
+
+	public static boolean sendRoomChat(String rawText) {
+		if (!canSendTextChat()) {
+			Game.runOnRenderThread(() -> {
+				GLog.newLine();
+				GLog.w("Room text chat is currently off.");
+				GLog.newLine();
+			});
+			return false;
+		}
+		String clean = PlayAlongChat.sanitizeMessage(rawText);
+		if (clean.isEmpty()) return false;
+
+		long now = System.currentTimeMillis();
+		if (!PlayAlongChat.allowSend(lastLocalChatSendMs, now)) {
+			Game.runOnRenderThread(() -> {
+				GLog.newLine();
+				GLog.w("Slow down! Wait a moment before chatting again.");
+				GLog.newLine();
+			});
+			return false;
+		}
+
+		if (role == Role.HOST && hostServer != null) {
+			if (hostServer.broadcastHostChat(hostDisplayNameForSession(), clean)) {
+				lastLocalChatSendMs = now;
+				return true;
+			}
+			return false;
+		}
+
+		if ((role == Role.CLIENT || role == Role.SPECTATOR) && client != null) {
+			if (!client.isConnected()) {
+				Game.runOnRenderThread(() -> {
+					GLog.newLine();
+					GLog.w("Not connected to Play Along room.");
+					GLog.newLine();
+				});
+				return false;
+			}
+			lastLocalChatSendMs = now;
+			WireMessage msg = new WireMessage();
+			msg.type = "room_chat";
+			msg.message = clean;
+			client.send(msg);
+			return true;
+		}
+		return false;
+	}
+
+	private static void displayRoomChat(String username, boolean fromHost, String message) {
+		String formatted = PlayAlongChat.formatForLog(username, fromHost, message);
+		if (formatted.isEmpty()) return;
+		Game.runOnRenderThread(() -> {
+			GLog.newLine();
+			GLog.chat(formatted);
+			GLog.newLine();
+		});
+	}
+
 	/** Host toggles Shatter Commands for this non-dalton room. */
 	public static void setShatterEnabled(boolean enabled) {
 		if (!ShatterCommands.hostCanToggle()) return;
@@ -1123,6 +1227,7 @@ public final class PlayAlongService {
 						Dungeon.hero.HT,
 						Dungeon.hero.heroClass != null ? Dungeon.hero.heroClass.name() : "WARRIOR");
 				if (world != null) {
+					roomChatEnabled = existing.textChatEnabled;
 					applyWorldStateSnapshot(hg, world.ghosts, world.tombstones, world.activePlayers, world.depthCounts);
 					pendingHostNotice = world.activePlayers > 0
 							? ("Play Along resumed (" + world.activePlayers
@@ -1165,6 +1270,10 @@ public final class PlayAlongService {
 		info.hostHp = Dungeon.hero.HP;
 		info.hostHt = Dungeon.hero.HT;
 		info.shatterEnabled = !hostHoldsStreamRoom() && ShatterCommands.roomEnabled();
+		boolean chatDefault = SPDSettings.playAlongRoomChatEnabled(isConfiguredStreamRoom());
+		roomChatEnabled = chatDefault;
+		hostChatOverriddenThisSession = false;
+		info.textChatEnabled = chatDefault;
 
 		GhostState hg = buildLocalGhostState("IDLE", Dungeon.hero.pos, true);
 		hostGhost = hg;
@@ -1243,6 +1352,7 @@ public final class PlayAlongService {
 		hostPos = session.hostPos;
 		noteHostAscent(session.amuletObtained, session.ascending, session.highestAscent);
 		ShatterCommands.syncRoomEnabledFromSession(session.shatterEnabled);
+		roomChatEnabled = session.textChatEnabled;
 		ShatterCommands.beginClientJoinGrace();
 
 		int slot = PlayAlongArchives.allocateForNewRun(session.sessionId);
@@ -1308,6 +1418,7 @@ public final class PlayAlongService {
 		hostPos = session.hostPos;
 		noteHostAscent(session.amuletObtained, session.ascending, session.highestAscent);
 		ShatterCommands.syncRoomEnabledFromSession(session.shatterEnabled);
+		roomChatEnabled = session.textChatEnabled;
 		if (clientServerAddress == null || clientServerAddress.isEmpty()) {
 			clientServerAddress = discoveredAddress != null && !discoveredAddress.isEmpty()
 					? discoveredAddress
@@ -1485,6 +1596,7 @@ public final class PlayAlongService {
 					activeClientSession = msg.session;
 					noteHostAscent(msg.session.amuletObtained, msg.session.ascending, msg.session.highestAscent);
 					ShatterCommands.syncRoomEnabledFromSession(msg.session.shatterEnabled);
+					roomChatEnabled = msg.session.textChatEnabled;
 				}
 				final boolean wasReconnect = clientHasJoinedOnce;
 				clientHasJoinedOnce = true;
@@ -1646,6 +1758,27 @@ public final class PlayAlongService {
 					} else {
 						GLog.i("Shatter Commands are OFF for this room.");
 					}
+				});
+			}
+
+			@Override
+			public void onRoomChat(WireMessage msg) {
+				if (msg == null) return;
+				displayRoomChat(msg.username, msg.fromHost, msg.message);
+			}
+
+			@Override
+			public void onChatState(WireMessage msg) {
+				if (msg == null) return;
+				Game.runOnRenderThread(() -> {
+					boolean enabled = msg.session != null && msg.session.textChatEnabled;
+					roomChatEnabled = enabled;
+					if (activeClientSession != null) {
+						activeClientSession.textChatEnabled = enabled;
+					}
+					GLog.newLine();
+					GLog.i(enabled ? "Room text chat is ON." : "Room text chat is OFF.");
+					GLog.newLine();
 				});
 			}
 
@@ -2461,6 +2594,9 @@ public final class PlayAlongService {
 		spectateFollowLocked = true;
 		lastVisionDepth = Integer.MIN_VALUE;
 		lastVisionBranch = Integer.MIN_VALUE;
+		roomChatEnabled = false;
+		hostChatOverriddenThisSession = false;
+		lastLocalChatSendMs = 0L;
 	}
 
 	private static void sendClientState(String action, int pos) {
