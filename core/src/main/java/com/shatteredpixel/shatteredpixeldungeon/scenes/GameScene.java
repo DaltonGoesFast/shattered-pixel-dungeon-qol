@@ -1085,13 +1085,11 @@ public class GameScene extends PixelScene {
 		}
 		if (playAlongChatBtn != null && playAlongChatBtn.visible && menu != null) {
 			float chatY = menu.top() + 21f + 2f;
-			if (!PlayAlongService.isSpectating()) {
-				if (danger != null && danger.visible) {
-					chatY = Math.max(chatY, danger.bottom() + 2f);
-				}
-				if (playAlongHud != null && playAlongHud.visible) {
-					chatY = Math.max(chatY, playAlongHud.bottom() + 2f);
-				}
+			if (danger != null && danger.visible) {
+				chatY = Math.max(chatY, danger.bottom() + 2f);
+			}
+			if (playAlongHud != null && playAlongHud.visible) {
+				chatY = Math.max(chatY, playAlongHud.bottom() + 2f);
 			}
 			playAlongChatBtn.setPos(menu.left() + MenuPane.WIDTH - playAlongChatBtn.width(), chatY);
 		}

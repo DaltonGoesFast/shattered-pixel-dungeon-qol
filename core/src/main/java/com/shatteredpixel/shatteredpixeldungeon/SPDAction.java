@@ -235,170 +235,82 @@ public class SPDAction extends GameAction {
 			Bundle firstKeys = b.getBundle("first_keys");
 			Bundle secondKeys = b.getBundle("second_keys");
 			Bundle thirdKeys = b.getBundle("third_keys");
-
-			LinkedHashMap<Integer, GameAction> defaults = getDefaults();
-			LinkedHashMap<Integer, GameAction> merged = new LinkedHashMap<>();
-
-			for (GameAction a : allActions()) {
-				if (firstKeys.contains(a.name()) && KeyEvent.isKeyboardKey(firstKeys.getInt(a.name()))) {
-					if (firstKeys.getInt(a.name()) == 0){
-						continue; //we have no keys assigned to this action, move to the next one
-					} else {
-						merged.put(firstKeys.getInt(a.name()), a);
-						//remove whatever the first default key was for this action, if any
-						for (int i : defaults.keySet()) {
-							if (defaults.get(i) == a) {
-								defaults.remove(i);
-								break;
-							}
-						}
-					}
-				} else {
-					//if we have no custom key here, find the first one from defaults and merge it
-					for (int i : defaults.keySet()){
-						if (defaults.get(i) == a){
-							merged.put(i, defaults.remove(i));
-							break;
-						}
-					}
-				}
-
-				if (secondKeys.contains(a.name()) && KeyEvent.isKeyboardKey(secondKeys.getInt(a.name()))) {
-					if (secondKeys.getInt(a.name()) == 0){
-						continue; //we have no more keys assigned to this action, move to the next one
-					} else {
-						merged.put(secondKeys.getInt(a.name()), a);
-						//remove whatever the second default key was for this action, if any
-						for (int i : defaults.keySet()){
-							if (defaults.get(i) == a){
-								defaults.remove(i);
-								break;
-							}
-						}
-					}
-				} else {
-					//if we have no custom key here, find the next one from defaults and merge it
-					for (int i : defaults.keySet()){
-						if (defaults.get(i) == a){
-							merged.put(i, defaults.remove(i));
-							break;
-						}
-					}
-				}
-
-				if (thirdKeys.contains(a.name()) && KeyEvent.isKeyboardKey(thirdKeys.getInt(a.name()))) {
-					if (thirdKeys.getInt(a.name()) == 0){
-						continue; //we have no more keys assigned to this action, move to the next one
-					} else {
-						merged.put(thirdKeys.getInt(a.name()), a);
-						//remove whatever the third default key was for this action, if any
-						for (int i : defaults.keySet()){
-							if (defaults.get(i) == a){
-								defaults.remove(i);
-								break;
-							}
-						}
-					}
-				} else {
-					//if we have no custom key here, find the next one from defaults and merge it
-					for (int i : defaults.keySet()){
-						if (defaults.get(i) == a){
-							merged.put(i, defaults.remove(i));
-							break;
-						}
-					}
-				}
-
-			}
-
-			KeyBindings.setAllBindings(merged);
-
-			defaults = getControllerDefaults();
-			merged.clear();
+			KeyBindings.setAllBindings(mergeBindings(firstKeys, secondKeys, thirdKeys, getDefaults(), false));
 
 			Bundle firstButtons = b.getBundle("first_keys_controller");
 			Bundle secondButtons = b.getBundle("second_keys_controller");
 			Bundle thirdButtons = b.getBundle("third_keys_controller");
-
-			for (GameAction a : allActions()) {
-				if (firstButtons.contains(a.name()) && ControllerHandler.icControllerKey(firstButtons.getInt(a.name()))) {
-					if (firstButtons.getInt(a.name()) == 0){
-						continue; //we have no keys assigned to this action, move to the next one
-					} else {
-						merged.put(firstButtons.getInt(a.name()), a);
-						//remove whatever the first default button was for this action, if any
-						for (int i : defaults.keySet()) {
-							if (defaults.get(i) == a) {
-								defaults.remove(i);
-								break;
-							}
-						}
-					}
-				} else {
-					//if we have no custom key here, find the first one from defaults and merge it
-					for (int i : defaults.keySet()){
-						if (defaults.get(i) == a){
-							merged.put(i, defaults.remove(i));
-							break;
-						}
-					}
-				}
-
-				if (secondButtons.contains(a.name()) && ControllerHandler.icControllerKey(secondButtons.getInt(a.name()))) {
-					if (secondButtons.getInt(a.name()) == 0){
-						continue; //we have no more keys assigned to this action, move to the next one
-					} else {
-						merged.put(secondButtons.getInt(a.name()), a);
-						//remove whatever the second default button was for this action, if any
-						for (int i : defaults.keySet()) {
-							if (defaults.get(i) == a) {
-								defaults.remove(i);
-								break;
-							}
-						}
-					}
-				} else {
-					//if we have no custom key here, find the next one from defaults and merge it
-					for (int i : defaults.keySet()){
-						if (defaults.get(i) == a){
-							merged.put(i, defaults.remove(i));
-							break;
-						}
-					}
-				}
-
-				if (thirdButtons.contains(a.name()) && ControllerHandler.icControllerKey(thirdButtons.getInt(a.name()))) {
-					if (thirdButtons.getInt(a.name()) == 0){
-						continue; //we have no more keys assigned to this action, move to the next one
-					} else {
-						merged.put(thirdButtons.getInt(a.name()), a);
-						//remove whatever the third default button was for this action, if any
-						for (int i : defaults.keySet()) {
-							if (defaults.get(i) == a) {
-								defaults.remove(i);
-								break;
-							}
-						}
-					}
-				} else {
-					//if we have no custom key here, find the next one from defaults and merge it
-					for (int i : defaults.keySet()){
-						if (defaults.get(i) == a){
-							merged.put(i, defaults.remove(i));
-							break;
-						}
-					}
-				}
-
-			}
-
-			KeyBindings.setAllControllerBindings(merged);
+			KeyBindings.setAllControllerBindings(mergeBindings(firstButtons, secondButtons, thirdButtons, getControllerDefaults(), true));
 
 		} catch (Exception e){
 			KeyBindings.setAllBindings(getDefaults());
 			KeyBindings.setAllControllerBindings(getControllerDefaults());
 		}
 
+	}
+
+	/**
+	 * Merges saved per-action key slots with defaults without letting newly added
+	 * default bindings overwrite keys already claimed by a user's custom binding.
+	 */
+	public static LinkedHashMap<Integer, GameAction> mergeBindings(
+			Bundle first, Bundle second, Bundle third,
+			LinkedHashMap<Integer, GameAction> defaults, boolean controller) {
+		LinkedHashMap<Integer, GameAction> merged = new LinkedHashMap<>();
+		java.util.ArrayList<GameAction> actions = allActions();
+		Bundle[] slots = new Bundle[]{ first, second, third };
+		boolean[] stopped = new boolean[actions.size()];
+
+		// Pass 1: apply explicit custom bindings first so no default merge can clobber them.
+		for (int idx = 0; idx < actions.size(); idx++) {
+			GameAction a = actions.get(idx);
+			for (int s = 0; s < slots.length; s++) {
+				Bundle slot = slots[s];
+				if (slot != null && slot.contains(a.name()) && isValidSlotKey(slot.getInt(a.name()), controller)) {
+					int key = slot.getInt(a.name());
+					if (key == 0) {
+						stopped[idx] = true;
+						break;
+					}
+					merged.put(key, a);
+					removeFirstDefaultFor(defaults, a);
+				}
+			}
+		}
+
+		// Pass 2: fill remaining unset slots from defaults only when the key is unclaimed.
+		for (int idx = 0; idx < actions.size(); idx++) {
+			if (stopped[idx]) continue;
+			GameAction a = actions.get(idx);
+			for (int s = 0; s < slots.length; s++) {
+				Bundle slot = slots[s];
+				boolean hasCustom = slot != null && slot.contains(a.name())
+						&& isValidSlotKey(slot.getInt(a.name()), controller);
+				if (hasCustom) {
+					if (slot.getInt(a.name()) == 0) break;
+					continue;
+				}
+				Integer defKey = removeFirstDefaultFor(defaults, a);
+				if (defKey != null && !merged.containsKey(defKey)) {
+					merged.put(defKey, a);
+				}
+			}
+		}
+		return merged;
+	}
+
+	private static boolean isValidSlotKey(int keyCode, boolean controller) {
+		return controller ? ControllerHandler.icControllerKey(keyCode) : KeyEvent.isKeyboardKey(keyCode);
+	}
+
+	private static Integer removeFirstDefaultFor(LinkedHashMap<Integer, GameAction> defaults, GameAction action) {
+		for (int i : defaults.keySet()) {
+			if (defaults.get(i) == action) {
+				defaults.remove(i);
+				return i;
+			}
+		}
+		return null;
 	}
 
 	public static void saveBindings(){

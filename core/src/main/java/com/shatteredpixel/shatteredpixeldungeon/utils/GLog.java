@@ -74,6 +74,13 @@ public class GLog {
 	}
 
 	public static void chat( String text, Object... args ) {
-		i( CHAT + text, args );
+		if (args.length > 0) {
+			text = Messages.format( text, args );
+		}
+		String entry = CHAT + text;
+		if (com.badlogic.gdx.Gdx.app != null) {
+			DeviceCompat.log( TAG, entry );
+		}
+		update.dispatch( entry );
 	}
 }

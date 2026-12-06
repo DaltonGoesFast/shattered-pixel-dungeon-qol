@@ -21,14 +21,23 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.playalong;
 
+import com.badlogic.gdx.Input;
+import com.shatteredpixel.shatteredpixeldungeon.SPDAction;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.GhostState;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.SessionInfo;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.TombstoneState;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.WireMessage;
+import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
+import com.shatteredpixel.shatteredpixeldungeon.utils.StreamingEvents;
+import com.watabou.input.GameAction;
+import com.watabou.utils.Bundle;
+import com.watabou.utils.Signal;
 
 import org.junit.Test;
 
 import java.net.ServerSocket;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
@@ -108,6 +117,39 @@ public class PlayAlongChatTest {
 		assertTrue(PlayAlongChat.isStreamRoomForChat(true, null, "dalton"));
 		assertFalse(PlayAlongChat.isStreamRoomForChat(true, null, null));
 		assertFalse(PlayAlongChat.isStreamRoomForChat(true, null, "freddy"));
+	}
+
+	@Test
+	public void mergeBindingsPreservesCustomBindingOnTAndDefaultsOtherwise() {
+		Bundle firstWithCustomT = new Bundle();
+		firstWithCustomT.put(SPDAction.EXAMINE.name(), Input.Keys.T);
+		LinkedHashMap<Integer, GameAction> customMerged = SPDAction.mergeBindings(
+				firstWithCustomT, new Bundle(), new Bundle(), SPDAction.getDefaults(), false);
+		assertEquals(SPDAction.EXAMINE, customMerged.get(Input.Keys.T));
+
+		LinkedHashMap<Integer, GameAction> defaultMerged = SPDAction.mergeBindings(
+				new Bundle(), new Bundle(), new Bundle(), SPDAction.getDefaults(), false);
+		assertEquals(SPDAction.PLAY_ALONG_CHAT, defaultMerged.get(Input.Keys.T));
+	}
+
+	@Test
+	public void glogChatDispatchesWithoutStreamingEvents() {
+		StreamingEvents.drainLogs();
+		List<String> received = new ArrayList<>();
+		Signal.Listener<String> listener = text -> {
+			received.add(text);
+			return false;
+		};
+		GLog.update.add(listener);
+		try {
+			GLog.chat("[Chat] Alice: hi");
+			assertEquals(1, received.size());
+			assertEquals(GLog.CHAT + "[Chat] Alice: hi", received.get(0));
+			assertTrue(StreamingEvents.drainLogs().isEmpty());
+		} finally {
+			GLog.update.remove(listener);
+			StreamingEvents.drainLogs();
+		}
 	}
 
 	@Test

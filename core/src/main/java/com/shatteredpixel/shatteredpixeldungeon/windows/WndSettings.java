@@ -1010,6 +1010,7 @@ public class WndSettings extends WndTabbed {
 							if (chkPlayAlongRelay != null) chkPlayAlongRelay.checked(true);
 						}
 						com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.onHostSettingChanged(checked());
+						refreshPlayAlongRoomChatCheckbox();
 					}
 				};
 				chkPlayAlongHost.checked(SPDSettings.playAlongHostEnabled());
@@ -1021,11 +1022,7 @@ public class WndSettings extends WndTabbed {
 						super.onClick();
 						SPDSettings.playAlongRelayHost(checked());
 						com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.onRelaySettingChanged(checked());
-						if (chkPlayAlongRoomChat != null
-								&& !com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.isHosting()) {
-							chkPlayAlongRoomChat.checked(SPDSettings.playAlongRoomChatEnabled(
-									com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.isConfiguredStreamRoom()));
-						}
+						refreshPlayAlongRoomChatCheckbox();
 						refreshPlayAlongStatus();
 					}
 				};
@@ -1043,11 +1040,7 @@ public class WndSettings extends WndTabbed {
 						}
 					}
 				};
-				chkPlayAlongRoomChat.checked(
-						com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.isHosting()
-								? com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.isRoomChatEnabled()
-								: SPDSettings.playAlongRoomChatEnabled(
-										com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.isConfiguredStreamRoom()));
+				refreshPlayAlongRoomChatCheckbox();
 				add(chkPlayAlongRoomChat);
 
 				btnPlayAlongRoom = new RedButton(playAlongStatusLabel(), 8) {
@@ -1119,12 +1112,8 @@ public class WndSettings extends WndTabbed {
 									SPDSettings.playAlongRelayRoomName("");
 								}
 								btnPlayAlongRoomName.text(playAlongRoomNameLabel());
-								if (chkPlayAlongRoomChat != null
-										&& !com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.isHosting()) {
-									chkPlayAlongRoomChat.checked(SPDSettings.playAlongRoomChatEnabled(
-											com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.isConfiguredStreamRoom()));
-								}
 								com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.onRelayEndpointChanged();
+								refreshPlayAlongRoomChatCheckbox();
 								refreshPlayAlongStatus();
 							}
 						});
@@ -1152,6 +1141,7 @@ public class WndSettings extends WndTabbed {
 								}
 								btnPlayAlongToken.text(playAlongTokenLabel());
 								com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.onRelayEndpointChanged();
+								refreshPlayAlongRoomChatCheckbox();
 								refreshPlayAlongStatus();
 							}
 						});
@@ -1412,6 +1402,15 @@ public class WndSettings extends WndTabbed {
 		private void resizePlayAlongParent() {
 			if (!(parent instanceof WndSettings)) return;
 			((WndSettings) parent).resizeToFitPlayAlong((int) width, (int) Math.ceil(height));
+		}
+
+		private void refreshPlayAlongRoomChatCheckbox() {
+			if (chkPlayAlongRoomChat == null) return;
+			boolean hosting = com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.isHosting();
+			chkPlayAlongRoomChat.checked(hosting
+					? com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.isRoomChatEnabled()
+					: SPDSettings.playAlongRoomChatEnabled(
+							com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.isConfiguredStreamRoom()));
 		}
 
 		private void refreshPlayAlongStatus() {
