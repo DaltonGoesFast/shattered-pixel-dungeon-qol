@@ -139,6 +139,11 @@ public class WandOfDisintegration extends DamageWand {
 	}
 
 	@Override
+	public int previewMaxDistance() {
+		return distance();
+	}
+
+	@Override
 	public String upgradeStat2(int level) {
 		return Integer.toString(6 + level*2);
 	}

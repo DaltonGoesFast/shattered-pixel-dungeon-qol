@@ -125,7 +125,7 @@ donation_multiplier = min(4, (global2x ? 2 : 1) × (heatLeader ? 2 : 1) × (subO
 | Member + fard | 4× on chat | **4×** (at cap) |
 | Member + fard + heat leader | 8× on chat | **4×** (capped) |
 
-**Example:** $1 Super Chat (100 pts base) during `!fard` as a member → **400 donor pts**, not 800.
+**Example:** $1 Super Chat (1,000 pts base) during `!fard` as a member → **4,000 donor pts**, not 8,000.
 
 **Donor wallet:** uncapped forever. Large saved balances are intentional — paying beats grinding.
 
@@ -133,9 +133,9 @@ Donations credit **donor pts directly** (and increase total `pts`). Not subject 
 
 | Source | Base rate |
 |--------|-----------|
-| Super Chat | ~1 pt per $0.01 USD (Frankfurter FX + fallbacks) |
-| Cheer | 1 pt per bit |
-| Gift sub / membership | Tier defaults from config (500 / 1000 / 2500) |
+| Super Chat | ~10 pts per $0.01 USD (`donor_points_per_cent = 10`, Frankfurter FX + fallbacks) |
+| Cheer | 10 pts per bit |
+| Gift sub / membership | Tier defaults from config (5,000 / 10,000 / 25,000 at 1:10) |
 
 ### Global 2× policy (v1)
 
@@ -221,10 +221,10 @@ Viewers convert chat pts → donor pts at a **manual haircut**.
 | Path | ~Donor pts |
 |------|------------|
 | Max chat cap banked manually | 500 → **50** |
-| $1 Super Chat | **~100** |
+| $1 Super Chat | **~1,000** |
 | 4 stream nights, perfect manual banks | **~200** donor |
 
-Donations stay ~2× better than max grind+bank. Banking rewards loyalty without replacing real support.
+Donations stay ~20× better than max grind+bank at base rate (and up to 80× at 4×). Banking rewards loyalty without replacing real support.
 
 **Implicit per-stream ceiling:** 500 chat × 10% = **50 donor pts max** from manual banking per stream.
 
@@ -372,6 +372,7 @@ Add to `points_config.json` when implemented:
 | `bank_ratio_auto` | `0.05` | Auto-bank on stream reset (regular viewers) |
 | `bank_ratio_auto_member` | `0.10` | Auto-bank on stream reset (subs / YouTube members) |
 | `donation_multiplier_cap` | `4` | Max multiplier on Super Chat, cheer, gift sub/membership (v1.1) |
+| `donor_points_per_cent` | `10` | Donor points per $0.01 USD / per Twitch bit (1:10) |
 | `points_per_message` | `2` | Streamer.bot Action 01 — chat earn base (v1.1) |
 | `chat_cooldown_sec` | `20` | Streamer.bot Action 01 — per-user message cooldown (v1.1) |
 | `reset_debounce_hours` | `4` | Hours after Stream Offline before auto reset |
@@ -532,27 +533,27 @@ Base `cost_per_curse` = 100. Cost = 100 × 2^known cursed equipped items.
 | Path | Donor pts |
 |------|-----------|
 | Max `!bank all` (500 chat) | **50** |
-| $1 Super Chat @ 4× cap (member + fard) | **400** |
-| $1 Super Chat @ 2× | **200** |
-| $0.25 Super Chat @ 4× | **100** (= 4 heals) |
+| $1 Super Chat @ 4× cap (member + fard) | **4,000** |
+| $1 Super Chat @ 2× | **2,000** |
+| $0.25 Super Chat @ 4× | **1,000** (= 40 heals) |
 | 4 streams, perfect manual bank | **~200** |
 
-| Target | Cost | Grind path (10% bank) | Donate path (v1.1) |
-|--------|------|----------------------|---------------------|
-| `!heal` | 25 | <1 bank stream | $0.25 SC @ 4× |
-| `!transmute` | 150 | **3** bank streams | **$1 SC @ 4×** (one shot) |
-| `!champion eye` | 140 | **3** bank streams | **$1 SC @ 4×** |
-| 3rd `!curse` | 800 | **16** bank streams | **$2 SC @ 4×** |
+| Target | Cost | Grind path (10% bank) | Donate path (v1.1 @ 1:10) |
+|--------|------|----------------------|----------------------------|
+| `!heal` | 25 | <1 bank stream | **$0.25 SC @ 4×** (40× budget) |
+| `!transmute` | 150 | **3** bank streams | **$1 SC @ 4×** (26× budget) |
+| `!champion eye` | 140 | **3** bank streams | **$1 SC @ 4×** (28× budget) |
+| 3rd `!curse` | 800 | **16** bank streams | **$1 SC @ 4×** |
 
-**$1 @ 4× = 400 donor** beats **8 perfect bank streams** (400 donor). Donating always beats grinding.
+**$1 @ 4× = 4,000 donor** beats **80 perfect bank streams** (4,000 donor). Donating always beats grinding.
 
 ### Donor OP examples (uncapped wallet, 4× cap)
 
 | Donation | Donor pts @ 4× | `!transmute` uses |
 |----------|----------------|-------------------|
-| $1 | 400 | 2 |
-| $5 | 2,000 | 13 |
-| $10 | 4,000 | 26 |
+| $1 | 4,000 | 26 |
+| $5 | 20,000 | 133 |
+| $10 | 40,000 | 266 |
 
 Saved donor balances stack forever — whales can walk in with run-breaking power **by design**. Chat cap does not limit donor spend.
 
@@ -572,18 +573,18 @@ Viewers often perceive 10% as “losing 90%.” Higher rates feel fairer but cha
 
 Assumes: 500 chat cap, `!bank all` each stream, auto ratios scale like v1 (auto regular = ½ manual, auto member = manual).
 
-| Manual bank rate | Max donor / stream | vs $1 SC @ 4× (400) | 4 streams banked | 4-stream transmutes |
-|------------------|-------------------|---------------------|--------------------|---------------------|
-| **10% (v1.1 default)** | 50 | 12.5% of SC | 200 donor | 1 |
-| **25% (compromise)** | 125 | 31% of SC | 500 donor | 3 |
-| **33%** | 165 | 41% of SC | 660 donor | 4 |
-| **50%** | 250 | 62% of SC | 1,000 donor | 6 |
+| Manual bank rate | Max donor / stream | vs $1 SC @ 4× (4,000) | 4 streams banked | 4-stream transmutes |
+|------------------|-------------------|-----------------------|--------------------|---------------------|
+| **10% (v1.1 default)** | 50 | 1.25% of SC | 200 donor | 1 |
+| **25% (compromise)** | 125 | 3.1% of SC | 500 donor | 3 |
+| **33%** | 165 | 4.1% of SC | 660 donor | 4 |
+| **50%** | 250 | 6.25% of SC | 1,000 donor | 6 |
 
 **10% (v1.1 locked):** donations dominate even at 4× cap; slow donor growth; **feels** harsh (“90% lost”) — use messaging fix.
 
-**25%:** better optics; still worse than $1 SC @ 4× (400); 4-night grinder ≈ 3 saved transmutes.
+**25%:** better optics; still far below $1 SC @ 4× (4,000); 4-night grinder ≈ 3 saved transmutes.
 
-**50%:** still below $1 @ 4× for single stream (250 vs 400), but 4 streams approach donor bomb territory.
+**50%:** still far below $1 @ 4× for single stream (250 vs 4,000), and 4 streams stay well below whale territory.
 
 **Streams to afford via banking alone (`!transmute` = 150):**
 
@@ -636,6 +637,6 @@ Frame for viewers: *“Save **50 of every 500** chat points forever”* — not 
 | Always-on 2× normalizes earn | `!fard` moments matter; chatter caps in **~83 min** |
 | Member SC during fard stacked 4×+ on donations | Donations capped at **4×**; chat can still hit 8× |
 | Lurker stockpile dominates Friday | Chat resets; donor OP only via pay + slow bank |
-| Donations ≈ grind | **$1 SC @ 4× (400)** beats **8** max bank streams |
+| Donations ≈ grind | **$1 SC @ 4× (4,000)** beats **80** max bank streams |
 | Members forget `!bank` → 5% only | Members get **10%** auto-bank on reset |
 | 1 pt/msg, 30s CD — slow chatter cap | **2 pt/msg, 20s CD** — active chatters cap in 1.5 h |

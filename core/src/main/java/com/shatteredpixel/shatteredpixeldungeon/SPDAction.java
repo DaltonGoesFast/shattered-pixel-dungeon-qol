@@ -112,6 +112,14 @@ public class SPDAction extends GameAction {
 	/** Open Play Along room text chat compose popup. */
 	public static final GameAction PLAY_ALONG_CHAT = new SPDAction("play_along_chat");
 
+	/** Keyboard / native controller navigation actions. */
+	public static final GameAction CONFIRM       = new SPDAction("confirm");
+	public static final GameAction SECONDARY     = new SPDAction("secondary");
+	public static final GameAction CURSOR_MODE   = new SPDAction("cursor_mode");
+	public static final GameAction TAB_PREV      = new SPDAction("tab_prev");
+	public static final GameAction TAB_NEXT      = new SPDAction("tab_next");
+	public static final GameAction DIAGONAL_LOCK = new SPDAction("diagonal_lock");
+
 	private static final LinkedHashMap<Integer, GameAction> defaultBindings = new LinkedHashMap<>();
 	static {
 		defaultBindings.put( Input.Keys.ESCAPE,         SPDAction.BACK );
@@ -204,8 +212,40 @@ public class SPDAction extends GameAction {
 		defaultControllerBindings.put( Input.Keys.BUTTON_Y,         SPDAction.INVENTORY_SELECTOR );
 	}
 
+	private static final LinkedHashMap<Integer, GameAction> modernControllerBindings = new LinkedHashMap<>();
+	static {
+		modernControllerBindings.put( Input.Keys.BUTTON_START,     SPDAction.BACK );
+		modernControllerBindings.put( Input.Keys.BUTTON_SELECT,    SPDAction.JOURNAL );
+
+		modernControllerBindings.put( Input.Keys.BUTTON_A,         SPDAction.CONFIRM );
+		modernControllerBindings.put( Input.Keys.BUTTON_B,         SPDAction.BACK );
+		modernControllerBindings.put( Input.Keys.BUTTON_X,         SPDAction.QUICKSLOT_SELECTOR );
+		modernControllerBindings.put( Input.Keys.BUTTON_Y,         SPDAction.INVENTORY );
+
+		modernControllerBindings.put( Input.Keys.BUTTON_L1,        SPDAction.EXAMINE );
+		modernControllerBindings.put( Input.Keys.BUTTON_R1,        SPDAction.CYCLE );
+		modernControllerBindings.put( Input.Keys.BUTTON_L2,        SPDAction.ZOOM_OUT );
+		modernControllerBindings.put( Input.Keys.BUTTON_R2,        SPDAction.ZOOM_IN );
+
+		modernControllerBindings.put( Input.Keys.BUTTON_THUMBL,    SPDAction.WAIT_OR_PICKUP );
+		modernControllerBindings.put( Input.Keys.BUTTON_THUMBR,    SPDAction.CURSOR_MODE );
+
+		modernControllerBindings.put( Input.Keys.DPAD_UP+1000,     SPDAction.N );
+		modernControllerBindings.put( Input.Keys.DPAD_LEFT+1000,   SPDAction.W );
+		modernControllerBindings.put( Input.Keys.DPAD_DOWN+1000,   SPDAction.S );
+		modernControllerBindings.put( Input.Keys.DPAD_RIGHT+1000,  SPDAction.E );
+	}
+
 	public static LinkedHashMap<Integer, GameAction> getControllerDefaults() {
 		return new LinkedHashMap<>(defaultControllerBindings);
+	}
+
+	public static LinkedHashMap<Integer, GameAction> getClassicControllerDefaults() {
+		return new LinkedHashMap<>(defaultControllerBindings);
+	}
+
+	public static LinkedHashMap<Integer, GameAction> getModernControllerDefaults() {
+		return new LinkedHashMap<>(modernControllerBindings);
 	}
 
 	static {

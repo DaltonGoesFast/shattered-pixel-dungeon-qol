@@ -15,7 +15,7 @@ BESTIARY - Free !summon marches monsters across the companion overlay and fills 
 
 CHAT COMMANDS - Spend points to mess with the run!
 
-Earn up to 500 chat points per stream (2 pts per message, 20s cooldown - active chatters ~83 min to cap). Super Chats & bits go to donor points (up to 4x during bonuses). !bank saves 10% of chat pts into donor pts permanently. Chat resets when the stream ends; donor points never expire or cap. Members auto-bank on reset at 10% (same as !bank).
+Earn up to 500 chat points per stream (2 pts per message, 20s cooldown - active chatters ~83 min to cap). Super Chats & bits go to donor points (10 pts per cent / bit, up to 4x during bonuses). !bank saves 10% of chat pts into donor pts permanently. Chat resets when the stream ends; donor points never expire or cap. Members auto-bank on reset at 10% (same as !bank).
 
 2x BONUSES on chat earn (stack - up to 8x):
 - Global 2x: streamer !doublepoints + community !fard (+3 min, +6 min for subs/members)

@@ -321,6 +321,11 @@ public class TitleScene extends PixelScene {
 		fadeIn();
 	}
 
+	@Override
+	public Object defaultFocusTarget() {
+		return btnPlay;
+	}
+
 	private float uiAlpha;
 
 	public void updateFade() {

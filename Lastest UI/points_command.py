@@ -244,17 +244,52 @@ def _looks_like_tier(s):
     return "tier" in t or t in ("prime", "1", "2", "3", "1000", "2000", "3000")
 
 
-def gift_sub_points(tier_str, cfg):
-    """Points for one gifted sub/membership (configurable per tier)."""
+DEFAULT_DONOR_POINTS_PER_CENT = 10
+
+# Pre-1:10 gift amounts still present in older points_config.json files.
+LEGACY_GIFT_SUB_POINTS = {
+    "points_per_gift_sub_tier1": 500,
+    "points_per_gift_sub_tier2": 1000,
+    "points_per_gift_sub_tier3": 2500,
+    "points_per_gift_sub_prime": 500,
+    "points_per_gift_membership": 500,
+}
+
+
+def scale_legacy_gift_sub_points(raw_value, legacy_default, ppc):
+    """Scale a saved gift-sub amount when it still matches the pre-1:10 default."""
+    try:
+        value = max(0, int(raw_value))
+    except (TypeError, ValueError):
+        return None
+    ppc = max(1, int(ppc))
+    if value == int(legacy_default):
+        return int(legacy_default) * ppc
+    return value
+
+
+def gift_sub_usd_cents(tier_str):
+    """Base USD cents value for one gifted sub/membership (before points-per-cent scaling)."""
     tier = (tier_str or "tier 1").strip().lower()
     if "tier 3" in tier or tier in ("3", "3000"):
-        base = int(cfg.get("points_per_gift_sub_tier3", 2500))
+        return 2500
+    if "tier 2" in tier or tier in ("2", "2000"):
+        return 1000
+    return 500
+
+
+def gift_sub_points(tier_str, cfg):
+    """Points for one gifted sub/membership (configurable per tier or scaled from donor_points_per_cent)."""
+    tier = (tier_str or "tier 1").strip().lower()
+    ppc = max(1, int(cfg.get("donor_points_per_cent", DEFAULT_DONOR_POINTS_PER_CENT)))
+    if "tier 3" in tier or tier in ("3", "3000"):
+        base = int(cfg.get("points_per_gift_sub_tier3", 2500 * ppc))
     elif "tier 2" in tier or tier in ("2", "2000"):
-        base = int(cfg.get("points_per_gift_sub_tier2", 1000))
+        base = int(cfg.get("points_per_gift_sub_tier2", 1000 * ppc))
     elif "prime" in tier:
-        base = int(cfg.get("points_per_gift_sub_prime", cfg.get("points_per_gift_sub_tier1", 500)))
+        base = int(cfg.get("points_per_gift_sub_prime", cfg.get("points_per_gift_sub_tier1", 500 * ppc)))
     else:
-        base = int(cfg.get("points_per_gift_sub_tier1", cfg.get("points_per_gift_membership", 500)))
+        base = int(cfg.get("points_per_gift_sub_tier1", cfg.get("points_per_gift_membership", 500 * ppc)))
     return base
 
 
@@ -426,6 +461,7 @@ def load_config():
         "bank_ratio_auto": 0.05,
         "bank_ratio_auto_member": 0.10,
         "donation_multiplier_cap": 4,
+        "donor_points_per_cent": DEFAULT_DONOR_POINTS_PER_CENT,
         "reset_debounce_hours": 4,
         "death_cost_inflation_enabled": True,
         "play_along_rewards": dict(DEFAULT_PLAY_ALONG_REWARDS),
@@ -442,7 +478,7 @@ def load_config():
                 monsters[k] = int(v)
             except (ValueError, TypeError):
                 pass
-        return {
+        out_cfg = {
             "cost_per_gold": int(cfg.get("cost_per_gold", defaults["cost_per_gold"])),
             "cost_per_curse": int(cfg.get("cost_per_curse", defaults["cost_per_curse"])),
             "curse_class_kit_duration_turns": max(1, int(cfg.get("curse_class_kit_duration_turns", defaults["curse_class_kit_duration_turns"]))),
@@ -487,6 +523,7 @@ def load_config():
             "bank_ratio_auto": float(cfg.get("bank_ratio_auto", defaults["bank_ratio_auto"])),
             "bank_ratio_auto_member": float(cfg.get("bank_ratio_auto_member", defaults["bank_ratio_auto_member"])),
             "donation_multiplier_cap": max(1, int(cfg.get("donation_multiplier_cap", defaults["donation_multiplier_cap"]))),
+            "donor_points_per_cent": max(1, int(cfg.get("donor_points_per_cent", defaults["donor_points_per_cent"]))),
             "reset_debounce_hours": max(0, float(cfg.get("reset_debounce_hours", defaults["reset_debounce_hours"]))),
             "death_cost_inflation_enabled": bool(cfg.get(
                 "death_cost_inflation_enabled",
@@ -495,6 +532,25 @@ def load_config():
             "play_along_rewards": sanitize_play_along_rewards(cfg.get("play_along_rewards")),
             "play_along_catchup": sanitize_play_along_catchup(cfg.get("play_along_catchup")),
         }
+        ppc = out_cfg["donor_points_per_cent"]
+        gift_writes = {}
+        for gk, legacy in LEGACY_GIFT_SUB_POINTS.items():
+            if gk in cfg and cfg[gk] is not None:
+                scaled = scale_legacy_gift_sub_points(cfg[gk], legacy, ppc)
+                if scaled is None:
+                    continue
+                out_cfg[gk] = scaled
+                if scaled != max(0, int(cfg[gk])):
+                    gift_writes[gk] = scaled
+        if gift_writes:
+            try:
+                cfg.update(gift_writes)
+                with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+                    json.dump(cfg, f, indent=2)
+                    f.write("\n")
+            except OSError:
+                pass
+        return out_cfg
     except Exception:
         return defaults
 
@@ -1820,6 +1876,16 @@ def fetch_usd_rate(currency_code: str) -> float:
     return FALLBACK_RATES.get(code, 1.0)
 
 
+def superchat_usd_cents(micro_amount_raw, currency_code="USD") -> int:
+    """Convert Super Chat microAmount + currencyCode to integer USD cents."""
+    micro_amount = _parse_micro_amount(micro_amount_raw)
+    currency = (currency_code or "USD").upper()[:3]
+    amount_in_currency = micro_amount / 1_000_000
+    rate = fetch_usd_rate(currency)
+    amount_usd = amount_in_currency * rate
+    return max(0, int(round(amount_usd * 100)))
+
+
 def cmd_superchat(args):
     # args: [microAmount, currencyCode, userName] from Streamer.bot Super Chat trigger
     if os.environ.get("DEBUG_SUPERCHAT") or os.path.exists(os.path.join(SCRIPT_DIR, "superchat_debug.txt")):
@@ -1827,15 +1893,13 @@ def cmd_superchat(args):
             f.write(f"{datetime.datetime.now().isoformat()} args={args!r} len={len(args)}\n")
     if len(args) < 3:
         return DONATION_RESULT_FILE, "invalid|0"
-    micro_amount = _parse_micro_amount(args[0])
     currency = (args[1] or "USD").upper()[:3]
     username = args[2]
     is_sub, is_sponsor = _donation_flags_from_args(args, 3)
 
-    amount_in_currency = micro_amount / 1_000_000
-    rate = fetch_usd_rate(currency)
-    amount_usd = amount_in_currency * rate
-    to_add = max(0, int(round(amount_usd * 100)))
+    cents = superchat_usd_cents(args[0], currency)
+    ppc = max(1, int(get_config().get("donor_points_per_cent", DEFAULT_DONOR_POINTS_PER_CENT)))
+    to_add = cents * ppc
     return award_donation_points(username, to_add, is_sub, is_sponsor)
 
 
@@ -1845,10 +1909,12 @@ def cmd_cheer(args):
     bits = _parse_positive_int(args[0], 0)
     username = args[1]
     is_sub, is_sponsor = _donation_flags_from_args(args, 2)
-    return award_donation_points(username, bits, is_sub, is_sponsor)
+    ppc = max(1, int(get_config().get("donor_points_per_cent", DEFAULT_DONOR_POINTS_PER_CENT)))
+    to_add = bits * ppc
+    return award_donation_points(username, to_add, is_sub, is_sponsor)
 
 
-def cmd_giftmembership(args):
+def cmd_giftmembership(args, count=1):
     """Award points for a gifted sub (Twitch) or gift membership (YouTube).
 
     Args: <username> [tier] [isSubscribed] [userIsSponsor]
@@ -1863,7 +1929,11 @@ def cmd_giftmembership(args):
         tier = args[1]
         flag_idx = 2
     is_sub, is_sponsor = _donation_flags_from_args(args, flag_idx)
-    to_add = gift_sub_points(tier, get_config())
+    try:
+        qty = max(1, min(100, int(count or 1)))
+    except (TypeError, ValueError):
+        qty = 1
+    to_add = gift_sub_points(tier, get_config()) * qty
     return award_donation_points(username, to_add, is_sub, is_sponsor)
 
 

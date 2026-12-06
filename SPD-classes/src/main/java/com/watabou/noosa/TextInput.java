@@ -45,8 +45,39 @@ import com.watabou.utils.DeviceCompat;
 import com.watabou.utils.FileUtils;
 import com.watabou.utils.Point;
 
+import java.util.ArrayList;
+
 //essentially contains a libGDX text input field, plus a PD-rendered background
 public class TextInput extends Component {
+
+	private static final ArrayList<TextInput> activeInputs = new ArrayList<>();
+
+	public static boolean hasActiveTextInput() {
+		return !activeInputs.isEmpty();
+	}
+
+	public static boolean hasKeyboardFocus() {
+		for (TextInput input : activeInputs) {
+			if (input.visible && input.active && input.stage != null && input.stage.getKeyboardFocus() == input.textField) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	public void focusInput() {
+		if (stage != null && textField != null) {
+			stage.setKeyboardFocus(textField);
+			Game.platform.setOnscreenKeyboardVisible(true, textField instanceof TextArea);
+		}
+	}
+
+	public void unfocusInput() {
+		if (stage != null) {
+			stage.setKeyboardFocus(null);
+			Game.platform.setOnscreenKeyboardVisible(false, false);
+		}
+	}
 
 	private Stage stage;
 	private Container container;
@@ -147,6 +178,7 @@ public class TextInput extends Component {
 		container.setActor(textField);
 		stage.setKeyboardFocus(textField);
 		Game.platform.setOnscreenKeyboardVisible(true, multiline);
+		activeInputs.add(this);
 	}
 
 	public void enterPressed(){
@@ -253,6 +285,7 @@ public class TextInput extends Component {
 	@Override
 	public synchronized void destroy() {
 		super.destroy();
+		activeInputs.remove(this);
 		if (stage != null) {
 			stage.dispose();
 			skin.dispose();

@@ -62,6 +62,16 @@ public class KeyBindings {
 
 	public static boolean bindingKey = false;
 
+	public interface KeyFilter {
+		boolean accept(int keyCode);
+	}
+
+	private static KeyFilter extraBoundKeyFilter;
+
+	public static void setExtraBoundKeyFilter(KeyFilter filter) {
+		extraBoundKeyFilter = filter;
+	}
+
 	public static boolean isKeyBound(int keyCode){
 		if (keyCode < 0 || (keyCode > 255 && keyCode < 1000)){
 			return false;
@@ -69,7 +79,8 @@ public class KeyBindings {
 		return bindingKey
 				|| bindings.containsKey( keyCode )
 				|| controllerBindings.containsKey( keyCode )
-				|| hardBindings.containsKey( keyCode );
+				|| hardBindings.containsKey( keyCode )
+				|| (extraBoundKeyFilter != null && extraBoundKeyFilter.accept( keyCode ));
 	}
 	
 	public static GameAction getActionForKey(KeyEvent event){

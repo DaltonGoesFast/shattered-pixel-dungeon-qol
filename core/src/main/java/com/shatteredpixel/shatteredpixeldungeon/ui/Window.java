@@ -211,8 +211,7 @@ public class Window extends Group implements Signal.Listener<KeyEvent> {
 	@Override
 	public boolean onSignal( KeyEvent event ) {
 		if (event.pressed) {
-			if (KeyBindings.getActionForKey( event ) == SPDAction.BACK
-				|| KeyBindings.getActionForKey( event ) == SPDAction.WAIT){
+			if (KeyBindings.getActionForKey( event ) == SPDAction.BACK){
 				onBackPressed();
 			}
 		}
@@ -222,6 +221,11 @@ public class Window extends Group implements Signal.Listener<KeyEvent> {
 	
 	public void onBackPressed() {
 		hide();
+	}
+
+	/** Optional initial focus target (Component or ScrollFocusItem identity) for keyboard/controller nav. */
+	public Object defaultFocusTarget() {
+		return null;
 	}
 
 }

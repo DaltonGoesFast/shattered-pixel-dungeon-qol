@@ -40,7 +40,10 @@ import com.shatteredpixel.shatteredpixeldungeon.windows.WndKeyBindings;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndPacts;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndStory;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTitledMessage;
+import com.badlogic.gdx.Input;
+import com.watabou.input.ControllerHandler;
 import com.watabou.input.GameAction;
+import com.watabou.input.KeyEvent;
 import com.watabou.noosa.BitmapText;
 import com.watabou.noosa.ColorBlock;
 import com.watabou.noosa.Game;
@@ -469,6 +472,14 @@ public class MenuPane extends Component {
 		@Override
 		public GameAction keyAction() {
 			return GameAction.BACK;
+		}
+
+		@Override
+		protected boolean acceptsKeyEvent(KeyEvent event) {
+			if (ControllerHandler.icControllerKey(event.code)) {
+				return event.code == Input.Keys.BUTTON_START;
+			}
+			return true;
 		}
 
 		@Override

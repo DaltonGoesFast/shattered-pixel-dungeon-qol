@@ -21,13 +21,17 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.windows;
 
+import com.badlogic.gdx.Input;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
+import com.watabou.input.KeyEvent;
 import com.watabou.noosa.Image;
+
+import java.util.ArrayList;
 
 public class WndOptions extends Window {
 
@@ -36,6 +40,8 @@ public class WndOptions extends Window {
 
 	protected static final int MARGIN 		= 2;
 	protected static final int BUTTON_HEIGHT	= 18;
+
+	protected final ArrayList<RedButton> optionButtons = new ArrayList<>();
 
 	public WndOptions(Image icon, String title, String message, String... options) {
 		super();
@@ -111,6 +117,7 @@ public class WndOptions extends Window {
 			}
 
 			btn.enable(enabled(i));
+			optionButtons.add(btn);
 
 			pos += BUTTON_HEIGHT + MARGIN;
 		}
@@ -136,5 +143,25 @@ public class WndOptions extends Window {
 
 	protected Image getIcon( int index ) {
 		return null;
+	}
+
+	@Override
+	public Object defaultFocusTarget() {
+		for (RedButton b : optionButtons) {
+			if (b.isFocusable()) return b;
+		}
+		return null;
+	}
+
+	@Override
+	public boolean onSignal(KeyEvent event) {
+		if (!event.pressed && event.code >= Input.Keys.NUM_1 && event.code <= Input.Keys.NUM_6) {
+			int idx = event.code - Input.Keys.NUM_1;
+			if (idx >= 0 && idx < optionButtons.size() && optionButtons.get(idx).isFocusable()) {
+				optionButtons.get(idx).triggerClick();
+				return true;
+			}
+		}
+		return super.onSignal(event);
 	}
 }

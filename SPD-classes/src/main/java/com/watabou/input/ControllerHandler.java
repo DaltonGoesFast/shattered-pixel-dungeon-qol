@@ -32,29 +32,51 @@ import com.watabou.noosa.Game;
 import com.watabou.noosa.ui.Cursor;
 import com.watabou.utils.PointF;
 
+import java.util.HashSet;
+
 public class ControllerHandler implements ControllerListener {
 
 	public enum ControllerType {
 		XBOX,
 		PLAYSTATION,
 		NINTENDO,
+		STEAM_DECK,
 		OTHER
 	}
 
 	public static ControllerType lastUsedType = ControllerType.OTHER;
 	public static boolean controllerActive = false;
 
+	/** Optional hook notified whenever a controller button, trigger, or significant stick input occurs. */
+	public static Runnable onControllerActivity;
+
+	private static void notifyControllerActivity() {
+		controllerActive = true;
+		if (onControllerActivity != null) {
+			onControllerActivity.run();
+		}
+	}
+
 	//sufficiently large number so that it'll never collide with touch pointers (which start at 0)
 	//19 is the max to avoid array overflow when interacting with some libGDX graphics objects
 	public static final int CONTROLLER_POINTER_ID = 19;
 
 	private static void setControllerType(Controller controller){
-		if (controller.getName().contains("Xbox")){
+		if (controller == null || controller.getName() == null){
+			lastUsedType = ControllerType.OTHER;
+			return;
+		}
+		String name = controller.getName().toLowerCase();
+		if (name.contains("xbox") || name.contains("xinput")){
 			lastUsedType = ControllerType.XBOX;
-		} else if (controller.getName().contains("PS")){
+		} else if (name.contains("ps") || name.contains("dualsense") || name.contains("dualshock")
+				|| name.contains("sony") || name.contains("wireless controller")){
 			lastUsedType = ControllerType.PLAYSTATION;
-		} else if (controller.getName().contains("Nintendo")){
+		} else if (name.contains("nintendo") || name.contains("switch") || name.contains("pro controller")
+				|| name.contains("joy-con")){
 			lastUsedType = ControllerType.NINTENDO;
+		} else if (name.contains("steam") || name.contains("valve")){
+			lastUsedType = ControllerType.STEAM_DECK;
 		} else {
 			lastUsedType = ControllerType.OTHER;
 		}
@@ -104,22 +126,52 @@ public class ControllerHandler implements ControllerListener {
 
 	@Override
 	public void connected(Controller controller) {
-		controllerActive = true;
+		releaseAllHeldInputs();
+		notifyControllerActivity();
 		setControllerType(controller);
 	}
 
 	@Override
 	public void disconnected(Controller controller) {
+		releaseAllHeldInputs();
+	}
 
+	public void releaseAllHeldInputs() {
+		leftStickPosition.set(0, 0);
+		rightStickPosition.set(0, 0);
+		HashSet<Integer> toRelease = new HashSet<>(heldButtonKeys);
+		if (l2AxisPressed) toRelease.add(Input.Keys.BUTTON_L2);
+		if (r2AxisPressed) toRelease.add(Input.Keys.BUTTON_R2);
+		heldButtonKeys.clear();
+		l2AxisPressed = false;
+		r2AxisPressed = false;
+		l2RestNeg = false;
+		r2RestNeg = false;
+		L2Trigger = Float.NaN;
+		R2Trigger = Float.NaN;
+		for (int code : toRelease) {
+			KeyEvent.addKeyEvent(new KeyEvent(code, false));
+		}
+	}
+
+	private boolean isKeyHeld(int keyCode) {
+		if (heldButtonKeys.contains(keyCode)) return true;
+		if (keyCode == Input.Keys.BUTTON_L2 && l2AxisPressed) return true;
+		if (keyCode == Input.Keys.BUTTON_R2 && r2AxisPressed) return true;
+		return false;
 	}
 
 	@Override
 	public boolean buttonDown(Controller controller, int buttonCode) {
 		setControllerType(controller);
-		controllerActive = true;
+		notifyControllerActivity();
 		int keyCode = buttonToKey(controller, buttonCode);
 		if (keyCode != Input.Keys.UNKNOWN){
-			KeyEvent.addKeyEvent(new KeyEvent(keyCode, true));
+			boolean wasHeld = isKeyHeld(keyCode);
+			heldButtonKeys.add(keyCode);
+			if (!wasHeld) {
+				KeyEvent.addKeyEvent(new KeyEvent(keyCode, true));
+			}
 			return true;
 		}
 		return false;
@@ -128,10 +180,14 @@ public class ControllerHandler implements ControllerListener {
 	@Override
 	public boolean buttonUp(Controller controller, int buttonCode) {
 		setControllerType(controller);
-		controllerActive = true;
+		notifyControllerActivity();
 		int keyCode = buttonToKey(controller, buttonCode);
 		if (keyCode != Input.Keys.UNKNOWN){
-			KeyEvent.addKeyEvent(new KeyEvent(keyCode, false));
+			boolean wasHeld = isKeyHeld(keyCode);
+			heldButtonKeys.remove(keyCode);
+			if (wasHeld && !isKeyHeld(keyCode)) {
+				KeyEvent.addKeyEvent(new KeyEvent(keyCode, false));
+			}
 			return true;
 		}
 		return false;
@@ -140,41 +196,83 @@ public class ControllerHandler implements ControllerListener {
 	public static PointF leftStickPosition = new PointF();
 	public static PointF rightStickPosition = new PointF();
 
-	private float L2Trigger = 0f;
-	private float R2Trigger = 0f;
+	private final HashSet<Integer> heldButtonKeys = new HashSet<>();
+
+	private float L2Trigger = Float.NaN;
+	private float R2Trigger = Float.NaN;
+	private boolean l2AxisPressed = false;
+	private boolean r2AxisPressed = false;
+	private boolean l2RestNeg = false;
+	private boolean r2RestNeg = false;
+
+	public boolean processTriggerAxis(boolean isL2, float value) {
+		float prev = isL2 ? L2Trigger : R2Trigger;
+		if (prev == value) {
+			return false;
+		}
+		boolean pressed;
+		boolean restNeg;
+		int keyCode;
+		if (isL2) {
+			L2Trigger = value;
+			if (value <= -0.75f) l2RestNeg = true;
+			restNeg = l2RestNeg;
+			pressed = l2AxisPressed;
+			keyCode = Input.Keys.BUTTON_L2;
+		} else {
+			R2Trigger = value;
+			if (value <= -0.75f) r2RestNeg = true;
+			restNeg = r2RestNeg;
+			pressed = r2AxisPressed;
+			keyCode = Input.Keys.BUTTON_R2;
+		}
+
+		float norm = restNeg ? (value + 1f) * 0.5f : value;
+		boolean nextPressed = pressed;
+		if (!pressed && norm >= 0.55f) {
+			nextPressed = true;
+		} else if (pressed && norm <= 0.35f) {
+			nextPressed = false;
+		}
+		if (nextPressed == pressed) {
+			return false;
+		}
+
+		boolean wasHeld = isKeyHeld(keyCode);
+		if (isL2) l2AxisPressed = nextPressed;
+		else r2AxisPressed = nextPressed;
+		boolean nowHeld = isKeyHeld(keyCode);
+
+		if (nowHeld != wasHeld) {
+			KeyEvent.addKeyEvent(new KeyEvent(keyCode, nowHeld));
+		}
+		notifyControllerActivity();
+		return true;
+	}
 
 	@Override
 	public boolean axisMoved(Controller controller, int axisCode, float value) {
 		setControllerType(controller);
 		ControllerMapping mapping = controller.getMapping();
-		if (mapping.axisRightX == axisCode)         rightStickPosition.x = value;
-		else if (mapping.axisRightY == axisCode)    rightStickPosition.y = value;
-		else if (mapping.axisLeftX == axisCode)     leftStickPosition.x = value;
-		else if (mapping.axisLeftY == axisCode)     leftStickPosition.y = value;
+		if (mapping.axisRightX == axisCode) {
+			rightStickPosition.x = value;
+			if (Math.abs(value) >= 0.25f) notifyControllerActivity();
+		} else if (mapping.axisRightY == axisCode) {
+			rightStickPosition.y = value;
+			if (Math.abs(value) >= 0.25f) notifyControllerActivity();
+		} else if (mapping.axisLeftX == axisCode) {
+			leftStickPosition.x = value;
+			if (Math.abs(value) >= 0.25f) notifyControllerActivity();
+		} else if (mapping.axisLeftY == axisCode) {
+			leftStickPosition.y = value;
+			if (Math.abs(value) >= 0.25f) notifyControllerActivity();
 
-		//L2 and R2 triggers on Desktop
-		else if (axisCode == 4 && Gdx.app.getType() == Application.ApplicationType.Desktop && L2Trigger != value) {
+		//L2 and R2 triggers on Desktop (handles both [0, 1] and [-1, 1] resting ranges with hysteresis)
+		} else if (axisCode == 4 && Gdx.app != null && Gdx.app.getType() == Application.ApplicationType.Desktop) {
+			processTriggerAxis(true, value);
 
-			if (value == 1){
-				KeyEvent.addKeyEvent(new KeyEvent(Input.Keys.BUTTON_L2, true));
-				controllerActive = true;
-			} else if (value == 0){
-				KeyEvent.addKeyEvent(new KeyEvent(Input.Keys.BUTTON_L2, false));
-				controllerActive = true;
-			}
-			L2Trigger = value;
-
-		} else if (axisCode == 5 && Gdx.app.getType() == Application.ApplicationType.Desktop && R2Trigger != value){
-
-			if (value == 1){
-				KeyEvent.addKeyEvent(new KeyEvent(Input.Keys.BUTTON_R2, true));
-				controllerActive = true;
-			} else if (value == 0){
-				KeyEvent.addKeyEvent(new KeyEvent(Input.Keys.BUTTON_R2, false));
-				controllerActive = true;
-			}
-			R2Trigger = value;
-
+		} else if (axisCode == 5 && Gdx.app != null && Gdx.app.getType() == Application.ApplicationType.Desktop) {
+			processTriggerAxis(false, value);
 		}
 		return true;
 	}
@@ -264,35 +362,54 @@ public class ControllerHandler implements ControllerListener {
 
 	public static String customButtonName(int keyCode){
 		if (lastUsedType == ControllerType.PLAYSTATION){
-			if (keyCode == Input.Keys.BUTTON_A){
-				return "Cross Button";
-			} else if (keyCode == Input.Keys.BUTTON_B){
-				return "Circle Button";
-			} else if (keyCode == Input.Keys.BUTTON_X){
-				return "Square Button";
-			} else if (keyCode == Input.Keys.BUTTON_Y){
-				return "Triangle Button";
-			}
-		} else if (lastUsedType == ControllerType.XBOX){
-			if (keyCode == Input.Keys.BUTTON_L1){
-				return "Left Bumper";
-			} else if (keyCode == Input.Keys.BUTTON_L2){
-				return "Left Trigger";
-			} else if (keyCode == Input.Keys.BUTTON_R1){
-				return "Right Bumper";
-			} else if (keyCode == Input.Keys.BUTTON_R2){
-				return "Right Trigger";
-			}
+			if (keyCode == Input.Keys.BUTTON_A)           return "Cross";
+			else if (keyCode == Input.Keys.BUTTON_B)      return "Circle";
+			else if (keyCode == Input.Keys.BUTTON_X)      return "Square";
+			else if (keyCode == Input.Keys.BUTTON_Y)      return "Triangle";
+			else if (keyCode == Input.Keys.BUTTON_L1)     return "L1";
+			else if (keyCode == Input.Keys.BUTTON_L2)     return "L2";
+			else if (keyCode == Input.Keys.BUTTON_R1)     return "R1";
+			else if (keyCode == Input.Keys.BUTTON_R2)     return "R2";
+			else if (keyCode == Input.Keys.BUTTON_SELECT) return "Share";
+			else if (keyCode == Input.Keys.BUTTON_START)  return "Options";
+			else if (keyCode == Input.Keys.BUTTON_THUMBL) return "L3";
+			else if (keyCode == Input.Keys.BUTTON_THUMBR) return "R3";
+		} else if (lastUsedType == ControllerType.XBOX || lastUsedType == ControllerType.STEAM_DECK){
+			if (keyCode == Input.Keys.BUTTON_A)           return "A";
+			else if (keyCode == Input.Keys.BUTTON_B)      return "B";
+			else if (keyCode == Input.Keys.BUTTON_X)      return "X";
+			else if (keyCode == Input.Keys.BUTTON_Y)      return "Y";
+			else if (keyCode == Input.Keys.BUTTON_L1)     return "LB";
+			else if (keyCode == Input.Keys.BUTTON_L2)     return "LT";
+			else if (keyCode == Input.Keys.BUTTON_R1)     return "RB";
+			else if (keyCode == Input.Keys.BUTTON_R2)     return "RT";
+			else if (keyCode == Input.Keys.BUTTON_SELECT) return "View";
+			else if (keyCode == Input.Keys.BUTTON_START)  return "Menu";
+			else if (keyCode == Input.Keys.BUTTON_THUMBL) return "LS";
+			else if (keyCode == Input.Keys.BUTTON_THUMBR) return "RS";
+		} else if (lastUsedType == ControllerType.NINTENDO){
+			if (keyCode == Input.Keys.BUTTON_A)           return "B";
+			else if (keyCode == Input.Keys.BUTTON_B)      return "A";
+			else if (keyCode == Input.Keys.BUTTON_X)      return "Y";
+			else if (keyCode == Input.Keys.BUTTON_Y)      return "X";
+			else if (keyCode == Input.Keys.BUTTON_L1)     return "L";
+			else if (keyCode == Input.Keys.BUTTON_L2)     return "ZL";
+			else if (keyCode == Input.Keys.BUTTON_R1)     return "R";
+			else if (keyCode == Input.Keys.BUTTON_R2)     return "ZR";
+			else if (keyCode == Input.Keys.BUTTON_SELECT) return "-";
+			else if (keyCode == Input.Keys.BUTTON_START)  return "+";
+			else if (keyCode == Input.Keys.BUTTON_THUMBL) return "L3";
+			else if (keyCode == Input.Keys.BUTTON_THUMBR) return "R3";
 		}
 
 		if (keyCode == Input.Keys.DPAD_UP + DPAD_KEY_OFFSET){
-			return Input.Keys.toString(Input.Keys.DPAD_UP);
+			return "D-Pad Up";
 		} else if (keyCode == Input.Keys.DPAD_DOWN + DPAD_KEY_OFFSET){
-			return Input.Keys.toString(Input.Keys.DPAD_DOWN);
+			return "D-Pad Down";
 		} else if (keyCode == Input.Keys.DPAD_LEFT + DPAD_KEY_OFFSET){
-			return Input.Keys.toString(Input.Keys.DPAD_LEFT);
+			return "D-Pad Left";
 		} else if (keyCode == Input.Keys.DPAD_RIGHT + DPAD_KEY_OFFSET){
-			return Input.Keys.toString(Input.Keys.DPAD_RIGHT);
+			return "D-Pad Right";
 		}
 
 		return null;
