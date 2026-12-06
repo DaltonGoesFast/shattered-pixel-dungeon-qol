@@ -498,7 +498,14 @@ public class UiFocusManager {
 			requestRefocus();
 			return;
 		}
+		// Nested item menus live under InventoryPane; close them before leaving the pane.
 		if (scope instanceof InventoryPane) {
+			RightClickMenu nested = findRightClickMenu(scope);
+			if (nested != null) {
+				nested.closeMenu();
+				requestRefocus();
+				return;
+			}
 			InventoryPane inv = (InventoryPane) scope;
 			if (inv.isSelecting()) {
 				inv.cancelSelectorFromFocus();
@@ -693,10 +700,26 @@ public class UiFocusManager {
 		}
 		if (cam == null || rw <= 0 || rh <= 0) return;
 
+		// Bail on absurd sizes (bad camera/coord mix) so inventory stays readable.
+		Camera ui = PixelScene.uiCamera;
+		float maxW = ui != null ? ui.width * 0.45f : 120f;
+		float maxH = ui != null ? ui.height * 0.45f : 120f;
+		if (rw > maxW || rh > maxH) {
+			if (focused.w > 0 && focused.h > 0 && focused.w <= maxW && focused.h <= maxH) {
+				cam = drawCamera();
+				rx = focused.x;
+				ry = focused.y;
+				rw = focused.w;
+				rh = focused.h;
+			} else {
+				return;
+			}
+		}
+
 		ensureRingBars();
 		int color = sliderGrabbed ? COLOR_GRAB : COLOR_FOCUS;
-		float alpha = 0.72f + 0.28f * (float) Math.sin(pulseTime * 7f);
-		float t = 1.5f;
+		float alpha = 0.55f + 0.20f * (float) Math.sin(pulseTime * 7f);
+		float t = 1.25f;
 
 		ringBars[0].x = rx - 1;          ringBars[0].y = ry - 1;          ringBars[0].size(rw + 2, t);
 		ringBars[1].x = rx - 1;          ringBars[1].y = ry + rh + 1 - t; ringBars[1].size(rw + 2, t);
@@ -704,6 +727,9 @@ public class UiFocusManager {
 		ringBars[3].x = rx + rw + 1 - t; ringBars[3].y = ry - 1;          ringBars[3].size(t, rh + 2);
 
 		for (ColorBlock bar : ringBars) {
+			// Keep ColorBlock's 1x1 mesh; size() only sets scale.
+			bar.width = 1;
+			bar.height = 1;
 			bar.camera = cam;
 			bar.color(color);
 			bar.alpha(alpha);
@@ -767,6 +793,7 @@ public class UiFocusManager {
 	}
 
 	private static Group resolveActiveScope(PixelScene scene) {
+		// Menus are often nested under InventoryPane / windows — search deep.
 		RightClickMenu topMenu = findRightClickMenu(scene);
 		if (topMenu != null) return topMenu;
 
@@ -779,8 +806,12 @@ public class UiFocusManager {
 
 		if (scene instanceof GameScene) {
 			InventoryPane inv = ((GameScene) scene).inventoryPane();
-			if (inv != null && inv.visible && (inv.isSelecting() || inv.isKbFocused())) {
-				return inv;
+			if (inv != null && inv.visible) {
+				RightClickMenu invMenu = findRightClickMenu(inv);
+				if (invMenu != null) return invMenu;
+				if (inv.isSelecting() || inv.isKbFocused()) {
+					return inv;
+				}
 			}
 			return null;
 		}
@@ -801,12 +832,21 @@ public class UiFocusManager {
 	}
 
 	private static RightClickMenu findRightClickMenu(Group root) {
-		if (root == null) return null;
+		return findRightClickMenuDeep(root, 0);
+	}
+
+	private static RightClickMenu findRightClickMenuDeep(Group root, int depth) {
+		if (root == null || depth > 12) return null;
 		Gizmo[] arr = root.membersArray();
 		for (int i = arr.length - 1; i >= 0; i--) {
 			Gizmo g = arr[i];
-			if (g instanceof RightClickMenu && g.visible && g.active && g.exists) {
+			if (g == null || !g.visible || !g.active || !g.exists) continue;
+			if (g instanceof RightClickMenu) {
 				return (RightClickMenu) g;
+			}
+			if (g instanceof Group) {
+				RightClickMenu found = findRightClickMenuDeep((Group) g, depth + 1);
+				if (found != null) return found;
 			}
 		}
 		return null;

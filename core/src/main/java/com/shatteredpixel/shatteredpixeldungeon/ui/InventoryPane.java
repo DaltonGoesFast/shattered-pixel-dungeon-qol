@@ -50,6 +50,8 @@ import com.watabou.input.KeyEvent;
 import com.watabou.input.PointerEvent;
 import com.watabou.noosa.BitmapText;
 import com.watabou.noosa.ColorBlock;
+import com.watabou.noosa.Gizmo;
+import com.watabou.noosa.Group;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.NinePatch;
 import com.watabou.noosa.PointerArea;
@@ -317,7 +319,26 @@ public class InventoryPane extends Component {
 		if (instance != null) instance.updateInventory();
 	}
 
+	/** Closes any item context menus nested under the inventory pane. */
+	public static void closeOpenRightClickMenus() {
+		if (instance == null) return;
+		closeRightClickMenusIn(instance);
+	}
+
+	private static void closeRightClickMenusIn(Group root) {
+		if (root == null) return;
+		for (Gizmo g : root.membersArray()) {
+			if (g instanceof RightClickMenu) {
+				((RightClickMenu) g).closeMenu();
+			} else if (g instanceof Group) {
+				closeRightClickMenusIn((Group) g);
+			}
+		}
+	}
+
 	public void updateInventory(){
+		closeOpenRightClickMenus();
+
 		if (selector == null){
 			blocker.target = bg;
 			KeyEvent.removeKeyListener(keyBlocker);
@@ -709,6 +730,7 @@ public class InventoryPane extends Component {
 
 			if (selector == null){
 				targetingSlot = this;
+				InventoryPane.closeOpenRightClickMenus();
 				RightClickMenu r = new RightClickMenu(item);
 				parent.addToFront(r);
 				r.camera = camera();
@@ -722,6 +744,7 @@ public class InventoryPane extends Component {
 				}
 				r.setChildWindowOffset(new Point((int)centerX() - camera().width/2,
 						(int)centerY() - camera().height/2));
+				UiFocusManager.requestRefocus();
 			} else {
 				//do nothing
 			}
