@@ -58,6 +58,11 @@ public class TileIndicator extends Component {
 			float s = DungeonTilemap.SIZE / (float) image.width;
 			image.scale.set( s );
 		}
+		if (com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.tileCursor() != null
+				&& com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.tileCursor().isActive()) {
+			visible = false;
+			return;
+		}
 		PointF hover = PointerEvent.currentHoverPos();
 		if ( hover != null && SPDSettings.tileIndicator() ) {
 			int cell = tilemap.screenToTile( (int) hover.x, (int) hover.y );

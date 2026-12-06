@@ -56,6 +56,17 @@ public class RightClickMenu extends Component {
 	//if a window is made from this right click menu, it gets this offset
 	private Point childOffset;
 
+	private boolean openedByFocus = false;
+
+	public void setOpenedByFocus(boolean openedByFocus) {
+		this.openedByFocus = openedByFocus;
+	}
+
+	public void closeMenu() {
+		destroy();
+		killAndErase();
+	}
+
 	public RightClickMenu(Item item){
 		ArrayList<String> actions = item.actions(Dungeon.hero);
 		if (actions.remove(item.defaultAction())) {
@@ -89,7 +100,7 @@ public class RightClickMenu extends Component {
 			@Override
 			public boolean onSignal(PointerEvent event) {
 				boolean hit = event != null && target.overlapsScreenPoint( (int)event.current.x, (int)event.current.y );
-				if (event != null && event.type == PointerEvent.Type.HOVER && !hit){
+				if (!openedByFocus && event != null && event.type == PointerEvent.Type.HOVER && !hit){
 					RightClickMenu.this.destroy();
 					RightClickMenu.this.killAndErase();
 				} else if (hit){

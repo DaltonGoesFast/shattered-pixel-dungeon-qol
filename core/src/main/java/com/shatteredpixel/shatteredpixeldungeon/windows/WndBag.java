@@ -81,6 +81,8 @@ public class WndBag extends WndTabbed {
 	protected int count;
 	protected int col;
 	protected int row;
+
+	private final java.util.ArrayList<InventorySlot> bagSlots = new java.util.ArrayList<>();
 	
 	private static Bag lastBag;
 
@@ -330,9 +332,14 @@ public class WndBag extends WndTabbed {
 					};
 					parent.addToFront(r);
 					r.camera = camera();
-					PointF mousePos = PointerEvent.currentHoverPos();
-					mousePos = camera.screenToCamera((int)mousePos.x, (int)mousePos.y);
-					r.setPos(mousePos.x-3, mousePos.y-3);
+					if (com.shatteredpixel.shatteredpixeldungeon.ui.InputMode.lastDevice != com.shatteredpixel.shatteredpixeldungeon.ui.InputMode.Device.MOUSE) {
+						r.setOpenedByFocus(true);
+						r.setPos(centerX() - 3, centerY() - 3);
+					} else {
+						PointF mousePos = PointerEvent.currentHoverPos();
+						mousePos = camera.screenToCamera((int)mousePos.x, (int)mousePos.y);
+						r.setPos(mousePos.x-3, mousePos.y-3);
+					}
 
 				}
 			}
@@ -353,6 +360,7 @@ public class WndBag extends WndTabbed {
 		};
 		slot.setRect( x, y, slotWidth, slotHeight );
 		add(slot);
+		bagSlots.add(slot);
 
 		if (item == null || (selector != null && !selector.itemSelectable(item))){
 			slot.enable(false);
@@ -363,6 +371,14 @@ public class WndBag extends WndTabbed {
 			row++;
 		}
 
+	}
+
+	@Override
+	public Object defaultFocusTarget() {
+		for (InventorySlot slot : bagSlots) {
+			if (slot.isFocusable()) return slot;
+		}
+		return null;
 	}
 
 	@Override

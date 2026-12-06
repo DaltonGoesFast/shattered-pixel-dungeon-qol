@@ -27,10 +27,13 @@ import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CircleArc;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.watabou.input.ControllerHandler;
+import com.watabou.input.GameAction;
+import com.watabou.input.KeyEvent;
 import com.watabou.noosa.ColorBlock;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.ui.Cursor;
+import com.watabou.utils.Point;
 import com.watabou.utils.PointF;
 
 public class RadialMenu extends Window {
@@ -46,6 +49,7 @@ public class RadialMenu extends Window {
 	String[] texts;
 	Image[] icons;
 	int selectedIdx = -1;
+	private boolean capturedCursor = false;
 
 	public RadialMenu(String title, String desc, String[] optionTexts, Image[] optionIcons){
 		super(0, 0, Chrome.get(Chrome.Type.BLANK));
@@ -111,7 +115,12 @@ public class RadialMenu extends Window {
 		titleTxt.hardlight(TITLE_COLOR);
 		add(titleTxt);
 
-		Cursor.captureCursor(true);
+		if (InputMode.lastDevice == InputMode.Device.MOUSE) {
+			Cursor.captureCursor(true);
+			capturedCursor = true;
+		} else if (slots > 0) {
+			selectSlice(0);
+		}
 
 		Button selector = new Button(){
 			@Override
@@ -151,7 +160,63 @@ public class RadialMenu extends Window {
 	@Override
 	public void destroy() {
 		super.destroy();
-		Cursor.captureCursor(false);
+		if (capturedCursor) {
+			Cursor.captureCursor(false);
+		}
+	}
+
+	private void selectSlice(int newSelect) {
+		if (slots <= 0) return;
+		newSelect = ((newSelect % slots) + slots) % slots;
+		selectionArc.visible = true;
+		selectionArc.angle = (360f / slots * newSelect) + selectionArc.getSweep() * 180f;
+		if (newSelect != selectedIdx) {
+			selectedIdx = newSelect;
+			for (int i = 0; i < slots; i++) {
+				if (i == selectedIdx) {
+					icons[i].alpha(1f);
+					titleTxt.text(texts[i]);
+					titleTxt.setPos(center.x - titleTxt.width()/2f, descTxt.top() - titleTxt.height() - 6);
+					PixelScene.align(titleTxt);
+				} else {
+					icons[i].alpha(0.4f);
+				}
+			}
+		}
+	}
+
+	@Override
+	public boolean onSignal(KeyEvent event) {
+		if (!event.pressed) {
+			GameAction action = InputMode.resolveAction(event);
+			Point dir = InputMode.directionFromAction(action);
+			if (!dir.isZero()) {
+				if (dir.x != 0 && dir.y == 0) {
+					selectSlice((selectedIdx < 0 ? 0 : selectedIdx) + (dir.x > 0 ? +1 : -1));
+				} else {
+					float angle = PointF.angle(dir.x, dir.y) / PointF.G2R + 90f;
+					if (angle < 0) angle += 360f;
+					int idx = (int) Math.round(angle / (360f / slots));
+					selectSlice(idx);
+				}
+				return true;
+			}
+			if (InputMode.isConfirmAction(event, true) && selectedIdx != -1) {
+				hide();
+				onSelect(selectedIdx, false);
+				return true;
+			}
+			if (InputMode.isSecondaryAction(event) && selectedIdx != -1) {
+				hide();
+				onSelect(selectedIdx, true);
+				return true;
+			}
+			if (InputMode.isBackAction(event)) {
+				onBackPressed();
+				return true;
+			}
+		}
+		return true;
 	}
 
 	//the mouse has a hidden position in a 20-pixel radius circle, helps make selection feel more natural
@@ -162,14 +227,19 @@ public class RadialMenu extends Window {
 	public synchronized void update() {
 		super.update();
 
-		PointF movement = Cursor.getCursorDelta();
-		//40% deadzone for controller input here
+		PointF movement = capturedCursor ? Cursor.getCursorDelta() : new PointF();
+		//40% deadzone for controller input here (supports both right stick and left stick in native mode)
 		if (Math.abs(ControllerHandler.rightStickPosition.x) >= 0.4f
 				|| Math.abs(ControllerHandler.rightStickPosition.y) >= 0.4f){
 			movement.x = ControllerHandler.rightStickPosition.x;
 			movement.y = ControllerHandler.rightStickPosition.y;
 			first = false;
-		} else if (movement.length() != 0 && !first) {
+		} else if (Math.abs(ControllerHandler.leftStickPosition.x) >= 0.4f
+				|| Math.abs(ControllerHandler.leftStickPosition.y) >= 0.4f){
+			movement.x = ControllerHandler.leftStickPosition.x;
+			movement.y = ControllerHandler.leftStickPosition.y;
+			first = false;
+		} else if (capturedCursor && movement.length() != 0 && !first) {
 			mousePos.offset(movement);
 			if (mousePos.length() > PixelScene.defaultZoom*20) {
 				mousePos.invScale(mousePos.length() / (PixelScene.defaultZoom*20));

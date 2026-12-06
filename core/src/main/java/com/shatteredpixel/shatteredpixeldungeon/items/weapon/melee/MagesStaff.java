@@ -86,6 +86,10 @@ public class MagesStaff extends MeleeWeapon {
 		wand = null;
 	}
 
+	public Wand wand() {
+		return wand;
+	}
+
 	@Override
 	public int max(int lvl) {
 		return  Math.round(3f*(tier+1)) +   //6 base damage, down from 10

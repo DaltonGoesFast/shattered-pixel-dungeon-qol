@@ -87,6 +87,9 @@ public class Toast extends Component {
 
 	public void text( String txt ) {
 		text.text( txt );
+		width = this.text.width() + close.width() + bg.marginHor() + MARGIN_HOR * 3;
+		height = Math.max( this.text.height(), close.height() ) + bg.marginVer() + MARGIN_VER * 2;
+		layout();
 	}
 	
 	protected void onClose() {}

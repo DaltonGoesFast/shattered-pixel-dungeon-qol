@@ -28,10 +28,13 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongGhostLayer;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.GhostState;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTilemap;
+import com.shatteredpixel.shatteredpixeldungeon.ui.AttackIndicator;
+import com.shatteredpixel.shatteredpixeldungeon.ui.InputMode;
 import com.shatteredpixel.shatteredpixeldungeon.utils.TrainingExport;
 import com.badlogic.gdx.Input;
 import com.watabou.input.ControllerHandler;
@@ -347,7 +350,11 @@ public class CellSelector extends ScrollArea {
 	private Signal.Listener<KeyEvent> keyListener = new Signal.Listener<KeyEvent>() {
 		@Override
 		public boolean onSignal(KeyEvent event) {
-			GameAction action = KeyBindings.getActionForKey( event );
+			if (GameScene.tileCursor() != null && GameScene.tileCursor().isActive()) {
+				return false;
+			}
+
+			GameAction action = InputMode.resolveAction( event );
 			if (!event.pressed){
 
 				if (action == SPDAction.ZOOM_IN){
@@ -358,6 +365,52 @@ public class CellSelector extends ScrollArea {
 				} else if (action == SPDAction.ZOOM_OUT){
 					zoom( camera.zoom-1 );
 					mouseZoom = camera.zoom;
+					return true;
+				}
+
+				if (InputMode.isCursorModeAction(event) && !GameScene.interfaceBlockingHero() && !PlayAlongService.isSpectating()) {
+					if (ControllerHandler.icControllerKey(event.code) && InputMode.isHybridMode()) {
+						InputMode.toggleHybridPointer();
+						return true;
+					}
+					if (InputMode.isFocusNavigationActive() && GameScene.tileCursor() != null) {
+						GameScene.tileCursor().toggleFreeLook();
+						return true;
+					}
+				}
+
+				if ((action == SPDAction.CONFIRM || (SPDSettings.keyboardNav() && InputMode.isConfirmAction(event, false)))
+						&& !GameScene.interfaceBlockingHero() && !PlayAlongService.isSpectating()) {
+					if (Dungeon.hero != null && Dungeon.hero.ready) {
+						boolean isCtrl = ControllerHandler.icControllerKey(event.code);
+						if (isCtrl && AttackIndicator.attackCurrentTarget()) {
+							return true;
+						}
+						int pos = Dungeon.hero.pos;
+						int ter = Dungeon.level.map[pos];
+						boolean hasHeap = Dungeon.level.heaps.get(pos) != null;
+						// When a heap is on the hero's tile, let LootIndicator handle TAG_LOOT (Enter) unless CONFIRM is explicit.
+						boolean canInteract = (hasHeap && action == SPDAction.CONFIRM)
+								|| Dungeon.hero.canSelfTrample()
+								|| ter == Terrain.ENTRANCE || ter == Terrain.EXIT
+								|| ter == Terrain.UNLOCKED_EXIT || ter == Terrain.ALCHEMY
+								|| ter == Terrain.WELL;
+						if (canInteract && Dungeon.hero.handle(pos)) {
+							Dungeon.hero.next();
+							return true;
+						}
+						if (isCtrl) {
+							Dungeon.hero.rest(false);
+							return true;
+						}
+					}
+				}
+
+				if (ControllerHandler.icControllerKey(event.code) && event.code != Input.Keys.BUTTON_START
+						&& InputMode.isBackAction(event) && !GameScene.interfaceBlockingHero() && !PlayAlongService.isSpectating()) {
+					if (!GameScene.cancel() && Dungeon.hero != null && Dungeon.hero.ready) {
+						Dungeon.hero.rest(false);
+					}
 					return true;
 				}
 
@@ -436,8 +489,20 @@ public class CellSelector extends ScrollArea {
 	public void update() {
 		super.update();
 
-		GameAction newLeftStick = actionFromStick(ControllerHandler.leftStickPosition.x,
-				ControllerHandler.leftStickPosition.y);
+		if (GameScene.tileCursor() != null && GameScene.tileCursor().isActive()) {
+			leftStickAction = SPDAction.NONE;
+			resetKeyHold();
+			return;
+		}
+
+		GameAction newLeftStick = InputMode.isNativeController()
+				? InputMode.directionFromStick(
+						ControllerHandler.leftStickPosition.x,
+						ControllerHandler.leftStickPosition.y,
+						InputMode.isDiagonalLockHeld())
+				: actionFromStick(
+						ControllerHandler.leftStickPosition.x,
+						ControllerHandler.leftStickPosition.y);
 
 		//skip logic here if there's no input, or if input is blocked
 		if ((newLeftStick == leftStickAction

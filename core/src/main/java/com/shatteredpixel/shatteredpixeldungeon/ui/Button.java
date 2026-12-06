@@ -175,7 +175,7 @@ public class Button extends Component {
 		KeyEvent.addKeyListener( keyListener = new Signal.Listener<KeyEvent>() {
 			@Override
 			public boolean onSignal ( KeyEvent event ) {
-				if ( active && KeyBindings.getActionForKey( event ) == keyAction()){
+				if ( active && acceptsKeyEvent( event ) && KeyBindings.getActionForKey( event ) == keyAction()){
 					if (event.pressed){
 						pressedButton = Button.this;
 						pressTime = 0;
@@ -199,6 +199,33 @@ public class Button extends Component {
 	
 	public GameAction keyAction(){
 		return null;
+	}
+
+	protected boolean acceptsKeyEvent( KeyEvent event ){
+		return true;
+	}
+
+	public boolean isFocusable(){
+		return visible && active && width > 0 && height > 0 && hotArea != null && hotArea.active;
+	}
+
+	public void triggerClick(){
+		killTooltip();
+		onClick();
+	}
+
+	public void triggerRightClick(){
+		killTooltip();
+		onRightClick();
+	}
+
+	public boolean triggerLongClick(){
+		killTooltip();
+		return onLongClick();
+	}
+
+	public String focusHoverText(){
+		return hoverText();
 	}
 
 	//used in cases where the main key action isn't bound, but a secondary action can be used for the tooltip

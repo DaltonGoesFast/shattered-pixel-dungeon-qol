@@ -375,7 +375,18 @@ public class Toolbar extends Component {
 			protected void onClick() {
 				if (Dungeon.hero != null && (Dungeon.hero.ready || !Dungeon.hero.isAlive())) {
 					if (SPDSettings.interfaceSize() == 2) {
-						GameScene.toggleInvPane();
+						InventoryPane inv = GameScene.getScene() != null ? GameScene.getScene().inventoryPane() : null;
+						if (inv != null && InputMode.isFocusNavigationActive() && !InputMode.isShiftHeld()) {
+							if (!inv.visible) {
+								GameScene.toggleInvPane();
+								inv.setKbFocused(true);
+							} else {
+								inv.setKbFocused(!inv.isKbFocused());
+							}
+						} else {
+							if (inv != null) inv.setKbFocused(false);
+							GameScene.toggleInvPane();
+						}
 					} else {
 						if (!GameScene.cancel()) {
 							GameScene.show(new WndBag(Dungeon.hero.belongings.backpack));

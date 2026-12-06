@@ -89,6 +89,34 @@ public abstract class OptionSlider extends Component {
 		PixelScene.align(sliderNode);
 	}
 
+	public int getMinVal() {
+		return minVal;
+	}
+
+	public int getMaxVal() {
+		return maxVal;
+	}
+
+	public void setTitle(String text) {
+		title.text(text);
+		layout();
+	}
+
+	public boolean isFocusable() {
+		return visible && active && width > 0 && height > 0;
+	}
+
+	public boolean stepValue(int delta) {
+		int next = Math.max(minVal, Math.min(maxVal, selectedVal + delta));
+		if (next != selectedVal) {
+			Sample.INSTANCE.play(Assets.Sounds.CLICK);
+			setSelectedValue(next);
+			onChange();
+			return true;
+		}
+		return false;
+	}
+
 	public void enable( boolean value ) {
 		active = value;
 		title.alpha( value ? 1.0f : 0.3f );

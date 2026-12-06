@@ -66,8 +66,9 @@ public class InventoryPane extends Component {
 
 	//used to prevent clicks through the BG normally, or to cancel selectors if they're enabled
 	private PointerArea blocker;
-
 	private Signal.Listener<KeyEvent> keyBlocker;
+
+	private boolean kbFocused = false;
 
 	private static InventoryPane instance;
 
@@ -448,8 +449,60 @@ public class InventoryPane extends Component {
 		return selector != null;
 	}
 
+	public boolean isKbFocused() {
+		return kbFocused;
+	}
+
+	public void setKbFocused(boolean focused) {
+		if (this.kbFocused == focused) return;
+		this.kbFocused = focused;
+		if (selector == null) {
+			if (!focused) {
+				promptTxt.visible = false;
+				goldTxt.visible = gold.visible = true;
+				energyTxt.visible = energy.visible = Dungeon.energy > 0;
+			}
+		}
+		UiFocusManager.requestRefocus();
+	}
+
+	public void cancelSelectorFromFocus() {
+		if (selector != null) {
+			GameScene.centerNextWndOnInvPane();
+			selector.onSelect(null);
+			selector = null;
+			kbFocused = false;
+			updateInventory();
+		}
+	}
+
+	public void cycleBag(int delta) {
+		if (Dungeon.hero == null) return;
+		ArrayList<Bag> inventBags = Dungeon.hero.belongings.getBags();
+		if (inventBags.size() <= 1) return;
+		int idx = inventBags.indexOf(lastBag);
+		if (idx < 0) idx = 0;
+		idx = (idx + delta + inventBags.size()) % inventBags.size();
+		lastBag = inventBags.get(idx);
+		updateInventory();
+	}
+
+	public Object defaultFocusTarget() {
+		for (InventorySlot s : bagItems) {
+			if (s.isFocusable()) return s;
+		}
+		for (InventorySlot s : equipped) {
+			if (s.isFocusable()) return s;
+		}
+		return null;
+	}
+
 	public static void clearTargetingSlot(){
 		targetingSlot = null;
+	}
+
+	public static Item getTargetingItem() {
+		return targeting && targetingSlot != null ? targetingSlot.item() : null;
 	}
 
 	public static void useTargeting(){
@@ -492,6 +545,23 @@ public class InventoryPane extends Component {
 	@Override
 	public synchronized void update() {
 		super.update();
+
+		if (selector == null && kbFocused && InputMode.isFocusNavigationActive()) {
+			UiFocusManager.FocusTarget ft = UiFocusManager.currentFocused();
+			String focusName = ft != null ? ft.label : null;
+			if (focusName != null && !focusName.isEmpty()) {
+				promptTxt.text(focusName);
+				promptTxt.visible = true;
+				goldTxt.visible = gold.visible = false;
+				energyTxt.visible = energy.visible = false;
+			} else {
+				promptTxt.visible = false;
+				goldTxt.visible = gold.visible = true;
+				energyTxt.visible = energy.visible = Dungeon.energy > 0;
+			}
+		} else if (selector == null && kbFocused && !InputMode.isFocusNavigationActive()) {
+			setKbFocused(false);
+		}
 
 		if (lastEnabled != (Dungeon.hero.ready || !Dungeon.hero.isAlive())) {
 			lastEnabled = (Dungeon.hero.ready || !Dungeon.hero.isAlive());
@@ -642,9 +712,14 @@ public class InventoryPane extends Component {
 				RightClickMenu r = new RightClickMenu(item);
 				parent.addToFront(r);
 				r.camera = camera();
-				PointF mousePos = PointerEvent.currentHoverPos();
-				mousePos = camera.screenToCamera((int)mousePos.x, (int)mousePos.y);
-				r.setPos(mousePos.x-3, mousePos.y-3);
+				if (InputMode.isFocusNavigationActive()) {
+					r.setOpenedByFocus(true);
+					r.setPos(centerX() - 3, centerY() - 3);
+				} else {
+					PointF mousePos = PointerEvent.currentHoverPos();
+					mousePos = camera.screenToCamera((int)mousePos.x, (int)mousePos.y);
+					r.setPos(mousePos.x-3, mousePos.y-3);
+				}
 				r.setChildWindowOffset(new Point((int)centerX() - camera().width/2,
 						(int)centerY() - camera().height/2));
 			} else {

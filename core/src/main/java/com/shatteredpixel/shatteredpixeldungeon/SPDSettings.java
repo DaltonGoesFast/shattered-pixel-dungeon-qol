@@ -504,8 +504,15 @@ public class SPDSettings extends GameSettings {
 
 	//Input
 
-	public static final String KEY_CONTROLLER_SENS  = "controller_sens";
-	public static final String KEY_MOVE_SENS        = "move_sens";
+	public static final String KEY_CONTROLLER_SENS     = "controller_sens";
+	public static final String KEY_MOVE_SENS           = "move_sens";
+	public static final String KEY_KEYBOARD_NAV        = "keyboard_nav";
+	public static final String KEY_AIM_TRAJECTORY      = "aim_trajectory";
+	public static final String KEY_CONTROLLER_MODE     = "controller_mode";
+	public static final String KEY_CONTROLLER_DEADZONE = "controller_deadzone";
+	public static final String KEY_UI_REPEAT_SPEED     = "ui_repeat_speed";
+	public static final String KEY_SWAP_CONFIRM_CANCEL = "swap_confirm_cancel";
+	public static final String KEY_CONTROL_HINTS       = "control_hints";
 
 	public static void controllerPointerSensitivity( int value ){
 		put( KEY_CONTROLLER_SENS, value );
@@ -521,6 +528,63 @@ public class SPDSettings extends GameSettings {
 
 	public static int movementHoldSensitivity(){
 		return getInt(KEY_MOVE_SENS, 3, 0, 4);
+	}
+
+	public static void keyboardNav( boolean value ){
+		put( KEY_KEYBOARD_NAV, value );
+	}
+
+	public static boolean keyboardNav(){
+		return getBoolean(KEY_KEYBOARD_NAV, false);
+	}
+
+	public static void aimTrajectoryPreview( boolean value ){
+		put( KEY_AIM_TRAJECTORY, value );
+	}
+
+	public static boolean aimTrajectoryPreview(){
+		return getBoolean(KEY_AIM_TRAJECTORY, true);
+	}
+
+	/** 0 = Native Focus, 1 = Hybrid, 2 = Classic Pointer. */
+	public static void controllerMode( int value ){
+		put( KEY_CONTROLLER_MODE, value );
+	}
+
+	public static int controllerMode(){
+		return getInt(KEY_CONTROLLER_MODE, 2, 0, 2);
+	}
+
+	public static void controllerDeadzone( int value ){
+		put( KEY_CONTROLLER_DEADZONE, value );
+	}
+
+	public static int controllerDeadzone(){
+		return getInt(KEY_CONTROLLER_DEADZONE, 3, 1, 5);
+	}
+
+	public static void uiRepeatSpeed( int value ){
+		put( KEY_UI_REPEAT_SPEED, value );
+	}
+
+	public static int uiRepeatSpeed(){
+		return getInt(KEY_UI_REPEAT_SPEED, 3, 1, 5);
+	}
+
+	public static void swapConfirmCancel( boolean value ){
+		put( KEY_SWAP_CONFIRM_CANCEL, value );
+	}
+
+	public static boolean swapConfirmCancel(){
+		return getBoolean(KEY_SWAP_CONFIRM_CANCEL, false);
+	}
+
+	public static void controlHints( boolean value ){
+		put( KEY_CONTROL_HINTS, value );
+	}
+
+	public static boolean controlHints(){
+		return getBoolean(KEY_CONTROL_HINTS, true);
 	}
 
 	//Connectivity

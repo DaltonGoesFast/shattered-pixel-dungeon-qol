@@ -56,6 +56,7 @@ public class StartScene extends PixelScene {
 	private static final int PACT_RUN_COLOR = 0x03FFFF;
 
 	private static int savePage = 0;
+	private SaveSlotButton firstSlot;
 	
 	@Override
 	public void create() {
@@ -146,6 +147,7 @@ public class StartScene extends PixelScene {
 			yPos += SLOT_HEIGHT + slotGap;
 			align(existingGame);
 			add(existingGame);
+			if (firstSlot == null) firstSlot = existingGame;
 			
 		}
 		
@@ -156,6 +158,7 @@ public class StartScene extends PixelScene {
 			yPos += SLOT_HEIGHT + slotGap;
 			align(newGame);
 			add(newGame);
+			if (firstSlot == null) firstSlot = newGame;
 		}
 		
 		GamesInProgress.curSlot = 0;
@@ -221,6 +224,11 @@ public class StartScene extends PixelScene {
 
 		fadeIn();
 		
+	}
+
+	@Override
+	public Object defaultFocusTarget() {
+		return firstSlot;
 	}
 
 	@Override

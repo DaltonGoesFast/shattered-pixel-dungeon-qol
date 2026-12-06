@@ -32,10 +32,26 @@ import com.watabou.noosa.audio.Sample;
 import com.watabou.noosa.ui.Component;
 
 import java.util.ArrayList;
+import java.util.List;
 
-public class BadgesList extends ScrollPane {
+public class BadgesList extends ScrollPane implements FocusableScrollPane {
 
 	private ArrayList<ListItem> items = new ArrayList<>();
+
+	@Override
+	public List<ScrollFocusItem> collectFocusItems() {
+		ArrayList<ScrollFocusItem> out = new ArrayList<>();
+		for (ListItem li : items) {
+			if (li.visible && li.active) {
+				out.add(new ScrollFocusItem(
+						this, li.left(), li.top(), li.width(), li.height(),
+						true, li.badge != null ? li.badge.title() : null,
+						() -> li.onClick(li.centerX(), li.centerY()),
+						null, li));
+			}
+		}
+		return out;
+	}
 	
 	public BadgesList( boolean global ) {
 		super( new Component() );

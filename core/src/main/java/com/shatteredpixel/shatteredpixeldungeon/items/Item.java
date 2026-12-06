@@ -781,6 +781,9 @@ public class Item implements Bundlable {
 	
 	protected static Hero curUser = null;
 	protected static Item curItem = null;
+	public static Item curItem() {
+		return curItem;
+	}
 	public void setCurrent( Hero hero ){
 		curUser = hero;
 		curItem = this;

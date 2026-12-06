@@ -41,6 +41,11 @@ public class KeyEvent {
 	// **********************
 	
 	private static Signal<KeyEvent> keySignal = new Signal<>( true );
+	private static Signal.Listener<KeyEvent> preListener;
+
+	public static void setPreListener( Signal.Listener<KeyEvent> listener ){
+		preListener = listener;
+	}
 	
 	public static void addKeyListener( Signal.Listener<KeyEvent> listener ){
 		keySignal.add(listener);
@@ -67,6 +72,9 @@ public class KeyEvent {
 		}
 
 		for (KeyEvent k : keyEvents){
+			if (preListener != null && preListener.onSignal(k)) {
+				continue;
+			}
 			if (KeyBindings.getActionForKey(k) == GameAction.LEFT_CLICK){
 				Game.inputHandler.emulateTouch(ControllerHandler.CONTROLLER_POINTER_ID, PointerEvent.LEFT, k.pressed);
 				if (KeyBindings.bindingKey) keySignal.dispatch(k);
