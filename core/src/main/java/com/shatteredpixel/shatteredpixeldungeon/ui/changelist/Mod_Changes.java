@@ -33,6 +33,7 @@ public class Mod_Changes {
 
 	public static void addAllChanges( ArrayList<ChangeInfo> changeInfos ){
 		addOverview(changeInfos);
+		add_v4_0_3_QoL_35(changeInfos);
 		add_v4_0_3_QoL_34(changeInfos);
 		add_v4_0_3_QoL_33(changeInfos);
 		add_v4_0_3_QoL_32(changeInfos);
@@ -107,6 +108,40 @@ public class Mod_Changes {
 		changes.addButton( new ChangeButton(Icons.get(Icons.COMPASS), "Spirit Cam",
 				"**-** Follow button sits on the left so it stays clear of the top-right menu\n" +
 				"**-** Spectators keep a sight cone around the watched player"));
+	}
+
+	private static void add_v4_0_3_QoL_35( ArrayList<ChangeInfo> changeInfos ) {
+		ChangeInfo changes = new ChangeInfo("4.0.3-QoL-35", true, "");
+		changes.hardlight(Window.TITLE_COLOR);
+		changeInfos.add(changes);
+
+		changes = new ChangeInfo(Messages.get(ChangesScene.class, "new"), false, null);
+		changes.hardlight(Window.TITLE_COLOR);
+		changeInfos.add(changes);
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.CONTROLLER), "Keyboard and Controller",
+				"**-** Opt-in keyboard menu navigation and native / hybrid controller modes\n" +
+				"**-** Mouse play and Classic controller stay the defaults until you turn a mode on\n" +
+				"**-** Tile cursor aims, examines, and free-looks without a mouse when navigation is active"));
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.ENTER), "Play Along Room Chat",
+				"**-** Room messages show as cyan **[Chat]** lines in the Game Log\n" +
+				"**-** Hosts, racers, and Spirit Cam spectators use the HUD **CHAT** tag or **T** on a fresh install\n" +
+				"**-** Text chat defaults off in Dalton's stream room and on in community / private rooms"));
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.GOLD), "Donor Points and Earnings",
+				"**-** 1 cent or 1 Twitch bit awards **10** donor points (configurable)\n" +
+				"**-** Saved gift-sub amounts that are still 500 / 1,000 / 2,500 scale with that ratio\n" +
+				"**-** Summon costs stay the same, so a dollar buys more commands\n" +
+				"**-** Companion monthly earnings goal widget tracks YouTube and Twitch donations"));
+
+		changes = new ChangeInfo(Messages.get(ChangesScene.class, "changes"), false, null);
+		changes.hardlight(CharSprite.WARNING);
+		changeInfos.add(changes);
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.PREFS), "Binding Safety",
+				"**-** New default keys no longer overwrite a custom bind already on that key\n" +
+				"**-** Room chat stays out of the streaming game-log relay"));
 	}
 
 	private static void add_v4_0_3_QoL_34( ArrayList<ChangeInfo> changeInfos ) {
