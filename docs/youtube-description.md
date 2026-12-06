@@ -33,7 +33,7 @@ Join our Discord! https://discord.gg/Xrv52j4mEf
 
 CHAT COMMANDS — Spend points to mess with the run!
 
-Earn up to 500 chat pts per stream (2 pts/msg, 20s CD). !bank saves 10% as permanent donor pts. Super Chats & bits go to donor pts (up to 4× during bonuses). Chat resets at stream end; donor pts never expire.
+Earn up to 500 chat pts per stream (2 pts/msg, 20s CD). !bank saves 10% as permanent donor pts. Super Chats & bits go to donor pts (10 pts per cent / bit, up to 4× during bonuses). Chat resets at stream end; donor pts never expire.
 
 2× BONUSES on chat earn (stack — up to 8×):
 - Global 2×: !doublepoints (streamer) + !fard extensions

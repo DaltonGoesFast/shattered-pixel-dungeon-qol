@@ -86,6 +86,7 @@ var preview_pin_alerts: bool = false
 var preview_pin_tip_toasts: bool = false
 var preview_pin_paid_notices: bool = false
 var preview_pin_first_words: bool = false
+var preview_pin_earnings: bool = false
 ## Max alerts waiting in queue (excess dropped).
 var alert_queue_max: int = 5
 ## Seconds the alert stays fully visible after popping in.
@@ -320,6 +321,55 @@ var talents_padding_v_px: int = 4
 var talents_chrome_style: String = ""
 var talents_chrome_scale: float = 1.0
 var preview_pin_talents: bool = false
+
+## Monthly YouTube + Twitch earnings goal & Top 3 donors widget.
+var earnings_enabled: bool = true
+var earnings_base_url: String = "http://127.0.0.1:5000"
+var earnings_poll_sec: float = 2.0
+var earnings_goal_cents: int = 10000
+var earnings_track_youtube: bool = true
+var earnings_track_twitch: bool = true
+var earnings_header_text: String = "{month} Goal"
+var earnings_subtitle_text: String = "Top 3 Supporters"
+var earnings_zone_x_px: int = 1540
+var earnings_zone_y_px: int = 120
+var earnings_zone_width_px: int = 340
+var earnings_zone_height_px: int = 0
+var earnings_zone_bottom_margin_px: int = 16
+var earnings_hud_scale: float = 1.0
+var earnings_chrome_style: String = "window"
+var earnings_chrome_scale: float = 1.0
+var earnings_padding_h_px: int = 10
+var earnings_padding_v_px: int = 8
+var earnings_line_separation_px: int = 4
+var earnings_text_align: String = "left"
+var earnings_text_shadow: bool = true
+var earnings_show_progress_bar: bool = true
+var earnings_show_goal_text: bool = true
+var earnings_goal_text_over_bar: bool = false
+var earnings_show_platform_breakdown: bool = true
+var earnings_use_spd_bar_art: bool = true
+var earnings_bar_height_px: int = 12
+var earnings_bar_fill_color: Color = Color(0.25, 0.85, 0.45, 1.0)
+var earnings_bar_track_color: Color = Color(0.14, 0.14, 0.18, 0.95)
+var earnings_show_top_donors: bool = true
+var earnings_show_donor_amounts: bool = true
+var earnings_show_platform_icons: bool = true
+var earnings_hide_empty_donors: bool = false
+var earnings_donor_name_max_chars: int = 14
+var earnings_header_font_size_px: int = 20
+var earnings_subtitle_font_size_px: int = 14
+var earnings_goal_font_size_px: int = 16
+var earnings_donors_font_size_px: int = 14
+var earnings_header_font_color: Color = Color(1.0, 1.0, 0.27, 1.0)
+var earnings_subtitle_font_color: Color = Color(0.95, 0.92, 0.85, 1.0)
+var earnings_goal_font_color: Color = Color(1.0, 1.0, 1.0, 1.0)
+var earnings_donors_font_color: Color = Color(0.95, 0.92, 0.85, 1.0)
+var earnings_yt_membership_cents: int = 499
+var earnings_tw_sub_t1_cents: int = 499
+var earnings_tw_sub_t2_cents: int = 999
+var earnings_tw_sub_t3_cents: int = 2499
+var earnings_tw_sub_prime_cents: int = 499
 var viewer_counts_twitch_poll_sec: float = 20.0
 var viewer_counts_youtube_poll_sec: float = 60.0
 var viewer_counts_youtube_search_sec: float = 300.0
@@ -1249,6 +1299,145 @@ func load_settings() -> void:
 	talents_chrome_scale = clampf(
 		float(cfg.get_value("ui", "talents_chrome_scale", talents_chrome_scale)), 0.5, 4.0
 	)
+	earnings_enabled = bool(cfg.get_value("network", "earnings_enabled", earnings_enabled))
+	earnings_base_url = str(cfg.get_value("network", "earnings_base_url", earnings_base_url))
+	earnings_poll_sec = maxf(0.5, float(cfg.get_value("network", "earnings_poll_sec", earnings_poll_sec)))
+	earnings_goal_cents = clampi(
+		int(cfg.get_value("ui", "earnings_goal_cents", earnings_goal_cents)), 0, 100000000
+	)
+	earnings_track_youtube = bool(
+		cfg.get_value("ui", "earnings_track_youtube", earnings_track_youtube)
+	)
+	earnings_track_twitch = bool(
+		cfg.get_value("ui", "earnings_track_twitch", earnings_track_twitch)
+	)
+	earnings_header_text = str(cfg.get_value("ui", "earnings_header_text", earnings_header_text))
+	earnings_subtitle_text = str(
+		cfg.get_value("ui", "earnings_subtitle_text", earnings_subtitle_text)
+	)
+	earnings_zone_x_px = int(cfg.get_value("ui", "earnings_zone_x_px", earnings_zone_x_px))
+	earnings_zone_y_px = int(cfg.get_value("ui", "earnings_zone_y_px", earnings_zone_y_px))
+	earnings_zone_width_px = clampi(
+		int(cfg.get_value("ui", "earnings_zone_width_px", earnings_zone_width_px)), 64, 1920
+	)
+	earnings_zone_height_px = clampi(
+		int(cfg.get_value("ui", "earnings_zone_height_px", earnings_zone_height_px)), 0, 1080
+	)
+	earnings_zone_bottom_margin_px = int(
+		cfg.get_value("ui", "earnings_zone_bottom_margin_px", earnings_zone_bottom_margin_px)
+	)
+	earnings_hud_scale = clampf(
+		float(cfg.get_value("ui", "earnings_hud_scale", earnings_hud_scale)), 0.5, 4.0
+	)
+	earnings_chrome_style = _SpdUiArt.normalize_chrome_style_id(
+		str(cfg.get_value("ui", "earnings_chrome_style", earnings_chrome_style))
+	)
+	earnings_chrome_scale = clampf(
+		float(cfg.get_value("ui", "earnings_chrome_scale", earnings_chrome_scale)), 0.5, 4.0
+	)
+	earnings_padding_h_px = clampi(
+		int(cfg.get_value("ui", "earnings_padding_h_px", earnings_padding_h_px)), 0, 64
+	)
+	earnings_padding_v_px = clampi(
+		int(cfg.get_value("ui", "earnings_padding_v_px", earnings_padding_v_px)), 0, 64
+	)
+	earnings_line_separation_px = clampi(
+		int(cfg.get_value("ui", "earnings_line_separation_px", earnings_line_separation_px)), 0, 48
+	)
+	earnings_text_align = _normalize_paid_notice_text_align(
+		str(cfg.get_value("ui", "earnings_text_align", earnings_text_align))
+	)
+	earnings_text_shadow = bool(cfg.get_value("ui", "earnings_text_shadow", earnings_text_shadow))
+	earnings_show_progress_bar = bool(
+		cfg.get_value("ui", "earnings_show_progress_bar", earnings_show_progress_bar)
+	)
+	earnings_show_goal_text = bool(
+		cfg.get_value("ui", "earnings_show_goal_text", earnings_show_goal_text)
+	)
+	earnings_goal_text_over_bar = bool(
+		cfg.get_value("ui", "earnings_goal_text_over_bar", earnings_goal_text_over_bar)
+	)
+	earnings_show_platform_breakdown = bool(
+		cfg.get_value("ui", "earnings_show_platform_breakdown", earnings_show_platform_breakdown)
+	)
+	earnings_use_spd_bar_art = bool(
+		cfg.get_value("ui", "earnings_use_spd_bar_art", earnings_use_spd_bar_art)
+	)
+	earnings_bar_height_px = clampi(
+		int(cfg.get_value("ui", "earnings_bar_height_px", earnings_bar_height_px)), 4, 64
+	)
+	earnings_bar_fill_color = _read_color_cfg(
+		cfg, "ui", "earnings_bar_fill_color", earnings_bar_fill_color
+	)
+	earnings_bar_track_color = _read_color_cfg(
+		cfg, "ui", "earnings_bar_track_color", earnings_bar_track_color
+	)
+	earnings_show_top_donors = bool(
+		cfg.get_value("ui", "earnings_show_top_donors", earnings_show_top_donors)
+	)
+	earnings_show_donor_amounts = bool(
+		cfg.get_value("ui", "earnings_show_donor_amounts", earnings_show_donor_amounts)
+	)
+	earnings_show_platform_icons = bool(
+		cfg.get_value("ui", "earnings_show_platform_icons", earnings_show_platform_icons)
+	)
+	earnings_hide_empty_donors = bool(
+		cfg.get_value("ui", "earnings_hide_empty_donors", earnings_hide_empty_donors)
+	)
+	earnings_donor_name_max_chars = clampi(
+		int(cfg.get_value("ui", "earnings_donor_name_max_chars", earnings_donor_name_max_chars)),
+		0,
+		32
+	)
+	earnings_header_font_size_px = clampi(
+		int(cfg.get_value("ui", "earnings_header_font_size_px", earnings_header_font_size_px)),
+		8,
+		96
+	)
+	earnings_subtitle_font_size_px = clampi(
+		int(cfg.get_value("ui", "earnings_subtitle_font_size_px", earnings_subtitle_font_size_px)),
+		8,
+		96
+	)
+	earnings_goal_font_size_px = clampi(
+		int(cfg.get_value("ui", "earnings_goal_font_size_px", earnings_goal_font_size_px)), 8, 96
+	)
+	earnings_donors_font_size_px = clampi(
+		int(cfg.get_value("ui", "earnings_donors_font_size_px", earnings_donors_font_size_px)),
+		8,
+		96
+	)
+	earnings_header_font_color = _read_color_cfg(
+		cfg, "ui", "earnings_header_font_color", earnings_header_font_color
+	)
+	earnings_subtitle_font_color = _read_color_cfg(
+		cfg, "ui", "earnings_subtitle_font_color", earnings_subtitle_font_color
+	)
+	earnings_goal_font_color = _read_color_cfg(
+		cfg, "ui", "earnings_goal_font_color", earnings_goal_font_color
+	)
+	earnings_donors_font_color = _read_color_cfg(
+		cfg, "ui", "earnings_donors_font_color", earnings_donors_font_color
+	)
+	earnings_yt_membership_cents = clampi(
+		int(cfg.get_value("ui", "earnings_yt_membership_cents", earnings_yt_membership_cents)),
+		0,
+		100000
+	)
+	earnings_tw_sub_t1_cents = clampi(
+		int(cfg.get_value("ui", "earnings_tw_sub_t1_cents", earnings_tw_sub_t1_cents)), 0, 100000
+	)
+	earnings_tw_sub_t2_cents = clampi(
+		int(cfg.get_value("ui", "earnings_tw_sub_t2_cents", earnings_tw_sub_t2_cents)), 0, 100000
+	)
+	earnings_tw_sub_t3_cents = clampi(
+		int(cfg.get_value("ui", "earnings_tw_sub_t3_cents", earnings_tw_sub_t3_cents)), 0, 100000
+	)
+	earnings_tw_sub_prime_cents = clampi(
+		int(cfg.get_value("ui", "earnings_tw_sub_prime_cents", earnings_tw_sub_prime_cents)),
+		0,
+		100000
+	)
 	double_points_panel_visible = bool(
 		cfg.get_value("ui", "double_points_panel_visible", double_points_panel_visible)
 	)
@@ -1551,6 +1740,12 @@ func _main_layout_snapshot() -> UiLayoutData:
 	L.talents_margin_x = talents_margin_x
 	L.talents_margin_y = talents_margin_y
 	L.show_talents = talents_overlay_enabled
+	L.earnings_zone_x_px = earnings_zone_x_px
+	L.earnings_zone_y_px = earnings_zone_y_px
+	L.earnings_zone_width_px = earnings_zone_width_px
+	L.earnings_zone_height_px = earnings_zone_height_px
+	L.earnings_zone_bottom_margin_px = earnings_zone_bottom_margin_px
+	L.show_earnings = earnings_enabled
 	L.chrome_boxes = chrome_boxes
 	L.show_live_water = show_live_water
 	L.show_title = show_title
@@ -1617,6 +1812,8 @@ func element_enabled(node: Node, key: String) -> bool:
 			return L.show_bestiary
 		"talents":
 			return L.show_talents
+		"earnings":
+			return L.show_earnings
 		"summon_march":
 			return L.show_summon_march
 		"spend_indicator":
@@ -1647,6 +1844,8 @@ func preview_pin_for_element(key: String) -> bool:
 			return preview_pin_first_words
 		"talents":
 			return preview_pin_talents
+		"earnings":
+			return preview_pin_earnings
 		_:
 			return false
 
@@ -1663,6 +1862,8 @@ func set_preview_pin(key: String, pinned: bool) -> void:
 			preview_pin_first_words = pinned
 		"talents":
 			preview_pin_talents = pinned
+		"earnings":
+			preview_pin_earnings = pinned
 		_:
 			return
 	preview_visibility_changed.emit()
@@ -1725,6 +1926,8 @@ func _main_control_enabled(target: String) -> bool:
 			return viewer_counts_panel_visible
 		"talents":
 			return talents_overlay_enabled
+		"earnings":
+			return earnings_enabled
 		"starting_soon":
 			return starting_soon_visible
 	return true
@@ -1762,6 +1965,10 @@ func _set_main_control_enabled(target: String, enabled: bool) -> void:
 			nine_challenge_deaths_panel_visible = enabled
 		"viewer_counts":
 			viewer_counts_panel_visible = enabled
+		"talents":
+			talents_overlay_enabled = enabled
+		"earnings":
+			earnings_enabled = enabled
 		"starting_soon":
 			starting_soon_visible = enabled
 
@@ -1801,6 +2008,10 @@ func _set_vertical_control_enabled(target: String, enabled: bool) -> void:
 			L.show_nine_challenge_deaths = enabled
 		"viewer_counts":
 			L.show_viewer_counts = enabled
+		"talents":
+			L.show_talents = enabled
+		"earnings":
+			L.show_earnings = enabled
 		"starting_soon":
 			L.show_starting_soon = enabled
 
@@ -2039,6 +2250,18 @@ func _load_vertical_layout(cfg: ConfigFile) -> void:
 	L.talents_margin_x = int(cfg.get_value(sec, "talents_margin_x", seeded.talents_margin_x))
 	L.talents_margin_y = int(cfg.get_value(sec, "talents_margin_y", seeded.talents_margin_y))
 	L.show_talents = bool(cfg.get_value(sec, "show_talents", seeded.show_talents))
+	L.earnings_zone_x_px = int(cfg.get_value(sec, "earnings_zone_x_px", seeded.earnings_zone_x_px))
+	L.earnings_zone_y_px = int(cfg.get_value(sec, "earnings_zone_y_px", seeded.earnings_zone_y_px))
+	L.earnings_zone_width_px = int(
+		cfg.get_value(sec, "earnings_zone_width_px", seeded.earnings_zone_width_px)
+	)
+	L.earnings_zone_height_px = int(
+		cfg.get_value(sec, "earnings_zone_height_px", seeded.earnings_zone_height_px)
+	)
+	L.earnings_zone_bottom_margin_px = int(
+		cfg.get_value(sec, "earnings_zone_bottom_margin_px", seeded.earnings_zone_bottom_margin_px)
+	)
+	L.show_earnings = bool(cfg.get_value(sec, "show_earnings", seeded.show_earnings))
 	L.starting_soon_x_px = int(
 		cfg.get_value(sec, "starting_soon_x_px", seeded.starting_soon_x_px)
 	)
@@ -2099,6 +2322,7 @@ func _seed_vertical_scene_show_from_toggles(L: UiLayoutData) -> void:
 		"spend_indicator": L.show_spend_indicator,
 		"free_promos": L.show_free_promos,
 		"talents": L.show_talents,
+		"earnings": L.show_earnings,
 		"double_points": L.show_double_points,
 		"nine_challenge_deaths": L.show_nine_challenge_deaths,
 		"viewer_counts": L.show_viewer_counts,
@@ -2170,6 +2394,12 @@ func _save_vertical_layout(cfg: ConfigFile) -> void:
 	cfg.set_value(sec, "talents_margin_x", L.talents_margin_x)
 	cfg.set_value(sec, "talents_margin_y", L.talents_margin_y)
 	cfg.set_value(sec, "show_talents", L.show_talents)
+	cfg.set_value(sec, "earnings_zone_x_px", L.earnings_zone_x_px)
+	cfg.set_value(sec, "earnings_zone_y_px", L.earnings_zone_y_px)
+	cfg.set_value(sec, "earnings_zone_width_px", L.earnings_zone_width_px)
+	cfg.set_value(sec, "earnings_zone_height_px", L.earnings_zone_height_px)
+	cfg.set_value(sec, "earnings_zone_bottom_margin_px", L.earnings_zone_bottom_margin_px)
+	cfg.set_value(sec, "show_earnings", L.show_earnings)
 	cfg.set_value(sec, "chrome_boxes", _serialize_chrome_boxes_list(L.chrome_boxes))
 	cfg.set_value(sec, "show_live_water", L.show_live_water)
 	cfg.set_value(sec, "show_title", L.show_title)
@@ -2333,6 +2563,22 @@ func apply_first_words_zone_layout(ctrl: Control, canvas: Vector2) -> void:
 		L.first_words_zone_width_px,
 		L.first_words_zone_height_px,
 		L.first_words_zone_bottom_margin_px
+	)
+
+
+func apply_earnings_zone_layout(ctrl: Control, canvas: Vector2) -> void:
+	var L := layout_data_for(ctrl)
+	var h := L.earnings_zone_height_px
+	if h <= 0:
+		h = 64
+	apply_pixel_zone_layout(
+		ctrl,
+		canvas,
+		L.earnings_zone_x_px,
+		L.earnings_zone_y_px,
+		L.earnings_zone_width_px,
+		h,
+		L.earnings_zone_bottom_margin_px
 	)
 
 
@@ -2794,6 +3040,53 @@ func save_settings() -> void:
 	cfg.set_value("ui", "talents_padding_v_px", talents_padding_v_px)
 	cfg.set_value("ui", "talents_chrome_style", talents_chrome_style)
 	cfg.set_value("ui", "talents_chrome_scale", talents_chrome_scale)
+	cfg.set_value("network", "earnings_enabled", earnings_enabled)
+	cfg.set_value("network", "earnings_base_url", earnings_base_url)
+	cfg.set_value("network", "earnings_poll_sec", earnings_poll_sec)
+	cfg.set_value("ui", "earnings_goal_cents", earnings_goal_cents)
+	cfg.set_value("ui", "earnings_track_youtube", earnings_track_youtube)
+	cfg.set_value("ui", "earnings_track_twitch", earnings_track_twitch)
+	cfg.set_value("ui", "earnings_header_text", earnings_header_text)
+	cfg.set_value("ui", "earnings_subtitle_text", earnings_subtitle_text)
+	cfg.set_value("ui", "earnings_zone_x_px", earnings_zone_x_px)
+	cfg.set_value("ui", "earnings_zone_y_px", earnings_zone_y_px)
+	cfg.set_value("ui", "earnings_zone_width_px", earnings_zone_width_px)
+	cfg.set_value("ui", "earnings_zone_height_px", earnings_zone_height_px)
+	cfg.set_value("ui", "earnings_zone_bottom_margin_px", earnings_zone_bottom_margin_px)
+	cfg.set_value("ui", "earnings_hud_scale", earnings_hud_scale)
+	cfg.set_value("ui", "earnings_chrome_style", earnings_chrome_style)
+	cfg.set_value("ui", "earnings_chrome_scale", earnings_chrome_scale)
+	cfg.set_value("ui", "earnings_padding_h_px", earnings_padding_h_px)
+	cfg.set_value("ui", "earnings_padding_v_px", earnings_padding_v_px)
+	cfg.set_value("ui", "earnings_line_separation_px", earnings_line_separation_px)
+	cfg.set_value("ui", "earnings_text_align", earnings_text_align)
+	cfg.set_value("ui", "earnings_text_shadow", earnings_text_shadow)
+	cfg.set_value("ui", "earnings_show_progress_bar", earnings_show_progress_bar)
+	cfg.set_value("ui", "earnings_show_goal_text", earnings_show_goal_text)
+	cfg.set_value("ui", "earnings_goal_text_over_bar", earnings_goal_text_over_bar)
+	cfg.set_value("ui", "earnings_show_platform_breakdown", earnings_show_platform_breakdown)
+	cfg.set_value("ui", "earnings_use_spd_bar_art", earnings_use_spd_bar_art)
+	cfg.set_value("ui", "earnings_bar_height_px", earnings_bar_height_px)
+	cfg.set_value("ui", "earnings_bar_fill_color", earnings_bar_fill_color)
+	cfg.set_value("ui", "earnings_bar_track_color", earnings_bar_track_color)
+	cfg.set_value("ui", "earnings_show_top_donors", earnings_show_top_donors)
+	cfg.set_value("ui", "earnings_show_donor_amounts", earnings_show_donor_amounts)
+	cfg.set_value("ui", "earnings_show_platform_icons", earnings_show_platform_icons)
+	cfg.set_value("ui", "earnings_hide_empty_donors", earnings_hide_empty_donors)
+	cfg.set_value("ui", "earnings_donor_name_max_chars", earnings_donor_name_max_chars)
+	cfg.set_value("ui", "earnings_header_font_size_px", earnings_header_font_size_px)
+	cfg.set_value("ui", "earnings_subtitle_font_size_px", earnings_subtitle_font_size_px)
+	cfg.set_value("ui", "earnings_goal_font_size_px", earnings_goal_font_size_px)
+	cfg.set_value("ui", "earnings_donors_font_size_px", earnings_donors_font_size_px)
+	cfg.set_value("ui", "earnings_header_font_color", earnings_header_font_color)
+	cfg.set_value("ui", "earnings_subtitle_font_color", earnings_subtitle_font_color)
+	cfg.set_value("ui", "earnings_goal_font_color", earnings_goal_font_color)
+	cfg.set_value("ui", "earnings_donors_font_color", earnings_donors_font_color)
+	cfg.set_value("ui", "earnings_yt_membership_cents", earnings_yt_membership_cents)
+	cfg.set_value("ui", "earnings_tw_sub_t1_cents", earnings_tw_sub_t1_cents)
+	cfg.set_value("ui", "earnings_tw_sub_t2_cents", earnings_tw_sub_t2_cents)
+	cfg.set_value("ui", "earnings_tw_sub_t3_cents", earnings_tw_sub_t3_cents)
+	cfg.set_value("ui", "earnings_tw_sub_prime_cents", earnings_tw_sub_prime_cents)
 	cfg.set_value("ui", "double_points_panel_visible", double_points_panel_visible)
 	cfg.set_value("ui", "double_points_corner", double_points_corner)
 	cfg.set_value("ui", "double_points_margin_x", double_points_margin_x)
@@ -2942,6 +3235,24 @@ const REMOTE_UI_KEYS: Array[String] = [
 	"free_promos_max_width_px", "free_promos_chrome_style", "free_promos_chrome_scale",
 	"talents_overlay_enabled", "talents_corner", "talents_margin_x", "talents_margin_y",
 	"talents_scale", "talents_h_separation", "talents_v_separation", "talents_padding_h_px", "talents_padding_v_px", "talents_chrome_style", "talents_chrome_scale",
+	"earnings_goal_cents", "earnings_track_youtube", "earnings_track_twitch",
+	"earnings_header_text", "earnings_subtitle_text",
+	"earnings_zone_x_px", "earnings_zone_y_px", "earnings_zone_width_px",
+	"earnings_zone_height_px", "earnings_zone_bottom_margin_px", "earnings_hud_scale",
+	"earnings_chrome_style", "earnings_chrome_scale",
+	"earnings_padding_h_px", "earnings_padding_v_px", "earnings_line_separation_px",
+	"earnings_text_align", "earnings_text_shadow",
+	"earnings_show_progress_bar", "earnings_show_goal_text", "earnings_goal_text_over_bar",
+	"earnings_show_platform_breakdown", "earnings_use_spd_bar_art", "earnings_bar_height_px",
+	"earnings_bar_fill_color", "earnings_bar_track_color",
+	"earnings_show_top_donors", "earnings_show_donor_amounts", "earnings_show_platform_icons",
+	"earnings_hide_empty_donors", "earnings_donor_name_max_chars",
+	"earnings_header_font_size_px", "earnings_subtitle_font_size_px",
+	"earnings_goal_font_size_px", "earnings_donors_font_size_px",
+	"earnings_header_font_color", "earnings_subtitle_font_color",
+	"earnings_goal_font_color", "earnings_donors_font_color",
+	"earnings_yt_membership_cents", "earnings_tw_sub_t1_cents", "earnings_tw_sub_t2_cents",
+	"earnings_tw_sub_t3_cents", "earnings_tw_sub_prime_cents",
 	"double_points_panel_visible", "double_points_corner", "double_points_margin_x", "double_points_margin_y",
 	"double_points_padding_h_px", "double_points_padding_v_px", "double_points_font_size_px",
 	"double_points_font_color", "double_points_chrome_style", "double_points_chrome_scale",
@@ -3028,6 +3339,7 @@ func to_remote_dict() -> Dictionary:
 			"summon_march_enabled": summon_march_enabled,
 			"summon_march_skip_backlog": summon_march_skip_backlog,
 			"bestiary_hud_enabled": bestiary_hud_enabled,
+			"earnings_enabled": earnings_enabled,
 		},
 		"ui": ui,
 		"ui_vertical": vert,
@@ -3074,6 +3386,9 @@ func apply_remote_dict(payload: Dictionary) -> int:
 			touched += 1
 		if nd.has("bestiary_hud_enabled"):
 			bestiary_hud_enabled = bool(nd["bestiary_hud_enabled"])
+			touched += 1
+		if nd.has("earnings_enabled"):
+			earnings_enabled = bool(nd["earnings_enabled"])
 			touched += 1
 	var ui_raw: Variant = payload.get("ui", {})
 	if typeof(ui_raw) == TYPE_DICTIONARY:

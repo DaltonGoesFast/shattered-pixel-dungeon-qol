@@ -855,6 +855,7 @@
     <div class="row"><label for="bank_ratio_auto">Bank ratio (auto):</label><input type="number" id="bank_ratio_auto" min="0" max="1" step="0.01" value="0.05"></div>
     <div class="row"><label for="bank_ratio_auto_member">Bank ratio (auto member):</label><input type="number" id="bank_ratio_auto_member" min="0" max="1" step="0.01" value="0.10"></div>
     <div class="row"><label for="donation_multiplier_cap">Donation mult cap:</label><input type="number" id="donation_multiplier_cap" min="1" value="4"></div>
+    <div class="row"><label for="donor_points_per_cent" title="Donor points awarded per 1 USD cent (1 bit = 1 cent; default 10 = 1:10)">Donor pts per cent:</label><input type="number" id="donor_points_per_cent" min="1" value="10"></div>
     <div class="row"><label for="reset_debounce_hours">Reset debounce (hrs):</label><input type="number" id="reset_debounce_hours" min="0" step="0.5" value="4"></div>
     <div class="row"><label for="cooldown_bypass_users" title="Comma-separated usernames that skip chat/passive/summon cooldowns">Cooldown bypass users:</label><input type="text" id="cooldown_bypass_users" style="width:220px;" value="DaltonGoesFast"></div>
     <div class="row" style="margin-bottom:0.75rem;padding-bottom:0.75rem;border-bottom:1px solid var(--spd-border);">
@@ -2752,6 +2753,7 @@
           setIf('bank_ratio_auto', data.bank_ratio_auto, 0.05);
           setIf('bank_ratio_auto_member', data.bank_ratio_auto_member, 0.10);
           setIf('donation_multiplier_cap', data.donation_multiplier_cap, 4);
+          setIf('donor_points_per_cent', data.donor_points_per_cent, 10);
           setIf('reset_debounce_hours', data.reset_debounce_hours, 4);
           setIf('curse_class_kit_duration_turns', data.curse_class_kit_duration_turns, 100);
           const bypass = Array.isArray(data.cooldown_bypass_users)
@@ -2867,6 +2869,7 @@
         bank_ratio_auto: parseFloat(document.getElementById('bank_ratio_auto')?.value) || 0.05,
         bank_ratio_auto_member: parseFloat(document.getElementById('bank_ratio_auto_member')?.value) || 0.10,
         donation_multiplier_cap: parseInt(document.getElementById('donation_multiplier_cap')?.value, 10) || 4,
+        donor_points_per_cent: Math.max(1, parseInt(document.getElementById('donor_points_per_cent')?.value, 10) || 10),
         reset_debounce_hours: parseFloat(document.getElementById('reset_debounce_hours')?.value) || 4,
         cooldown_bypass_users: (document.getElementById('cooldown_bypass_users')?.value || '')
           .split(',')

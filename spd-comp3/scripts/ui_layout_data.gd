@@ -71,6 +71,12 @@ var talents_corner: int = 2
 var talents_margin_x: int = 16
 var talents_margin_y: int = 16
 
+var earnings_zone_x_px: int = 1540
+var earnings_zone_y_px: int = 120
+var earnings_zone_width_px: int = 340
+var earnings_zone_height_px: int = 0
+var earnings_zone_bottom_margin_px: int = 16
+
 var chrome_boxes: Array = []
 
 ## Vertical-window element gates (main window ignores these; uses existing global enables).
@@ -91,6 +97,7 @@ var show_nine_challenge_deaths: bool = true
 var show_viewer_counts: bool = true
 var show_starting_soon: bool = false
 var show_talents: bool = true
+var show_earnings: bool = true
 ## Vertical only: hide chat-spend badge while spend_disabled.txt exists.
 var hide_spend_when_off: bool = false
 
@@ -119,6 +126,7 @@ static func element_keys() -> PackedStringArray:
 			"viewer_counts",
 			"starting_soon",
 			"talents",
+			"earnings",
 		]
 	)
 
@@ -159,6 +167,8 @@ static func element_label(key: String) -> String:
 			return "Starting soon"
 		"talents":
 			return "Talents"
+		"earnings":
+			return "Earnings"
 		_:
 			return key
 
@@ -284,6 +294,12 @@ static func default_vertical() -> UiLayoutData:
 	L.talents_margin_x = 16
 	L.talents_margin_y = 16
 	L.show_talents = true
+	L.earnings_zone_x_px = 40
+	L.earnings_zone_y_px = 240
+	L.earnings_zone_width_px = 460
+	L.earnings_zone_height_px = 0
+	L.earnings_zone_bottom_margin_px = 16
+	L.show_earnings = true
 	L.chrome_boxes = []
 	L.scene_show = default_scene_show()
 	return L
@@ -375,6 +391,12 @@ func copy_from(other: UiLayoutData) -> void:
 	talents_margin_x = other.talents_margin_x
 	talents_margin_y = other.talents_margin_y
 	show_talents = other.show_talents
+	earnings_zone_x_px = other.earnings_zone_x_px
+	earnings_zone_y_px = other.earnings_zone_y_px
+	earnings_zone_width_px = other.earnings_zone_width_px
+	earnings_zone_height_px = other.earnings_zone_height_px
+	earnings_zone_bottom_margin_px = other.earnings_zone_bottom_margin_px
+	show_earnings = other.show_earnings
 	hide_spend_when_off = other.hide_spend_when_off
 	scene_show = {}
 	other.ensure_scene_show()
@@ -468,6 +490,12 @@ func to_remote_dict() -> Dictionary:
 		"talents_margin_x": talents_margin_x,
 		"talents_margin_y": talents_margin_y,
 		"show_talents": show_talents,
+		"earnings_zone_x_px": earnings_zone_x_px,
+		"earnings_zone_y_px": earnings_zone_y_px,
+		"earnings_zone_width_px": earnings_zone_width_px,
+		"earnings_zone_height_px": earnings_zone_height_px,
+		"earnings_zone_bottom_margin_px": earnings_zone_bottom_margin_px,
+		"show_earnings": show_earnings,
 		"hide_spend_when_off": hide_spend_when_off,
 		"scene_show": ss,
 	}
@@ -626,6 +654,18 @@ func apply_remote_dict(raw: Dictionary) -> void:
 		talents_margin_y = int(raw["talents_margin_y"])
 	if raw.has("show_talents"):
 		show_talents = bool(raw["show_talents"])
+	if raw.has("earnings_zone_x_px"):
+		earnings_zone_x_px = int(raw["earnings_zone_x_px"])
+	if raw.has("earnings_zone_y_px"):
+		earnings_zone_y_px = int(raw["earnings_zone_y_px"])
+	if raw.has("earnings_zone_width_px"):
+		earnings_zone_width_px = int(raw["earnings_zone_width_px"])
+	if raw.has("earnings_zone_height_px"):
+		earnings_zone_height_px = int(raw["earnings_zone_height_px"])
+	if raw.has("earnings_zone_bottom_margin_px"):
+		earnings_zone_bottom_margin_px = int(raw["earnings_zone_bottom_margin_px"])
+	if raw.has("show_earnings"):
+		show_earnings = bool(raw["show_earnings"])
 	if raw.has("hide_spend_when_off"):
 		hide_spend_when_off = bool(raw["hide_spend_when_off"])
 	if raw.has("scene_show") and typeof(raw["scene_show"]) == TYPE_DICTIONARY:

@@ -14,20 +14,27 @@ public class CPHInline
         string user = "";
         CPH.TryGetArg("recipientUserName", out user);
 
+        string gifter = "";
+        if (!CPH.TryGetArg("userName", out gifter) || string.IsNullOrWhiteSpace(gifter))
+            CPH.TryGetArg("gifterUserName", out gifter);
+
         string tier = "";
         CPH.TryGetArg("tier", out tier);
 
         bool isSub = ArgBool("isSubscribed");
         bool isMember = ArgBool("userIsSponsor");
 
-        WriteGiftJson(user, tier, isSub, isMember);
+        WriteGiftJson(user, gifter, tier, isSub, isMember);
         return true;
     }
 
-    void WriteGiftJson(string user, string tier, bool isSub, bool isMember)
+    void WriteGiftJson(string user, string gifter, string tier, bool isSub, bool isMember)
     {
         var sb = new StringBuilder();
         sb.Append("{");
+        sb.Append("\"platform\":\"twitch\",");
+        if (!string.IsNullOrWhiteSpace(gifter))
+            sb.Append("\"gifter\":\"").Append(JsonEsc(gifter)).Append("\",");
         sb.Append("\"username\":\"").Append(JsonEsc(user)).Append("\",");
         sb.Append("\"tier\":\"").Append(JsonEsc(tier)).Append("\",");
         sb.Append("\"isSubscribed\":").Append(isSub ? "true" : "false").Append(",");
