@@ -62,6 +62,8 @@ public class PlayAlongClient {
 		void onChatCommand(WireMessage msg);
 		void onShatterCast(WireMessage msg);
 		void onShatterState(WireMessage msg);
+		default void onRoomChat(WireMessage msg) {}
+		default void onChatState(WireMessage msg) {}
 		/**
 		 * @param everOpened false when the socket never completed open (connect
 		 *                   failed). True after any successful open this session,
@@ -359,6 +361,12 @@ public class PlayAlongClient {
 								break;
 							case "shatter_state":
 								listener.onShatterState(msg);
+								break;
+							case "room_chat":
+								listener.onRoomChat(msg);
+								break;
+							case "chat_state":
+								listener.onChatState(msg);
 								break;
 						}
 					} catch (Exception ignored) {

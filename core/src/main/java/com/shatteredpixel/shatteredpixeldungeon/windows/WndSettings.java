@@ -1002,6 +1002,7 @@ public class WndSettings extends WndTabbed {
 		RenderedTextBlock hdrPlayAlongHost;
 		CheckBox chkPlayAlongHost;
 		CheckBox chkPlayAlongRelay;
+		CheckBox chkPlayAlongRoomChat;
 		RedButton btnPlayAlongRoom;
 		RedButton btnPlayAlongAdvanced;
 		RedButton btnPlayAlongRoomName;
@@ -1146,6 +1147,7 @@ public class WndSettings extends WndTabbed {
 							if (chkPlayAlongRelay != null) chkPlayAlongRelay.checked(true);
 						}
 						com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.onHostSettingChanged(checked());
+						refreshPlayAlongRoomChatCheckbox();
 					}
 				};
 				chkPlayAlongHost.checked(SPDSettings.playAlongHostEnabled());
@@ -1157,11 +1159,26 @@ public class WndSettings extends WndTabbed {
 						super.onClick();
 						SPDSettings.playAlongRelayHost(checked());
 						com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.onRelaySettingChanged(checked());
+						refreshPlayAlongRoomChatCheckbox();
 						refreshPlayAlongStatus();
 					}
 				};
 				chkPlayAlongRelay.checked(SPDSettings.playAlongRelayHost());
 				add(chkPlayAlongRelay);
+
+				chkPlayAlongRoomChat = new CheckBox(Messages.get(this, "playalong_room_chat")) {
+					@Override
+					protected void onClick() {
+						super.onClick();
+						boolean streamRoom = com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.isConfiguredStreamRoom();
+						SPDSettings.playAlongRoomChatEnabled(streamRoom, checked());
+						if (com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.isHosting()) {
+							com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.setRoomChatEnabled(checked());
+						}
+					}
+				};
+				refreshPlayAlongRoomChatCheckbox();
+				add(chkPlayAlongRoomChat);
 
 				btnPlayAlongRoom = new RedButton(playAlongStatusLabel(), 8) {
 					@Override
@@ -1233,6 +1250,7 @@ public class WndSettings extends WndTabbed {
 								}
 								btnPlayAlongRoomName.text(playAlongRoomNameLabel());
 								com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.onRelayEndpointChanged();
+								refreshPlayAlongRoomChatCheckbox();
 								refreshPlayAlongStatus();
 							}
 						});
@@ -1260,6 +1278,7 @@ public class WndSettings extends WndTabbed {
 								}
 								btnPlayAlongToken.text(playAlongTokenLabel());
 								com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.onRelayEndpointChanged();
+								refreshPlayAlongRoomChatCheckbox();
 								refreshPlayAlongStatus();
 							}
 						});
@@ -1455,6 +1474,11 @@ public class WndSettings extends WndTabbed {
 				pos = chkPlayAlongRelay.bottom();
 			}
 
+			if (chkPlayAlongRoomChat != null) {
+				chkPlayAlongRoomChat.setRect(0, pos + GAP, width, BTN_HEIGHT);
+				pos = chkPlayAlongRoomChat.bottom();
+			}
+
 			if (btnPlayAlongRoom != null) {
 				btnPlayAlongRoom.setRect(0, pos + GAP, width, BTN_HEIGHT);
 				pos = btnPlayAlongRoom.bottom();
@@ -1515,6 +1539,15 @@ public class WndSettings extends WndTabbed {
 		private void resizePlayAlongParent() {
 			if (!(parent instanceof WndSettings)) return;
 			((WndSettings) parent).resizeToFitPlayAlong((int) width, (int) Math.ceil(height));
+		}
+
+		private void refreshPlayAlongRoomChatCheckbox() {
+			if (chkPlayAlongRoomChat == null) return;
+			boolean hosting = com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.isHosting();
+			chkPlayAlongRoomChat.checked(hosting
+					? com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.isRoomChatEnabled()
+					: SPDSettings.playAlongRoomChatEnabled(
+							com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.isConfiguredStreamRoom()));
 		}
 
 		private void refreshPlayAlongStatus() {

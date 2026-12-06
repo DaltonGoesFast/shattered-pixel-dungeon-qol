@@ -1088,6 +1088,22 @@ public class WndStreamCommands extends WndTabbed {
 			cy = btnSharedChat.bottom() + 4;
 		}
 
+		if (PlayAlongService.isHosting()) {
+			final boolean chatOn = PlayAlongService.isRoomChatEnabled();
+			RedButton btnRoomChat = new RedButton("Room Text Chat: " + (chatOn ? "ON" : "OFF"), 6) {
+				@Override
+				protected void onClick() {
+					PlayAlongService.setRoomChatEnabled(!PlayAlongService.isRoomChatEnabled());
+					rebuildAllPreservingScroll();
+				}
+			};
+			btnRoomChat.enableScrollPassthrough();
+			btnRoomChat.setRect(0, cy, WIDTH, 16);
+			btnRoomChat.textColor(chatOn ? 0x55FF55 : 0xCCCCCC);
+			content.add(btnRoomChat);
+			cy = btnRoomChat.bottom() + 4;
+		}
+
 		if (PlayAlongService.isSpectating() && PlayAlongService.isHostAliveForSpectate()
 				&& Dungeon.level != null) {
 			PlayAlongProtocol.GhostState watched = PlayAlongService.getWatchedGhost();

@@ -34,6 +34,7 @@ public class GLog {
 	public static final String NEGATIVE		= "-- ";
 	public static final String WARNING		= "** ";
 	public static final String HIGHLIGHT	= "@@ ";
+	public static final String CHAT			= "~~ ";
 
 	public static final String NEW_LINE	    = "\n";
 	
@@ -70,5 +71,16 @@ public class GLog {
 	
 	public static void h( String text, Object... args ) {
 		i( HIGHLIGHT + text, args );
+	}
+
+	public static void chat( String text, Object... args ) {
+		if (args.length > 0) {
+			text = Messages.format( text, args );
+		}
+		String entry = CHAT + text;
+		if (com.badlogic.gdx.Gdx.app != null) {
+			DeviceCompat.log( TAG, entry );
+		}
+		update.dispatch( entry );
 	}
 }

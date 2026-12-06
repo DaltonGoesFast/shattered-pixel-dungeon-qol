@@ -81,6 +81,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.secret.SecretRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
+import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongChatButton;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongGhostLayer;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongHudIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol;
@@ -218,6 +219,7 @@ public class GameScene extends PixelScene {
 	private Group mobs;
 	private PlayAlongGhostLayer playAlongGhosts;
 	private PlayAlongHudIndicator playAlongHud;
+	private PlayAlongChatButton playAlongChatBtn;
 	private SpiritCamBanner spiritCamBanner;
 	private Group floorEmitters;
 	private Group emitters;
@@ -512,6 +514,10 @@ public class GameScene extends PixelScene {
 		playAlongHud = new PlayAlongHudIndicator();
 		playAlongHud.camera = uiCamera;
 		add(playAlongHud);
+
+		playAlongChatBtn = new PlayAlongChatButton();
+		playAlongChatBtn.camera = uiCamera;
+		add(playAlongChatBtn);
 
 		float extraRight = uiCamera.width - (menuBarMaxLeft + MenuPane.WIDTH);
 		if (extraRight > 0){
@@ -1079,6 +1085,16 @@ public class GameScene extends PixelScene {
 				hudY = Math.max(hudY, danger.bottom() + 2f);
 			}
 			playAlongHud.setPos(menu.left() + MenuPane.WIDTH - playAlongHud.width(), hudY);
+		}
+		if (playAlongChatBtn != null && playAlongChatBtn.visible && menu != null) {
+			float chatY = menu.top() + 21f + 2f;
+			if (danger != null && danger.visible) {
+				chatY = Math.max(chatY, danger.bottom() + 2f);
+			}
+			if (playAlongHud != null && playAlongHud.visible) {
+				chatY = Math.max(chatY, playAlongHud.bottom() + 2f);
+			}
+			playAlongChatBtn.setPos(menu.left() + MenuPane.WIDTH - playAlongChatBtn.width(), chatY);
 		}
 		if (spiritCamBanner != null && spiritCamBanner.visible) {
 			layoutSpiritCamBanner();

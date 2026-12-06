@@ -844,6 +844,8 @@ public class SPDSettings extends GameSettings {
 	public static final String KEY_PLAY_ALONG_PORT = "play_along_port";
 	public static final String KEY_PLAY_ALONG_HOST_ENABLED = "play_along_host_enabled";
 	public static final String KEY_PLAY_ALONG_SHARED_CHAT = "play_along_shared_chat";
+	public static final String KEY_PLAY_ALONG_ROOM_CHAT = "play_along_room_chat";
+	public static final String KEY_PLAY_ALONG_STREAM_CHAT = "play_along_stream_chat";
 	public static final String KEY_PLAY_ALONG_USERNAME = "play_along_username";
 	public static final String KEY_PLAY_ALONG_ARCHIVES = "play_along_archives";
 	public static final String KEY_PLAY_ALONG_GHOST_OPACITY = "play_along_ghost_opacity";
@@ -893,6 +895,17 @@ public class SPDSettings extends GameSettings {
 
 	public static boolean playAlongSharedChat() {
 		return getBoolean( KEY_PLAY_ALONG_SHARED_CHAT, true );
+	}
+
+	public static void playAlongRoomChatEnabled( boolean isStreamRoom, boolean value ) {
+		put( isStreamRoom ? KEY_PLAY_ALONG_STREAM_CHAT : KEY_PLAY_ALONG_ROOM_CHAT, value );
+	}
+
+	public static boolean playAlongRoomChatEnabled( boolean isStreamRoom ) {
+		return getBoolean(
+				isStreamRoom ? KEY_PLAY_ALONG_STREAM_CHAT : KEY_PLAY_ALONG_ROOM_CHAT,
+				com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongChat.defaultEnabledForRoom(isStreamRoom)
+		);
 	}
 
 	public static void playAlongUsername( String value ) {
