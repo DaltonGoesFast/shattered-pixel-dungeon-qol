@@ -49,15 +49,20 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.OptionSlider;
 import com.shatteredpixel.shatteredpixeldungeon.ui.HudLayout;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
+import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Toolbar;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.utils.PlayerDebugActions;
 import com.shatteredpixel.shatteredpixeldungeon.utils.TalentAutoPlan;
 import com.watabou.input.ControllerHandler;
 import com.watabou.input.KeyBindings;
+import com.watabou.noosa.Camera;
 import com.watabou.noosa.ColorBlock;
 import com.watabou.noosa.Game;
+import com.watabou.noosa.Gizmo;
+import com.watabou.noosa.Group;
 import com.watabou.noosa.Image;
+import com.watabou.noosa.PointerArea;
 import com.watabou.noosa.NoosaScript;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.noosa.ui.Component;
@@ -103,7 +108,7 @@ public class WndSettings extends WndTabbed {
 			@Override
 			protected void select(boolean value) {
 				super.select(value);
-				qol.visible = qol.active = value;
+				showTab(qol, value);
 				if (value) last_index = 0;
 			}
 		});
@@ -117,7 +122,7 @@ public class WndSettings extends WndTabbed {
 			@Override
 			protected void select(boolean value) {
 				super.select(value);
-				vanilla.visible = vanilla.active = value;
+				showTab(vanilla, value);
 				if (value) last_index = 1;
 			}
 		});
@@ -139,7 +144,7 @@ public class WndSettings extends WndTabbed {
 				@Override
 				protected void select(boolean value) {
 					super.select(value);
-					input.visible = input.active = value;
+					showTab(input, value);
 					if (value) last_index = 2;
 				}
 			});
@@ -154,7 +159,7 @@ public class WndSettings extends WndTabbed {
 			@Override
 			protected void select(boolean value) {
 				super.select(value);
-				data.visible = data.active = value;
+				showTab(data, value);
 				if (value) last_index = 3;
 			}
 		});
@@ -168,7 +173,7 @@ public class WndSettings extends WndTabbed {
 			@Override
 			protected void select(boolean value) {
 				super.select(value);
-				advanced.visible = advanced.active = value;
+				showTab(advanced, value);
 				if (value) last_index = 4;
 			}
 		});
@@ -182,7 +187,7 @@ public class WndSettings extends WndTabbed {
 			@Override
 			protected void select(boolean value) {
 				super.select(value);
-				langs.visible = langs.active = value;
+				showTab(langs, value);
 				if (value) last_index = 5;
 			}
 
@@ -203,6 +208,17 @@ public class WndSettings extends WndTabbed {
 
 		};
 		add( langsTab );
+
+		int maxBody = (int)(PixelScene.uiCamera.height - chrome.marginVer() - tabHeight() - 8);
+		if (maxBody > 48 && height > maxBody) {
+			fitToScreen(qol, width, maxBody);
+			fitToScreen(vanilla, width, maxBody);
+			fitToScreen(input, width, maxBody);
+			fitToScreen(data, width, maxBody);
+			fitToScreen(advanced, width, maxBody);
+			fitToScreen(langs, width, maxBody);
+			height = maxBody;
+		}
 
 		resize(width, (int)Math.ceil(height));
 
@@ -234,6 +250,42 @@ public class WndSettings extends WndTabbed {
 				//do nothing
 			}
 		});
+	}
+
+	/** Hides the scroll pane too, so a closed page does not keep eating drags. */
+	private static void showTab(Component tab, boolean value) {
+		tab.visible = tab.active = value;
+		if (tab.parent instanceof ScrollPane) {
+			tab.parent.visible = tab.parent.active = value;
+		}
+	}
+
+	/** Keeps the tab row on screen. Pages taller than the phone scroll inside the window. */
+	private void fitToScreen(Component tab, int width, int maxBody) {
+		if (tab.parent == null || tab.height() <= maxBody) return;
+		boolean wasVisible = tab.visible;
+		remove(tab);
+		ScrollPane pane = new ScrollPane(tab) {
+			@Override
+			protected void createChildren() {
+				super.createChildren();
+				controller.blockLevel = PointerArea.NEVER_BLOCK;
+			}
+		};
+		pane.setSize(width, maxBody);
+		add(pane);
+		bindScrollCamera(tab, tab.camera);
+		showTab(tab, wasVisible);
+	}
+
+	private static void bindScrollCamera(Gizmo g, Camera cam) {
+		if (g == null || cam == null) return;
+		g.camera = cam;
+		if (g instanceof Group) {
+			for (Gizmo child : ((Group) g).membersArray()) {
+				bindScrollCamera(child, cam);
+			}
+		}
 	}
 
 	/** Display, interface, and audio. Each section's height is its bottom edge in camera space. */
