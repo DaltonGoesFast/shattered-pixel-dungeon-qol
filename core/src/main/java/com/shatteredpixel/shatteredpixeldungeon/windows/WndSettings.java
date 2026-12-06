@@ -210,17 +210,21 @@ public class WndSettings extends WndTabbed {
 		add( langsTab );
 
 		int maxBody = (int)(PixelScene.uiCamera.height - chrome.marginVer() - tabHeight() - 8);
-		if (maxBody > 48 && height > maxBody) {
+		boolean scroll = maxBody > 48 && height > maxBody;
+		if (scroll) height = maxBody;
+
+		resize(width, (int)Math.ceil(height));
+
+		// Size the window first. Laying a scroll camera out before it is on screen
+		// gives Android a negative glScissor at max UI scale and the process dies.
+		if (scroll) {
 			fitToScreen(qol, width, maxBody);
 			fitToScreen(vanilla, width, maxBody);
 			fitToScreen(input, width, maxBody);
 			fitToScreen(data, width, maxBody);
 			fitToScreen(advanced, width, maxBody);
 			fitToScreen(langs, width, maxBody);
-			height = maxBody;
 		}
-
-		resize(width, (int)Math.ceil(height));
 
 		layoutTabs();
 
@@ -272,8 +276,8 @@ public class WndSettings extends WndTabbed {
 				controller.blockLevel = PointerArea.NEVER_BLOCK;
 			}
 		};
-		pane.setSize(width, maxBody);
 		add(pane);
+		pane.setSize(width, maxBody);
 		bindScrollCamera(tab, tab.camera);
 		showTab(tab, wasVisible);
 	}

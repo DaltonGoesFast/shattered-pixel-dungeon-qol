@@ -33,6 +33,7 @@ public class Mod_Changes {
 
 	public static void addAllChanges( ArrayList<ChangeInfo> changeInfos ){
 		addOverview(changeInfos);
+		add_v4_0_3_QoL_39(changeInfos);
 		add_v4_0_3_QoL_38(changeInfos);
 		add_v4_0_3_QoL_37(changeInfos);
 		add_v4_0_3_QoL_36(changeInfos);
@@ -111,6 +112,20 @@ public class Mod_Changes {
 		changes.addButton( new ChangeButton(Icons.get(Icons.COMPASS), "Spirit Cam",
 				"**-** Follow button sits on the left so it stays clear of the top-right menu\n" +
 				"**-** Spectators keep a sight cone around the watched player"));
+	}
+
+	private static void add_v4_0_3_QoL_39( ArrayList<ChangeInfo> changeInfos ) {
+		ChangeInfo changes = new ChangeInfo("4.0.3-QoL-39", true, "");
+		changes.hardlight(Window.TITLE_COLOR);
+		changeInfos.add(changes);
+
+		changes = new ChangeInfo(Messages.get(ChangesScene.class, "changes"), false, null);
+		changes.hardlight(CharSprite.WARNING);
+		changeInfos.add(changes);
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.PREFS), "Settings Crash",
+				"**-** Settings no longer crashes at maximum UI scale\n" +
+				"**-** Long pages still scroll, with the tab row kept on screen"));
 	}
 
 	private static void add_v4_0_3_QoL_38( ArrayList<ChangeInfo> changeInfos ) {
