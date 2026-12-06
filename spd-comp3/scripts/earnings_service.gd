@@ -148,19 +148,23 @@ func _find_op_index(ops: Array, op_id: String) -> int:
 	return -1
 
 
-func _enqueue_post(path: String, payload: Dictionary, applied_locally: bool = true) -> void:
+func _enqueue_post(path: String, payload: Dictionary, applied_locally: bool = true, local_cents: int = 0) -> void:
 	_ensure_local_month()
 	var body: Dictionary = payload.duplicate(true)
 	var op_id := _make_op_id()
 	body["client_op_id"] = op_id
-	if path == "/api/earnings/event" and not body.has("month"):
-		body["month"] = EarningsState.current_month_key()
+	if path == "/api/earnings/event":
+		if not body.has("month"):
+			body["month"] = EarningsState.current_month_key()
+		if not body.has("event_ts"):
+			body["event_ts"] = Time.get_unix_time_from_system()
 	var ops := _pending_ops()
 	ops.append({
 		"id": op_id,
 		"path": path,
 		"payload": body,
 		"applied_locally": applied_locally,
+		"local_cents": local_cents,
 	})
 	_local_ledger["pending_ops"] = ops
 	_save_local_ledger()
@@ -232,11 +236,12 @@ func _on_post_done(
 					var pl_var: Variant = item.get("payload", {})
 					if typeof(pl_var) == TYPE_DICTIONARY:
 						var pl: Dictionary = pl_var
+						var ev_cents := int(pl.get("cents", item.get("local_cents", 0)))
 						_record_local_event(
 							str(pl.get("platform", "youtube")),
 							str(pl.get("kind", "")),
 							str(pl.get("username", "")),
-							int(pl.get("cents", 0))
+							ev_cents
 						)
 					item["applied_locally"] = true
 					ops[idx] = item
@@ -262,9 +267,13 @@ func set_goal_cents(cents: int) -> void:
 
 
 func sync_pricing_to_server() -> void:
+	_ensure_local_month()
+	var pricing := _pricing_dict()
+	_local_ledger["pricing"] = pricing
+	_save_local_ledger()
 	_enqueue_post("/api/earnings", {
 		"goal_cents": maxi(0, CompanionConfig.earnings_goal_cents),
-		"pricing": _pricing_dict(),
+		"pricing": pricing,
 	}, true)
 
 
@@ -354,13 +363,14 @@ func _on_ui_event(data: Dictionary) -> void:
 		"platform": norm_plat,
 		"kind": norm_kind,
 		"username": user,
-		"cents": cents,
 		"currency": cur,
 		"count": count,
 		"paid_months": paid_months,
 		"tier": tier,
 		"source": "udp",
 	}
+	if _has_explicit_money(data, norm_kind):
+		payload["cents"] = cents
 	if not amt_str.is_empty():
 		payload["raw_amount"] = amt_str
 	if not micro_raw.is_empty():
@@ -371,7 +381,19 @@ func _on_ui_event(data: Dictionary) -> void:
 		_record_local_event(norm_plat, norm_kind, user, cents)
 		EarningsState.apply_payload(_local_snapshot(), false)
 
-	_enqueue_post("/api/earnings/event", payload, apply_now)
+	_enqueue_post("/api/earnings/event", payload, apply_now, cents)
+
+
+func _has_explicit_money(data: Dictionary, kind: String) -> bool:
+	if data.has("cents") and int(data.get("cents", 0)) > 0:
+		return true
+	var micro_raw := str(data.get("micro_amount", data.get("microAmount", ""))).strip_edges()
+	if not micro_raw.is_empty() and int(micro_raw) > 0:
+		return true
+	if kind == "cheer" and data.has("bits") and int(data.get("bits", 0)) > 0:
+		return true
+	var amt_str := str(data.get("amount", data.get("value", ""))).strip_edges()
+	return not amt_str.is_empty()
 
 
 func _detect_currency_from_event(data: Dictionary) -> String:
@@ -486,17 +508,20 @@ static func parse_currency_string_to_cents(raw_amount: String, currency_hint: St
 
 func _price_cents_for_event(kind: String, platform: String, tier: String, count: int) -> int:
 	var n := maxi(1, count)
+	var srv_pricing_var: Variant = _local_ledger.get("pricing", {})
+	var srv_pricing: Dictionary = srv_pricing_var if typeof(srv_pricing_var) == TYPE_DICTIONARY else {}
 	if kind == "membership" or kind == "gifted_membership" or (platform == "youtube" and (kind == "sub" or kind == "gifted_subs")):
-		return maxi(0, CompanionConfig.earnings_yt_membership_cents) * n
+		var yt_cents := int(srv_pricing.get("youtube_membership_cents", CompanionConfig.earnings_yt_membership_cents))
+		return maxi(0, yt_cents) * n
 	if kind == "sub" or kind == "gifted_subs":
 		var t := tier.strip_edges().to_lower()
 		if t.contains("3") or t == "3000":
-			return maxi(0, CompanionConfig.earnings_tw_sub_t3_cents) * n
+			return maxi(0, int(srv_pricing.get("twitch_sub_tier3_cents", CompanionConfig.earnings_tw_sub_t3_cents))) * n
 		if t.contains("2") or t == "2000":
-			return maxi(0, CompanionConfig.earnings_tw_sub_t2_cents) * n
+			return maxi(0, int(srv_pricing.get("twitch_sub_tier2_cents", CompanionConfig.earnings_tw_sub_t2_cents))) * n
 		if t.contains("prime"):
-			return maxi(0, CompanionConfig.earnings_tw_sub_prime_cents) * n
-		return maxi(0, CompanionConfig.earnings_tw_sub_t1_cents) * n
+			return maxi(0, int(srv_pricing.get("twitch_sub_prime_cents", CompanionConfig.earnings_tw_sub_prime_cents))) * n
+		return maxi(0, int(srv_pricing.get("twitch_sub_tier1_cents", CompanionConfig.earnings_tw_sub_t1_cents))) * n
 	return 0
 
 
@@ -627,6 +652,8 @@ func _sync_local_from_server(payload: Dictionary) -> void:
 	_local_ledger["active_month"] = ym
 	if payload.has("goal_cents"):
 		_local_ledger["goal_cents"] = maxi(0, int(payload.get("goal_cents", 0)))
+	if payload.has("pricing") and typeof(payload.get("pricing")) == TYPE_DICTIONARY:
+		_local_ledger["pricing"] = (payload.get("pricing") as Dictionary).duplicate(true)
 	_local_ledger["months"] = months
 	if typeof(_local_ledger.get("pending_ops", [])) != TYPE_ARRAY:
 		_local_ledger["pending_ops"] = []

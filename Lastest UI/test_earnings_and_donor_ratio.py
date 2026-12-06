@@ -549,6 +549,153 @@ def test_multi_month_subs_use_paid_months_not_streak(_tmp: str) -> None:
     assert r3.get_json()["twitch_cents"] == 3 * 999
 
 
+@_with_temp_env
+def test_remote_price_change_sub_and_gift_dedupe(_tmp: str) -> None:
+    client = srv.app.test_client()
+
+    # Update Flask Tier 1 sub price remotely (e.g. F2 or remote web settings panel -> $5.99)
+    r_cfg = client.post("/api/earnings", json={"pricing": {"twitch_sub_tier1_cents": 599}})
+    assert r_cfg.status_code == 200 and r_cfg.get_json()["pricing"]["twitch_sub_tier1_cents"] == 599
+
+    # Case A: Companion omits cents on tier-priced UDP event -> Flask uses 599 and dedupes with HTTP
+    r_http = client.post("/api/donation/subscription", json={
+        "platform": "twitch",
+        "username": "RemoteFanA",
+        "tier": "Tier 1",
+    })
+    assert r_http.status_code == 200 and r_http.get_json()["twitch_cents"] == 599
+    r_udp = client.post("/api/earnings/event", json={
+        "platform": "twitch",
+        "kind": "sub",
+        "username": "RemoteFanA",
+        "tier": "Tier 1",
+        "source": "udp",
+    })
+    assert r_udp.status_code == 200
+    assert r_udp.get_json()["deduped"] is True
+    assert r_udp.get_json()["twitch_cents"] == 599
+
+    # Case B1: Stale companion UDP arrives FIRST with old 499 cents, HTTP follows with 599 -> merges & converges to 599
+    client.post("/api/earnings/reset", json={})
+    r_stale_udp = client.post("/api/earnings/event", json={
+        "platform": "twitch",
+        "kind": "sub",
+        "username": "RemoteFanB",
+        "tier": "Tier 1",
+        "cents": 499,
+        "source": "udp",
+    })
+    assert r_stale_udp.status_code == 200 and r_stale_udp.get_json()["twitch_cents"] == 499
+    r_http_b = client.post("/api/donation/subscription", json={
+        "platform": "twitch",
+        "username": "RemoteFanB",
+        "tier": "Tier 1",
+    })
+    assert r_http_b.status_code == 200
+    assert r_http_b.get_json()["deduped"] is True
+    assert r_http_b.get_json()["twitch_cents"] == 599
+
+    # Case B2: HTTP arrives FIRST (599), stale companion UDP arrives SECOND (cents=499) -> dedupes, stays 599
+    client.post("/api/earnings/reset", json={})
+    client.post("/api/donation/subscription", json={
+        "platform": "twitch",
+        "username": "RemoteFanC",
+        "tier": "Tier 1",
+    })
+    r_stale_udp2 = client.post("/api/earnings/event", json={
+        "platform": "twitch",
+        "kind": "sub",
+        "username": "RemoteFanC",
+        "tier": "Tier 1",
+        "cents": 499,
+        "source": "udp",
+    })
+    assert r_stale_udp2.status_code == 200
+    assert r_stale_udp2.get_json()["deduped"] is True
+    assert r_stale_udp2.get_json()["twitch_cents"] == 599
+
+    # Mixed tiers STILL do not merge even under updated pricing (Tier 1 599 + Tier 3 2499 = 3098)
+    r_t3 = client.post("/api/donation/subscription", json={
+        "platform": "twitch",
+        "username": "RemoteFanC",
+        "tier": "Tier 3",
+    })
+    assert r_t3.status_code == 200
+    assert r_t3.get_json()["deduped"] is False
+    assert r_t3.get_json()["twitch_cents"] == 599 + 2499
+
+
+@_with_temp_env
+def test_delayed_pending_ops_udp_replay_dedupes_via_event_ts(_tmp: str) -> None:
+    t0 = 1_796_560_000.0
+
+    # t=1000: HTTP $5 Super Chat for Alice + later Bob $2 Super Chat at t=1040
+    s1 = et.record_event("youtube", "superchat", "Alice", cents=500, source="http", now_ts=t0)
+    assert s1["total_cents"] == 500
+    s2 = et.record_event("youtube", "superchat", "Bob", cents=200, source="http", now_ts=t0 + 40.0)
+    assert s2["total_cents"] == 700
+
+    # t=1120 (2 minutes later): Delayed pending_ops UDP replay for Alice $5 arrives with event_ts=t0+0.5
+    s_delayed = et.record_event(
+        "youtube",
+        "superchat",
+        "Alice",
+        cents=500,
+        source="udp",
+        now_ts=t0 + 120.0,
+        event_ts=t0 + 0.5,
+    )
+    assert s_delayed["deduped"] is True
+    assert s_delayed["total_cents"] == 700
+
+    # Same delayed replay protection for Twitch 5-sub gift bomb arriving 2 minutes late
+    et.reset_month(now_ts=t0 + 200.0)
+    et.record_event("twitch", "gifted_subs", "BombUser", count=5, source="http", now_ts=t0 + 200.0)
+    et.record_event("twitch", "cheer", "SomeoneElse", cents=100, source="http", now_ts=t0 + 250.0)
+    g_delayed = et.record_event(
+        "twitch",
+        "gifted_subs",
+        "BombUser",
+        count=5,
+        source="udp",
+        now_ts=t0 + 320.0,
+        event_ts=t0 + 201.0,
+    )
+    assert g_delayed["deduped"] is True
+    assert g_delayed["total_cents"] == 2495 + 100
+
+    # A genuinely NEW $5 Super Chat from Alice at t=1120 (event_ts=t0+120) IS counted
+    s_new = et.record_event(
+        "youtube",
+        "superchat",
+        "Alice",
+        cents=500,
+        source="udp",
+        now_ts=t0 + 330.0,
+        event_ts=t0 + 330.0,
+    )
+    assert s_new["deduped"] is False
+    assert s_new["total_cents"] == 2495 + 100 + 500
+
+    # Also verify Flask /api/earnings/event forwards event_ts end-to-end
+    client = srv.app.test_client()
+    client.post("/api/earnings/reset", json={})
+    import time as _time
+    orig_t = _time.time()
+    et.record_event("youtube", "superchat", "HttpFirst", cents=800, source="http", now_ts=orig_t - 90.0)
+    r_api_delayed = client.post("/api/earnings/event", json={
+        "platform": "youtube",
+        "kind": "superchat",
+        "username": "HttpFirst",
+        "cents": 800,
+        "source": "udp",
+        "event_ts": orig_t - 89.0,
+    })
+    assert r_api_delayed.status_code == 200
+    assert r_api_delayed.get_json()["deduped"] is True
+    assert r_api_delayed.get_json()["total_cents"] == 800
+
+
 def main() -> int:
     tests = [
         test_donor_points_1_to_10_rates,
@@ -564,6 +711,8 @@ def main() -> int:
         test_plain_subscription_endpoint_and_dedupe,
         test_mixed_tier_gifts_and_subs_within_20s,
         test_multi_month_subs_use_paid_months_not_streak,
+        test_remote_price_change_sub_and_gift_dedupe,
+        test_delayed_pending_ops_udp_replay_dedupes_via_event_ts,
     ]
     failed = 0
     for fn in tests:

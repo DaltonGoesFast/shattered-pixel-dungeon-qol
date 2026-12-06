@@ -524,15 +524,22 @@ def _tiers_and_prices_compatible(
     norm_kind: str,
     tier: str,
     unit_cents: int,
+    paid_months: int,
     ev: dict[str, Any],
 ) -> bool:
-    """Return True if two sub/gift events share compatible tier and per-unit price."""
-    ev_c = max(1, int(ev.get("count") or 1))
-    ev_unit_cents = int(round(int(ev.get("cents") or 0) / float(ev_c)))
+    """Return True if two sub/gift events share compatible tier/months (or price if tier is absent)."""
+    in_pm = max(1, int(paid_months or 1))
+    ev_pm = max(1, int(ev.get("paid_months") or 1))
+    if in_pm != ev_pm:
+        return False
+    if norm_platform == "youtube" or norm_kind in ("membership", "gifted_membership"):
+        return True
     in_tier = _normalize_tier(tier, norm_platform, norm_kind)
     ev_tier = _normalize_tier(str(ev.get("tier") or ""), norm_platform, norm_kind)
-    if in_tier and ev_tier and in_tier != ev_tier:
-        return False
+    if in_tier and ev_tier:
+        return in_tier == ev_tier
+    ev_c = max(1, int(ev.get("count") or 1))
+    ev_unit_cents = int(round(int(ev.get("cents") or 0) / float(ev_c)))
     return abs(unit_cents - ev_unit_cents) <= 1
 
 
@@ -543,6 +550,7 @@ def _amounts_compatible_for_dedupe(
     resolved_currency: str,
     resolved_native_cents: Optional[int],
     tier: str,
+    paid_months: int,
     ev: dict[str, Any],
 ) -> bool:
     """Return True if two events represent compatible amounts/tiers for cross-source merging."""
@@ -558,7 +566,7 @@ def _amounts_compatible_for_dedupe(
             return abs(int(resolved_native_cents) - int(old_native)) <= 1
         return abs(resolved_cents - old_cents) <= 1
     if norm_kind in ("sub", "membership"):
-        return _tiers_and_prices_compatible(norm_platform, norm_kind, tier, resolved_cents, ev)
+        return _tiers_and_prices_compatible(norm_platform, norm_kind, tier, resolved_cents, paid_months, ev)
     return abs(resolved_cents - old_cents) <= 1
 
 
@@ -636,8 +644,17 @@ def record_event(
     now_ts: Optional[float] = None,
     client_op_id: str = "",
     paid_months: int = 1,
+    event_ts: Optional[float] = None,
 ) -> dict[str, Any]:
-    ts = float(now_ts if now_ts is not None else time.time())
+    now = float(now_ts if now_ts is not None else time.time())
+    ev_ts_effective = now
+    if event_ts is not None:
+        try:
+            parsed_ev_ts = float(event_ts)
+            if 0.0 < parsed_ev_ts <= now + 300.0:
+                ev_ts_effective = parsed_ev_ts
+        except (TypeError, ValueError):
+            pass
     op_id = str(client_op_id or "").strip()[:128]
     src = str(source or "http").strip().lower()
     if src not in ("http", "udp", "manual"):
@@ -665,7 +682,7 @@ def record_event(
     resolved_native_cents = _extract_native_minor_units(raw_amount, micro_amount)
 
     with _earnings_lock:
-        state = _load_state_unlocked(ts)
+        state = _load_state_unlocked(now)
         target_month = normalize_month_key(month, state["active_month"]) if month else state["active_month"]
         if op_id and op_id in state["processed_client_ops"]:
             return _build_snapshot(
@@ -716,17 +733,20 @@ def record_event(
                 cov_field = "http_covered" if src == "http" else "udp_covered"
                 remaining = ev_count
                 claimed = 0
+                gift_delta_total = 0
                 for ev in bucket["events"]:
                     if remaining <= 0:
                         break
                     ev_ts = float(ev.get("ts") or 0.0)
-                    if abs(ts - ev_ts) > DEDUPE_WINDOW_SEC:
+                    if abs(ev_ts_effective - ev_ts) > DEDUPE_WINDOW_SEC:
                         continue
                     if ev.get("user_key") != user_key:
                         continue
                     if ev.get("dedupe_bucket") != dedupe_key:
                         continue
-                    if not _tiers_and_prices_compatible(norm_platform, norm_kind, tier, in_unit_cents, ev):
+                    if not _tiers_and_prices_compatible(
+                        norm_platform, norm_kind, tier, in_unit_cents, ev_paid_months, ev
+                    ):
                         continue
                     ev_c = max(1, int(ev.get("count") or 1))
                     merged_sources = ev.get("merged_sources")
@@ -738,20 +758,30 @@ def record_event(
                         continue
                     avail = ev_c - cur_cov
                     take = min(remaining, avail)
+                    if src == "http" and str(ev.get("source") or "") == "udp" and in_unit_cents > 0:
+                        ev_unit_cents = int(round(int(ev.get("cents") or 0) / float(ev_c)))
+                        if in_unit_cents != ev_unit_cents:
+                            delta_part = (in_unit_cents - ev_unit_cents) * take
+                            ev["cents"] = max(0, int(ev.get("cents") or 0) + delta_part)
+                            gift_delta_total += delta_part
                     ev[cov_field] = cur_cov + take
                     if ev[cov_field] >= ev_c and src not in merged_sources:
                         merged_sources.append(src)
                     remaining -= take
                     claimed += take
 
+                if gift_delta_total != 0:
+                    _apply_month_delta(bucket, norm_platform, gift_delta_total)
+                    _apply_donor_delta(bucket, clean_user, norm_platform, gift_delta_total, add_event=0)
+
                 if remaining == 0:
                     _record_client_op(state, op_id)
-                    state["updated_at"] = ts
+                    state["updated_at"] = now
                     _save_state_unlocked(state)
                     return _build_snapshot(
                         state,
                         month=target_month,
-                        extra={"deduped": True, "added_cents": 0},
+                        extra={"deduped": True, "added_cents": gift_delta_total},
                     )
 
                 added_cents = (
@@ -768,7 +798,7 @@ def record_event(
                     add_event=1 if claimed == 0 else 0,
                 )
                 gift_entry: dict[str, Any] = {
-                    "ts": ts,
+                    "ts": ev_ts_effective,
                     "platform": norm_platform,
                     "kind": norm_kind,
                     "dedupe_bucket": dedupe_key,
@@ -790,19 +820,17 @@ def record_event(
                 if len(bucket["events"]) > MAX_EVENTS_PER_MONTH:
                     bucket["events"] = bucket["events"][-MAX_EVENTS_PER_MONTH:]
                 _record_client_op(state, op_id)
-                state["updated_at"] = ts
+                state["updated_at"] = now
                 _save_state_unlocked(state)
                 return _build_snapshot(
                     state,
                     month=target_month,
-                    extra={"deduped": claimed > 0, "added_cents": added_cents},
+                    extra={"deduped": claimed > 0, "added_cents": added_cents + gift_delta_total},
                 )
 
             for ev in reversed(bucket["events"]):
                 ev_ts = float(ev.get("ts") or 0.0)
-                if ts - ev_ts > DEDUPE_WINDOW_SEC:
-                    break
-                if ev_ts - ts > DEDUPE_WINDOW_SEC:
+                if abs(ev_ts_effective - ev_ts) > DEDUPE_WINDOW_SEC:
                     continue
                 if ev.get("user_key") != user_key:
                     continue
@@ -821,6 +849,7 @@ def record_event(
                     resolved_currency,
                     resolved_native_cents,
                     tier,
+                    ev_paid_months,
                     ev,
                 ):
                     continue
@@ -829,17 +858,23 @@ def record_event(
                 merged_sources.append(src)
                 old_cents = int(ev.get("cents") or 0)
                 delta = 0
-                if src == "http" and norm_kind == "superchat" and resolved_cents > 0 and resolved_cents != old_cents:
+                if (
+                    src == "http"
+                    and norm_kind in ("superchat", "sub", "membership")
+                    and resolved_cents > 0
+                    and resolved_cents != old_cents
+                ):
                     delta = resolved_cents - old_cents
                     ev["cents"] = resolved_cents
-                    ev["currency"] = resolved_currency
+                    if norm_kind == "superchat":
+                        ev["currency"] = resolved_currency
                 if norm_kind == "superchat" and resolved_native_cents is not None:
                     ev["native_cents"] = resolved_native_cents
                 if delta != 0:
                     _apply_month_delta(bucket, norm_platform, delta)
                     _apply_donor_delta(bucket, clean_user, norm_platform, delta, add_event=0)
                 _record_client_op(state, op_id)
-                state["updated_at"] = ts
+                state["updated_at"] = now
                 _save_state_unlocked(state)
                 return _build_snapshot(
                     state,
@@ -850,7 +885,7 @@ def record_event(
         _apply_month_delta(bucket, norm_platform, resolved_cents)
         _apply_donor_delta(bucket, clean_user, norm_platform, resolved_cents, add_event=1)
         ev_entry: dict[str, Any] = {
-            "ts": ts,
+            "ts": ev_ts_effective,
             "platform": norm_platform,
             "kind": norm_kind,
             "dedupe_bucket": dedupe_key,
@@ -873,7 +908,7 @@ def record_event(
         if len(bucket["events"]) > MAX_EVENTS_PER_MONTH:
             bucket["events"] = bucket["events"][-MAX_EVENTS_PER_MONTH:]
         _record_client_op(state, op_id)
-        state["updated_at"] = ts
+        state["updated_at"] = now
         _save_state_unlocked(state)
         return _build_snapshot(
             state,

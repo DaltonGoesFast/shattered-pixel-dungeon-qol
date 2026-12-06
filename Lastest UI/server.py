@@ -4417,6 +4417,12 @@ def earnings_event_api():
             cents_val = int(round(float(usd_raw) * 100))
         if cents_val is None and body.get('bits') is not None:
             cents_val = int(body.get('bits') or 0)
+        event_ts_raw = body.get('event_ts')
+        event_ts_val = (
+            float(event_ts_raw)
+            if event_ts_raw is not None and str(event_ts_raw).strip() != ''
+            else None
+        )
         snap = earnings_tracker.record_event(
             platform=str(body.get('platform') or ''),
             kind=str(body.get('kind') or body.get('ui') or ''),
@@ -4431,6 +4437,7 @@ def earnings_event_api():
             month=body.get('month') or None,
             client_op_id=str(body.get('client_op_id') or ''),
             paid_months=_parse_paid_months(body),
+            event_ts=event_ts_val,
         )
         return jsonify(snap)
     except (ValueError, TypeError) as e:
