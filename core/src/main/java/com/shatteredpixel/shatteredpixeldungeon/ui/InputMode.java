@@ -48,6 +48,12 @@ public class InputMode {
 	private static boolean hybridPointerEnabled = false;
 	private static boolean initialized = false;
 
+	public static boolean isKeyboardNavFallbackKey(int keyCode) {
+		return keyCode == Input.Keys.M
+				|| keyCode == Input.Keys.V
+				|| keyCode == Input.Keys.NUMPAD_ENTER;
+	}
+
 	public static void init() {
 		if (initialized) return;
 		initialized = true;
@@ -62,6 +68,7 @@ public class InputMode {
 		ControllerHandler.onControllerActivity = () -> {
 			lastDevice = Device.CONTROLLER;
 		};
+		KeyBindings.setExtraBoundKeyFilter(keyCode -> SPDSettings.keyboardNav() && isKeyboardNavFallbackKey(keyCode));
 	}
 
 	public static boolean isFocusNavigationActive() {
@@ -186,7 +193,7 @@ public class InputMode {
 		if (action == SPDAction.CURSOR_MODE) {
 			return true;
 		}
-		if (event.code == Input.Keys.V && action == SPDAction.NONE && SPDSettings.keyboardNav()) {
+		if (event.code == Input.Keys.V && action == SPDAction.NONE) {
 			return true;
 		}
 		if (ControllerHandler.icControllerKey(event.code) && isNativeController()

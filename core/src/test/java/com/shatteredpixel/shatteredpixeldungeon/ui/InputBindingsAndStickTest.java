@@ -10,6 +10,7 @@ import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.TileCursor;
 import com.watabou.input.ControllerHandler;
 import com.watabou.input.GameAction;
+import com.watabou.input.InputHandler;
 import com.watabou.input.KeyBindings;
 import com.watabou.input.KeyEvent;
 import com.watabou.utils.Point;
@@ -17,6 +18,7 @@ import com.watabou.utils.Signal;
 
 import org.junit.Test;
 
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 
@@ -169,6 +171,73 @@ public class InputBindingsAndStickTest {
 			assertNotNull(ControllerHandler.customButtonName(Input.Keys.DPAD_UP + ControllerHandler.DPAD_KEY_OFFSET));
 		} finally {
 			ControllerHandler.lastUsedType = prev;
+		}
+	}
+
+	@Test
+	public void inputHandlerGateDropsFallbackKeysWhenNavOffAndPassesThemWhenNavOn() {
+		Input stubInput = (Input) Proxy.newProxyInstance(
+				Input.class.getClassLoader(),
+				new Class<?>[]{Input.class},
+				(proxy, method, args) -> {
+					Class<?> ret = method.getReturnType();
+					if (ret == boolean.class) return false;
+					if (ret == int.class) return 0;
+					if (ret == float.class) return 0f;
+					if (ret == long.class) return 0L;
+					return null;
+				});
+		InputHandler handler = new InputHandler(stubInput);
+		LinkedHashMap<Integer, GameAction> prevBindings = KeyBindings.getAllBindings();
+		KeyBindings.setAllBindings(SPDAction.getDefaults());
+		KeyEvent.processKeyEvents();
+
+		ArrayList<KeyEvent> observed = new ArrayList<>();
+		Signal.Listener<KeyEvent> listener = event -> {
+			observed.add(event);
+			return false;
+		};
+		KeyEvent.addKeyListener(listener);
+		try {
+			// When keyboard nav is off (no extra bound filter), unbound M/V/NUMPAD_ENTER must be dropped
+			KeyBindings.setExtraBoundKeyFilter(null);
+			assertFalse(handler.keyDown(Input.Keys.M));
+			assertFalse(handler.keyUp(Input.Keys.M));
+			assertFalse(handler.keyDown(Input.Keys.V));
+			assertFalse(handler.keyUp(Input.Keys.V));
+			assertFalse(handler.keyDown(Input.Keys.NUMPAD_ENTER));
+			assertFalse(handler.keyUp(Input.Keys.NUMPAD_ENTER));
+			KeyEvent.processKeyEvents();
+			assertTrue(observed.isEmpty());
+
+			// When keyboard nav filter is active, M/V/NUMPAD_ENTER pass InputHandler and resolve cleanly
+			KeyBindings.setExtraBoundKeyFilter(InputMode::isKeyboardNavFallbackKey);
+			assertTrue(handler.keyDown(Input.Keys.M));
+			assertTrue(handler.keyUp(Input.Keys.M));
+			assertTrue(handler.keyDown(Input.Keys.V));
+			assertTrue(handler.keyUp(Input.Keys.V));
+			assertTrue(handler.keyDown(Input.Keys.NUMPAD_ENTER));
+			assertTrue(handler.keyUp(Input.Keys.NUMPAD_ENTER));
+			KeyEvent.processKeyEvents();
+			assertEquals(6, observed.size());
+			assertTrue(InputMode.isSecondaryAction(observed.get(1)));
+			assertTrue(InputMode.isCursorModeAction(observed.get(3)));
+			assertTrue(InputMode.isConfirmAction(observed.get(5), true));
+
+			// Custom user binding on M takes precedence over secondary fallback
+			observed.clear();
+			LinkedHashMap<Integer, GameAction> custom = SPDAction.getDefaults();
+			custom.put(Input.Keys.M, SPDAction.REST);
+			KeyBindings.setAllBindings(custom);
+			assertTrue(handler.keyUp(Input.Keys.M));
+			KeyEvent.processKeyEvents();
+			assertEquals(1, observed.size());
+			assertFalse(InputMode.isSecondaryAction(observed.get(0)));
+		} finally {
+			KeyBindings.setExtraBoundKeyFilter(null);
+			KeyEvent.removeKeyListener(listener);
+			KeyBindings.setAllBindings(prevBindings);
+			KeyEvent.processKeyEvents();
 		}
 	}
 }

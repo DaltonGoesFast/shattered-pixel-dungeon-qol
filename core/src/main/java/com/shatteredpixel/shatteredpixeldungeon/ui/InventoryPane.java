@@ -66,6 +66,7 @@ public class InventoryPane extends Component {
 
 	//used to prevent clicks through the BG normally, or to cancel selectors if they're enabled
 	private PointerArea blocker;
+	private Signal.Listener<KeyEvent> keyBlocker;
 
 	private boolean kbFocused = false;
 
@@ -109,6 +110,7 @@ public class InventoryPane extends Component {
 
 	@Override
 	public synchronized void destroy() {
+		KeyEvent.removeKeyListener(keyBlocker);
 		super.destroy();
 		if (instance == this) instance = null;
 	}
@@ -140,6 +142,26 @@ public class InventoryPane extends Component {
 		};
 		blocker.target = bg; //targets bg when there is no selector, otherwise targets itself
 		add (blocker);
+
+		keyBlocker = new Signal.Listener<KeyEvent>(){
+			@Override
+			public boolean onSignal(KeyEvent keyEvent) {
+				if (keyEvent.pressed && isSelecting() && InventoryPane.this.visible
+						&& KeyBindings.getActionForKey(keyEvent) != SPDAction.BAG_1
+						&& KeyBindings.getActionForKey(keyEvent) != SPDAction.BAG_2
+						&& KeyBindings.getActionForKey(keyEvent) != SPDAction.BAG_3
+						&& KeyBindings.getActionForKey(keyEvent) != SPDAction.BAG_4
+						&& KeyBindings.getActionForKey(keyEvent) != SPDAction.BAG_5){
+					//any windows opened as a consequence of this should be centered on the inventory
+					GameScene.centerNextWndOnInvPane();
+					selector.onSelect(null);
+					selector = null;
+					updateInventory();
+					return true;
+				}
+				return false;
+			}
+		};
 
 		equipped = new ArrayList<>();
 		for (int i = 0; i < 5; i++){
@@ -298,8 +320,10 @@ public class InventoryPane extends Component {
 	public void updateInventory(){
 		if (selector == null){
 			blocker.target = bg;
+			KeyEvent.removeKeyListener(keyBlocker);
 		} else {
 			blocker.target = blocker;
+			KeyEvent.addKeyListener(keyBlocker);
 		}
 
 		Belongings stuff = Dungeon.hero.belongings;

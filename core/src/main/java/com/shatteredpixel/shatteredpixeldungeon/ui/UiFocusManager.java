@@ -64,7 +64,6 @@ public class UiFocusManager {
 	private static boolean sliderGrabbed = false;
 	private static boolean needsRefocus = true;
 
-	private static int swallowedCancelKey = -1;
 	private static ScrollPane trackedScrollPane = null;
 	private static float lastScrollX = Float.NaN;
 	private static float lastScrollY = Float.NaN;
@@ -168,12 +167,7 @@ public class UiFocusManager {
 			}
 		}
 
-		if (shouldYieldAll()) return false;
-
-		if (!event.pressed && swallowedCancelKey != -1 && event.code == swallowedCancelKey) {
-			swallowedCancelKey = -1;
-			return true;
-		}
+		if (shouldYieldAll() || !isNavAllowedForCurrentDevice()) return false;
 
 		// Preserve desktop Right-Alt + Enter fullscreen shortcut
 		if (event.code == Input.Keys.ENTER && InputMode.isAltHeld()) {
@@ -200,22 +194,9 @@ public class UiFocusManager {
 		if (!(s instanceof PixelScene)) return false;
 		PixelScene scene = (PixelScene) s;
 
-		// Check InventoryPane item-picker / TileCursor in GameScene when no Window / RightClickMenu covers it
+		// Check TileCursor in GameScene when no Window / RightClickMenu / InventoryPane covers it
 		if (scene instanceof GameScene && !GameScene.showingWindow() && findRightClickMenu(scene) == null) {
 			InventoryPane inv = ((GameScene) scene).inventoryPane();
-			if (inv != null && inv.visible && inv.isSelecting() && !isNavAllowedForCurrentDevice()) {
-				GameAction bagAction = KeyBindings.getActionForKey(event);
-				if (bagAction == SPDAction.BAG_1 || bagAction == SPDAction.BAG_2
-						|| bagAction == SPDAction.BAG_3 || bagAction == SPDAction.BAG_4
-						|| bagAction == SPDAction.BAG_5) {
-					return false;
-				}
-				if (event.pressed) {
-					inv.cancelSelectorFromFocus();
-					swallowedCancelKey = event.code;
-				}
-				return true;
-			}
 			boolean invActive = inv != null && inv.visible && (inv.isSelecting() || inv.isKbFocused());
 			if (!invActive) {
 				TileCursor cursor = GameScene.tileCursor();
@@ -225,8 +206,6 @@ public class UiFocusManager {
 				return false;
 			}
 		}
-
-		if (!isNavAllowedForCurrentDevice()) return false;
 
 		Group scope = resolveActiveScope(scene);
 		if (scope == null || scope instanceof RadialMenu) {
