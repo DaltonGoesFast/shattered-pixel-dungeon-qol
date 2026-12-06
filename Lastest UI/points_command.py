@@ -246,6 +246,27 @@ def _looks_like_tier(s):
 
 DEFAULT_DONOR_POINTS_PER_CENT = 10
 
+# Pre-1:10 gift amounts still present in older points_config.json files.
+LEGACY_GIFT_SUB_POINTS = {
+    "points_per_gift_sub_tier1": 500,
+    "points_per_gift_sub_tier2": 1000,
+    "points_per_gift_sub_tier3": 2500,
+    "points_per_gift_sub_prime": 500,
+    "points_per_gift_membership": 500,
+}
+
+
+def scale_legacy_gift_sub_points(raw_value, legacy_default, ppc):
+    """Scale a saved gift-sub amount when it still matches the pre-1:10 default."""
+    try:
+        value = max(0, int(raw_value))
+    except (TypeError, ValueError):
+        return None
+    ppc = max(1, int(ppc))
+    if value == int(legacy_default):
+        return int(legacy_default) * ppc
+    return value
+
 
 def gift_sub_usd_cents(tier_str):
     """Base USD cents value for one gifted sub/membership (before points-per-cent scaling)."""
@@ -511,18 +532,24 @@ def load_config():
             "play_along_rewards": sanitize_play_along_rewards(cfg.get("play_along_rewards")),
             "play_along_catchup": sanitize_play_along_catchup(cfg.get("play_along_catchup")),
         }
-        for gk in (
-            "points_per_gift_sub_tier1",
-            "points_per_gift_sub_tier2",
-            "points_per_gift_sub_tier3",
-            "points_per_gift_sub_prime",
-            "points_per_gift_membership",
-        ):
+        ppc = out_cfg["donor_points_per_cent"]
+        gift_writes = {}
+        for gk, legacy in LEGACY_GIFT_SUB_POINTS.items():
             if gk in cfg and cfg[gk] is not None:
-                try:
-                    out_cfg[gk] = max(0, int(cfg[gk]))
-                except (ValueError, TypeError):
-                    pass
+                scaled = scale_legacy_gift_sub_points(cfg[gk], legacy, ppc)
+                if scaled is None:
+                    continue
+                out_cfg[gk] = scaled
+                if scaled != max(0, int(cfg[gk])):
+                    gift_writes[gk] = scaled
+        if gift_writes:
+            try:
+                cfg.update(gift_writes)
+                with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+                    json.dump(cfg, f, indent=2)
+                    f.write("\n")
+            except OSError:
+                pass
         return out_cfg
     except Exception:
         return defaults

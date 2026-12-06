@@ -88,6 +88,45 @@ def test_donor_points_custom_ratio(_tmp: str) -> None:
 
 
 @_with_temp_env
+def test_legacy_gift_sub_defaults_scale_and_persist(_tmp: str) -> None:
+    with open(pc.CONFIG_FILE, "w", encoding="utf-8") as f:
+        json.dump({
+            "donor_points_per_cent": 10,
+            "points_per_gift_sub_tier1": 500,
+            "points_per_gift_sub_tier2": 1000,
+            "points_per_gift_sub_tier3": 2500,
+            "points_per_gift_sub_prime": 500,
+            "points_per_gift_membership": 500,
+        }, f)
+    cfg = pc.load_config()
+    assert cfg["points_per_gift_sub_tier1"] == 5000
+    assert cfg["points_per_gift_sub_tier2"] == 10000
+    assert cfg["points_per_gift_sub_tier3"] == 25000
+    assert cfg["points_per_gift_sub_prime"] == 5000
+    assert cfg["points_per_gift_membership"] == 5000
+
+    with open(pc.CONFIG_FILE, encoding="utf-8") as f:
+        saved = json.load(f)
+    assert saved["points_per_gift_sub_tier1"] == 5000
+    assert saved["points_per_gift_sub_tier2"] == 10000
+    assert saved["points_per_gift_sub_tier3"] == 25000
+
+    with open(pc.CONFIG_FILE, "w", encoding="utf-8") as f:
+        json.dump({
+            "donor_points_per_cent": 10,
+            "points_per_gift_sub_tier1": 750,
+            "points_per_gift_sub_tier2": 10000,
+        }, f)
+    cfg2 = pc.load_config()
+    assert cfg2["points_per_gift_sub_tier1"] == 750
+    assert cfg2["points_per_gift_sub_tier2"] == 10000
+    with open(pc.CONFIG_FILE, encoding="utf-8") as f:
+        saved2 = json.load(f)
+    assert saved2["points_per_gift_sub_tier1"] == 750
+    assert saved2["points_per_gift_sub_tier2"] == 10000
+
+
+@_with_temp_env
 def test_currency_parsing(_tmp: str) -> None:
     orig_rate = pc.fetch_usd_rate
     pc.fetch_usd_rate = lambda code: pc.FALLBACK_RATES.get(str(code).upper()[:3], 1.0)
@@ -700,6 +739,7 @@ def main() -> int:
     tests = [
         test_donor_points_1_to_10_rates,
         test_donor_points_custom_ratio,
+        test_legacy_gift_sub_defaults_scale_and_persist,
         test_currency_parsing,
         test_monthly_top3_goal_reset_and_rollover,
         test_cross_source_deduplication,
