@@ -24,6 +24,8 @@ package com.shatteredpixel.shatteredpixeldungeon.ui;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.SPDAction;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility;
@@ -34,11 +36,13 @@ import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndInfoArmorAbility;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndUseItem;
 import com.watabou.input.GameAction;
 import com.watabou.noosa.BitmapText;
+import com.watabou.noosa.Image;
 import com.watabou.noosa.Visual;
 
 public class EquippedAbilityTag extends Tag {
@@ -53,6 +57,10 @@ public class EquippedAbilityTag extends Tag {
 	private ItemSprite itemSprite;
 	private HeroIcon abilityIcon;
 	private BitmapText statusText;
+
+	private static EquippedAbilityTag targetingTag = null;
+	private Image crossB;
+	private Image crossM;
 
 	public EquippedAbilityTag(int slotIndex) {
 		super(slotIndex == 2 ? COLOR_ABILITY : COLOR_ARTIFACT);
@@ -71,7 +79,11 @@ public class EquippedAbilityTag extends Tag {
 
 	public static boolean isItemEligible(Item item, Hero hero) {
 		if (item == null || hero == null) return false;
-		if (item instanceof Artifact) return true;
+		// Passive artifacts (chalice, cape) have no use action, so they stay off the tab.
+		if (item instanceof Artifact) {
+			String action = item.defaultAction();
+			return action != null && !action.equals("NONE");
+		}
 		if (item instanceof RingOfForce && hero.heroClass == HeroClass.DUELIST) return true;
 		return false;
 	}
@@ -102,6 +114,13 @@ public class EquippedAbilityTag extends Tag {
 		statusText = new BitmapText(PixelScene.pixelFont);
 		statusText.hardlight(0xFFFFFF);
 		add(statusText);
+
+		crossB = Icons.TARGET.get();
+		crossB.visible = false;
+		add(crossB);
+
+		crossM = new Image();
+		crossM.copy(crossB);
 	}
 
 	@Override
@@ -136,6 +155,12 @@ public class EquippedAbilityTag extends Tag {
 			statusText.y = y + 2;
 			PixelScene.align(statusText);
 		}
+
+		if (crossB != null) {
+			crossB.x = x + (width - crossB.width()) / 2f;
+			crossB.y = y + (height - crossB.height()) / 2f;
+			PixelScene.align(crossB);
+		}
 	}
 
 	@Override
@@ -147,13 +172,25 @@ public class EquippedAbilityTag extends Tag {
 				visible = false;
 				requestParentLayout();
 			}
+			if (targetingTag == this) {
+				cancelTargeting();
+			}
 			return;
 		}
 
 		boolean eligible = isSlotEligible();
 		if (eligible != visible) {
 			visible = eligible;
+			if (!visible && targetingTag == this) {
+				cancelTargeting();
+			}
 			requestParentLayout();
+		}
+
+		if (targetingTag == this
+				&& QuickSlotButton.lastTarget != null
+				&& QuickSlotButton.lastTarget.sprite != null) {
+			crossM.point(QuickSlotButton.lastTarget.sprite.center(crossM));
 		}
 
 		if (visible) {
@@ -251,10 +288,81 @@ public class EquippedAbilityTag extends Tag {
 			}
 		} else {
 			Item item = getItem(slotIndex);
-			if (item != null && Dungeon.hero.belongings.contains(item) && !GameScene.cancel()) {
-				GameScene.centerNextWndOnInvPane();
-				item.execute(Dungeon.hero);
+			if (item == null || !Dungeon.hero.belongings.contains(item)) {
+				return;
 			}
+
+			// Second click confirms the aimed enemy, same as a hotbar slot.
+			if (targetingTag == this && QuickSlotButton.lastTarget != null) {
+				Char target = QuickSlotButton.lastTarget;
+				int cell = QuickSlotButton.autoAim(target, item);
+				if (cell != -1) {
+					GameScene.handleCell(cell);
+				} else {
+					GameScene.handleCell(target.pos);
+				}
+				return;
+			}
+
+			if (GameScene.cancel()) {
+				return;
+			}
+
+			GameScene.centerNextWndOnInvPane();
+			item.execute(Dungeon.hero);
+			if (item.usesTargeting) {
+				useTargeting();
+			}
+		}
+	}
+
+	/** Drops the aim marker when cell selection ends. */
+	public static void cancelTargeting() {
+		if (targetingTag != null) {
+			targetingTag.clearTargetingVisuals();
+			targetingTag = null;
+		}
+	}
+
+	private void useTargeting() {
+		if (targetingTag != null && targetingTag != this) {
+			targetingTag.clearTargetingVisuals();
+			targetingTag = null;
+		}
+
+		Char lastTarget = QuickSlotButton.lastTarget;
+		if (lastTarget != null &&
+				Actor.chars().contains(lastTarget) &&
+				lastTarget.isAlive() &&
+				lastTarget.alignment != Char.Alignment.ALLY &&
+				Dungeon.level.heroFOV[lastTarget.pos]) {
+
+			targetingTag = this;
+			CharSprite sprite = lastTarget.sprite;
+
+			if (sprite != null && sprite.parent != null) {
+				sprite.parent.addToFront(crossM);
+				crossM.point(sprite.center(crossM));
+			}
+
+			bringToFront(crossB);
+			crossB.visible = true;
+
+		} else {
+
+			QuickSlotButton.lastTarget = null;
+			clearTargetingVisuals();
+			targetingTag = null;
+
+		}
+	}
+
+	private void clearTargetingVisuals() {
+		if (crossB != null) {
+			crossB.visible = false;
+		}
+		if (crossM != null) {
+			crossM.remove();
 		}
 	}
 
@@ -323,5 +431,6 @@ public class EquippedAbilityTag extends Tag {
 		Visual icon = (slotIndex == 2) ? abilityIcon : itemSprite;
 		if (icon != null) icon.alpha(value);
 		if (statusText != null) statusText.alpha(value);
+		if (crossB != null) crossB.alpha(value);
 	}
 }

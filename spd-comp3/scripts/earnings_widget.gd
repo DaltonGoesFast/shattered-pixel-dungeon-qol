@@ -3,7 +3,6 @@ extends Control
 ## SPD-styled Monthly Earnings Goal + Top 3 Donors widget (YouTube + Twitch).
 
 const _SpdUi := preload("res://scripts/spd_ui_art.gd")
-const _FONT: FontFile = preload("res://assets/fonts/pixel_font.ttf")
 
 const _RANK_COLORS := [
 	Color(1.0, 0.84, 0.25, 1.0),   # 1st Gold
@@ -60,13 +59,13 @@ func _build() -> void:
 	_header_label = Label.new()
 	_header_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_header_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_header_label.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_SpdUi.apply_label_smooth(_header_label)
 	_vbox.add_child(_header_label)
 
 	_subtitle_label = Label.new()
 	_subtitle_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_subtitle_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_subtitle_label.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_SpdUi.apply_label_smooth(_subtitle_label)
 	_vbox.add_child(_subtitle_label)
 
 	_bar_holder = Control.new()
@@ -94,12 +93,12 @@ func _build() -> void:
 
 	_goal_label = Label.new()
 	_goal_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_goal_label.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_SpdUi.apply_label_smooth(_goal_label)
 	_vbox.add_child(_goal_label)
 
 	_breakdown_label = Label.new()
 	_breakdown_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_breakdown_label.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_SpdUi.apply_label_smooth(_breakdown_label)
 	_vbox.add_child(_breakdown_label)
 
 	_donors_box = VBoxContainer.new()
@@ -140,7 +139,9 @@ func _style_label(
 ) -> void:
 	if lab == null:
 		return
-	lab.add_theme_font_override("font", _FONT)
+	# Same soft HUD face as bestiary XP text — nearest pixel font + outline reads crunchy on bars.
+	lab.add_theme_font_override("font", _SpdUi.hud_font())
+	_SpdUi.apply_label_smooth(lab)
 	lab.add_theme_font_size_override("font_size", _snap_font_size(fs))
 	lab.add_theme_color_override("font_color", color)
 	lab.horizontal_alignment = align
@@ -356,7 +357,7 @@ func _rebuild_donors(top_donors: Array) -> void:
 		_donors_box.visible = true
 		var empty_lab := Label.new()
 		empty_lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		empty_lab.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_SpdUi.apply_label_smooth(empty_lab)
 		empty_lab.text = "No donors yet this month"
 		var muted := CompanionConfig.earnings_donors_font_color
 		muted.a *= 0.65
@@ -388,7 +389,7 @@ func _rebuild_donors(top_donors: Array) -> void:
 
 		var rank_lab := Label.new()
 		rank_lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rank_lab.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_SpdUi.apply_label_smooth(rank_lab)
 		rank_lab.text = "%d." % (i + 1)
 		var rank_col: Color = _RANK_COLORS[mini(i, _RANK_COLORS.size() - 1)]
 		_style_label(rank_lab, dfs, rank_col, HORIZONTAL_ALIGNMENT_LEFT, shadow)
@@ -404,7 +405,7 @@ func _rebuild_donors(top_donors: Array) -> void:
 
 		var name_lab := Label.new()
 		name_lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		name_lab.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_SpdUi.apply_label_smooth(name_lab)
 		name_lab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_lab.clip_text = true
 		name_lab.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -421,7 +422,7 @@ func _rebuild_donors(top_donors: Array) -> void:
 		if CompanionConfig.earnings_show_donor_amounts:
 			var amt_lab := Label.new()
 			amt_lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			amt_lab.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			_SpdUi.apply_label_smooth(amt_lab)
 			amt_lab.text = EarningsState.format_usd(int(entry.get("cents", 0)))
 			_style_label(
 				amt_lab,

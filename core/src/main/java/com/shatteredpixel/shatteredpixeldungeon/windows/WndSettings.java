@@ -78,23 +78,14 @@ public class WndSettings extends WndTabbed {
 	private static final int BTN_HEIGHT	    = 16;
 	private static final float GAP          = 1;
 
-	private DisplayTab  display;
-	private UITab       ui;
 	private QoLTab      qol;
+	private VanillaTab  vanilla;
 	private InputTab    input;
 	private DataTab     data;
 	private AdvancedTab advanced;
-	private AudioTab    audio;
 	private LangsTab    langs;
-	private DebugTab    debug;
 
 	public static int last_index = 0;
-
-	/** Grow the window if Play Along Advanced needs more height; never shrink below other tabs. */
-	private void resizeToFitPlayAlong(int w, int contentH) {
-		resize(w, Math.max(height, contentH));
-		layoutTabs();
-	}
 
 	public WndSettings() {
 		super();
@@ -103,37 +94,9 @@ public class WndSettings extends WndTabbed {
 
 		int width = PixelScene.landscape() ? WIDTH_L : WIDTH_P;
 
-		display = new DisplayTab();
-		display.setSize(width, 0);
-		height = display.height();
-		add( display );
-
-		add( new IconTab(Icons.get(Icons.DISPLAY)){
-			@Override
-			protected void select(boolean value) {
-				super.select(value);
-				display.visible = display.active = value;
-				if (value) last_index = 0;
-			}
-		});
-
-		ui = new UITab();
-		ui.setSize(width, 0);
-		height = Math.max(height, ui.height());
-		add( ui );
-
-		add( new IconTab(Icons.get(Icons.PREFS)){
-			@Override
-			protected void select(boolean value) {
-				super.select(value);
-				ui.visible = ui.active = value;
-				if (value) last_index = 1;
-			}
-		});
-
 		qol = new QoLTab();
 		qol.setSize(width, 0);
-		height = Math.max(height, qol.height());
+		height = qol.height();
 		add( qol );
 
 		add( new IconTab(Icons.getSettings(Icons.SETTINGS_QOL)){
@@ -141,7 +104,21 @@ public class WndSettings extends WndTabbed {
 			protected void select(boolean value) {
 				super.select(value);
 				qol.visible = qol.active = value;
-				if (value) last_index = 2;
+				if (value) last_index = 0;
+			}
+		});
+
+		vanilla = new VanillaTab();
+		vanilla.setSize(width, 0);
+		height = Math.max(height, vanilla.height());
+		add( vanilla );
+
+		add( new IconTab(Icons.get(Icons.PREFS)){
+			@Override
+			protected void select(boolean value) {
+				super.select(value);
+				vanilla.visible = vanilla.active = value;
+				if (value) last_index = 1;
 			}
 		});
 
@@ -163,7 +140,7 @@ public class WndSettings extends WndTabbed {
 				protected void select(boolean value) {
 					super.select(value);
 					input.visible = input.active = value;
-					if (value) last_index = 3;
+					if (value) last_index = 2;
 				}
 			});
 		}
@@ -178,7 +155,7 @@ public class WndSettings extends WndTabbed {
 			protected void select(boolean value) {
 				super.select(value);
 				data.visible = data.active = value;
-				if (value) last_index = 4;
+				if (value) last_index = 3;
 			}
 		});
 
@@ -192,21 +169,7 @@ public class WndSettings extends WndTabbed {
 			protected void select(boolean value) {
 				super.select(value);
 				advanced.visible = advanced.active = value;
-				if (value) last_index = 5;
-			}
-		});
-
-		audio = new AudioTab();
-		audio.setSize(width, 0);
-		height = Math.max(height, audio.height());
-		add( audio );
-
-		add( new IconTab(Icons.get(Icons.AUDIO)){
-			@Override
-			protected void select(boolean value) {
-				super.select(value);
-				audio.visible = audio.active = value;
-				if (value) last_index = 6;
+				if (value) last_index = 4;
 			}
 		});
 
@@ -220,7 +183,7 @@ public class WndSettings extends WndTabbed {
 			protected void select(boolean value) {
 				super.select(value);
 				langs.visible = langs.active = value;
-				if (value) last_index = 7;
+				if (value) last_index = 5;
 			}
 
 			@Override
@@ -241,26 +204,12 @@ public class WndSettings extends WndTabbed {
 		};
 		add( langsTab );
 
-		debug = new DebugTab();
-		debug.setSize(width, 0);
-		height = Math.max(height, debug.height());
-		add( debug );
-
-		add( new IconTab(Icons.getSettings(Icons.SETTINGS_DEBUG)){
-			@Override
-			protected void select(boolean value) {
-				super.select(value);
-				debug.visible = debug.active = value;
-				if (value) last_index = 8;
-			}
-		});
-
 		resize(width, (int)Math.ceil(height));
 
 		layoutTabs();
 
 		int index = last_index;
-		if (!inputShown && index >= 4){
+		if (!inputShown && index >= 3){
 			//input tab isn't visible, so stored indexes after it shift left
 			index--;
 		}
@@ -285,6 +234,48 @@ public class WndSettings extends WndTabbed {
 				//do nothing
 			}
 		});
+	}
+
+	/** Display, interface, and audio. Each section's height is its bottom edge in camera space. */
+	private static class VanillaTab extends Component {
+
+		RenderedTextBlock title;
+		ColorBlock sep1;
+		DisplayTab display;
+		UITab ui;
+		AudioTab audio;
+
+		@Override
+		protected void createChildren() {
+			title = PixelScene.renderTextBlock(Messages.get(this, "title"), 9);
+			title.hardlight(TITLE_COLOR);
+			add(title);
+
+			sep1 = new ColorBlock(1, 1, 0xFF000000);
+			add(sep1);
+
+			display = new DisplayTab();
+			add(display);
+			ui = new UITab();
+			add(ui);
+			audio = new AudioTab();
+			add(audio);
+		}
+
+		@Override
+		protected void layout() {
+			title.setPos((width - title.width())/2, y + GAP);
+			sep1.size(width, 1);
+			sep1.y = title.bottom() + 3*GAP;
+
+			display.setSize(width, 1);
+			display.setPos(0, sep1.y + 1);
+			ui.setSize(width, 1);
+			ui.setPos(0, display.height());
+			audio.setSize(width, 1);
+			audio.setPos(0, ui.height());
+			height = audio.height();
+		}
 	}
 
 	private static class DisplayTab extends Component {
@@ -994,25 +985,17 @@ public class WndSettings extends WndTabbed {
 		RedButton btnCheckNow;
 		CheckBox chkBetas;
 		CheckBox chkWifi;
-		ColorBlock sep2;
 		RedButton btnBackupRestore;
-		ColorBlock sepPlayAlong;
-		RenderedTextBlock hdrPlayAlongJoin;
+		RenderedTextBlock hdrPlayAlong;
 		RedButton btnJoinRoomCode;
-		RenderedTextBlock hdrPlayAlongHost;
 		CheckBox chkPlayAlongHost;
-		CheckBox chkPlayAlongRelay;
 		CheckBox chkPlayAlongRoomChat;
 		RedButton btnPlayAlongRoom;
-		RedButton btnPlayAlongAdvanced;
-		RedButton btnPlayAlongRoomName;
-		RedButton btnPlayAlongToken;
-		RedButton btnPlayAlongRelayUrl;
-		RedButton btnPlayAlongServer;
-		RenderedTextBlock hdrPlayAlongDisplay;
+		RedButton btnPlayAlongSetup;
 		OptionSlider optPlayAlongGhostOpacity;
 		CheckBox chkPlayAlongSharedChat;
-		boolean showPlayAlongAdvanced = false;
+		ColorBlock sepGameData;
+		RenderedTextBlock hdrGameData;
 		String lastPlayAlongStatusLabel = "";
 
 		@Override
@@ -1115,14 +1098,11 @@ public class WndSettings extends WndTabbed {
 				add(chkWifi);
 			}
 
-			sepPlayAlong = new ColorBlock(1, 1, 0xFF000000);
-			add(sepPlayAlong);
+			hdrPlayAlong = PixelScene.renderTextBlock(Messages.get(this, "playalong_section"), 8);
+			hdrPlayAlong.hardlight(TITLE_COLOR);
+			add(hdrPlayAlong);
 
 			if (com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.ROOM_CODES_ENABLED) {
-				hdrPlayAlongJoin = PixelScene.renderTextBlock(Messages.get(this, "playalong_section_join"), 8);
-				hdrPlayAlongJoin.hardlight(TITLE_COLOR);
-				add(hdrPlayAlongJoin);
-
 				btnJoinRoomCode = new RedButton(Messages.get(this, "playalong_join_code"), 8) {
 					@Override
 					protected void onClick() {
@@ -1133,10 +1113,6 @@ public class WndSettings extends WndTabbed {
 			}
 
 			if (DeviceCompat.isDesktop() || DeviceCompat.isAndroid()) {
-				hdrPlayAlongHost = PixelScene.renderTextBlock(Messages.get(this, "playalong_section_host"), 8);
-				hdrPlayAlongHost.hardlight(TITLE_COLOR);
-				add(hdrPlayAlongHost);
-
 				chkPlayAlongHost = new CheckBox(Messages.get(this, "playalong_host")) {
 					@Override
 					protected void onClick() {
@@ -1144,27 +1120,14 @@ public class WndSettings extends WndTabbed {
 						SPDSettings.playAlongHostEnabled(checked());
 						if (checked() && DeviceCompat.isAndroid()) {
 							SPDSettings.playAlongRelayHost(true);
-							if (chkPlayAlongRelay != null) chkPlayAlongRelay.checked(true);
 						}
 						com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.onHostSettingChanged(checked());
-						refreshPlayAlongRoomChatCheckbox();
-					}
-				};
-				chkPlayAlongHost.checked(SPDSettings.playAlongHostEnabled());
-				add(chkPlayAlongHost);
-
-				chkPlayAlongRelay = new CheckBox(Messages.get(this, "playalong_relay")) {
-					@Override
-					protected void onClick() {
-						super.onClick();
-						SPDSettings.playAlongRelayHost(checked());
-						com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.onRelaySettingChanged(checked());
 						refreshPlayAlongRoomChatCheckbox();
 						refreshPlayAlongStatus();
 					}
 				};
-				chkPlayAlongRelay.checked(SPDSettings.playAlongRelayHost());
-				add(chkPlayAlongRelay);
+				chkPlayAlongHost.checked(SPDSettings.playAlongHostEnabled());
+				add(chkPlayAlongHost);
 
 				chkPlayAlongRoomChat = new CheckBox(Messages.get(this, "playalong_room_chat")) {
 					@Override
@@ -1183,6 +1146,11 @@ public class WndSettings extends WndTabbed {
 				btnPlayAlongRoom = new RedButton(playAlongStatusLabel(), 8) {
 					@Override
 					protected void onClick() {
+						if (!SPDSettings.playAlongHostEnabled()) {
+							ShatteredPixelDungeon.scene().addToFront(new WndMessage(
+									Messages.get(DataTab.this, "playalong_room_body_host_off")));
+							return;
+						}
 						String code = com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.relayRoomCode();
 						String body;
 						if (code == null || code.isEmpty()) {
@@ -1209,144 +1177,14 @@ public class WndSettings extends WndTabbed {
 				add(btnPlayAlongRoom);
 				lastPlayAlongStatusLabel = btnPlayAlongRoom.text();
 
-				btnPlayAlongAdvanced = new RedButton(Messages.get(this, "playalong_advanced_show"), 8) {
+				btnPlayAlongSetup = new RedButton(Messages.get(this, "playalong_setup"), 8) {
 					@Override
 					protected void onClick() {
-						showPlayAlongAdvanced = !showPlayAlongAdvanced;
-						text(Messages.get(DataTab.this,
-								showPlayAlongAdvanced ? "playalong_advanced_hide" : "playalong_advanced_show"));
-						applyPlayAlongAdvancedVisibility();
-						DataTab.this.layout();
-						resizePlayAlongParent();
+						ShatteredPixelDungeon.scene().addToFront(new WndPlayAlongSetup());
 					}
 				};
-				add(btnPlayAlongAdvanced);
-
-				btnPlayAlongRoomName = new RedButton(playAlongRoomNameLabel(), 8) {
-					@Override
-					protected void onClick() {
-						ShatteredPixelDungeon.scene().addToFront(new WndTextInput(
-								Messages.get(DataTab.this, "playalong_room_name_title"),
-								Messages.get(DataTab.this, "playalong_room_name_prompt"),
-								SPDSettings.playAlongRelayRoomName(),
-								24,
-								false,
-								"Save",
-								"Clear") {
-							@Override
-							public void onSelect(boolean positive, String text) {
-								if (positive) {
-									String next = text == null ? "" : text.trim();
-									if (!next.isEmpty()
-											&& com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol
-											.normalizeHostRoomName(next).isEmpty()) {
-										ShatteredPixelDungeon.scene().addToFront(new WndMessage(
-												Messages.get(DataTab.this, "playalong_room_name_bad")));
-										return;
-									}
-									SPDSettings.playAlongRelayRoomName(next);
-								} else {
-									SPDSettings.playAlongRelayRoomName("");
-								}
-								btnPlayAlongRoomName.text(playAlongRoomNameLabel());
-								com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.onRelayEndpointChanged();
-								refreshPlayAlongRoomChatCheckbox();
-								refreshPlayAlongStatus();
-							}
-						});
-					}
-				};
-				add(btnPlayAlongRoomName);
-
-				btnPlayAlongToken = new RedButton(playAlongTokenLabel(), 8) {
-					@Override
-					protected void onClick() {
-						ShatteredPixelDungeon.scene().addToFront(new WndTextInput(
-								Messages.get(DataTab.this, "playalong_token_title"),
-								Messages.get(DataTab.this, "playalong_token_prompt"),
-								SPDSettings.playAlongRelayToken(),
-								80,
-								false,
-								"Save",
-								"Clear") {
-							@Override
-							public void onSelect(boolean positive, String text) {
-								if (positive) {
-									SPDSettings.playAlongRelayToken(text);
-								} else {
-									SPDSettings.playAlongRelayToken("");
-								}
-								btnPlayAlongToken.text(playAlongTokenLabel());
-								com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.onRelayEndpointChanged();
-								refreshPlayAlongRoomChatCheckbox();
-								refreshPlayAlongStatus();
-							}
-						});
-					}
-				};
-				add(btnPlayAlongToken);
-
-				btnPlayAlongRelayUrl = new RedButton(Messages.get(this, "playalong_relay_url", SPDSettings.playAlongRelayUrl()), 8) {
-					@Override
-					protected void onClick() {
-						ShatteredPixelDungeon.scene().addToFront(new WndTextInput(
-								Messages.get(DataTab.this, "playalong_relay_url_title"),
-								Messages.get(DataTab.this, "playalong_relay_url_prompt"),
-								SPDSettings.playAlongRelayUrl(),
-								120,
-								false,
-								"Save",
-								"Reset Default") {
-							@Override
-							public void onSelect(boolean positive, String text) {
-								String next = positive ? (text == null ? "" : text.trim()) : "";
-								if (!next.isEmpty() && !SPDSettings.playAlongRelayUrlIsWebSocket(next)) {
-									ShatteredPixelDungeon.scene().addToFront(new WndMessage(
-											Messages.get(DataTab.this, "playalong_relay_url_bad")));
-									return;
-								}
-								SPDSettings.playAlongRelayUrl(next);
-								btnPlayAlongRelayUrl.text(Messages.get(DataTab.this, "playalong_relay_url", SPDSettings.playAlongRelayUrl()));
-								com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.onRelayEndpointChanged();
-								refreshPlayAlongStatus();
-							}
-						});
-					}
-				};
-				add(btnPlayAlongRelayUrl);
-
-				btnPlayAlongServer = new RedButton(Messages.get(this, "playalong_direct", SPDSettings.playAlongAddress()), 8) {
-					@Override
-					protected void onClick() {
-						ShatteredPixelDungeon.scene().addToFront(new WndTextInput(
-								Messages.get(DataTab.this, "playalong_direct_title"),
-								Messages.get(DataTab.this, "playalong_direct_prompt"),
-								SPDSettings.playAlongAddress(),
-								64,
-								false,
-								"Save",
-								"Reset Default") {
-							@Override
-							public void onSelect(boolean positive, String text) {
-								if (positive) {
-									SPDSettings.playAlongAddress(text);
-								} else {
-									SPDSettings.playAlongAddress(SPDSettings.DEFAULT_PLAY_ALONG_ADDRESS);
-								}
-								btnPlayAlongServer.text(Messages.get(DataTab.this, "playalong_direct", SPDSettings.playAlongAddress()));
-								com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.pollLiveStatus(true);
-							}
-						});
-					}
-				};
-				add(btnPlayAlongServer);
-
-				applyPlayAlongAdvancedVisibility();
+				add(btnPlayAlongSetup);
 			}
-
-			hdrPlayAlongDisplay = PixelScene.renderTextBlock(Messages.get(this, "playalong_section_display"), 8);
-			hdrPlayAlongDisplay.hardlight(TITLE_COLOR);
-			add(hdrPlayAlongDisplay);
 
 			optPlayAlongGhostOpacity = new OptionSlider(Messages.get(this, "play_along_ghost_opacity"),
 					Messages.get(this, "play_along_ghost_opacity_min"),
@@ -1371,12 +1209,15 @@ public class WndSettings extends WndTabbed {
 				add(chkPlayAlongSharedChat);
 			}
 
+			sepGameData = new ColorBlock(1, 1, 0xFF000000);
+			add(sepGameData);
+
+			hdrGameData = PixelScene.renderTextBlock(Messages.get(this, "game_data"), 8);
+			hdrGameData.hardlight(TITLE_COLOR);
+			add(hdrGameData);
+
 			// Android needs SAF backup; desktop gets the same UI as a free win (iOS has sync)
 			if (DeviceCompat.isAndroid() || DeviceCompat.isDesktop()) {
-
-				sep2 = new ColorBlock(1, 1, 0xFF000000);
-				add(sep2);
-
 				btnBackupRestore = new RedButton( Messages.get(this, "backup") ){
 					@Override
 					protected void onClick() {
@@ -1403,13 +1244,59 @@ public class WndSettings extends WndTabbed {
 			sep1.size(width, 1);
 			sep1.y = title.bottom() + 3*GAP;
 
-			float pos;
+			float pos = sep1.y + 1;
+
+			hdrPlayAlong.maxWidth((int)width);
+			hdrPlayAlong.setPos(0, pos + GAP);
+			pos = hdrPlayAlong.bottom();
+
+			if (btnJoinRoomCode != null) {
+				btnJoinRoomCode.setRect(0, pos + GAP, width, BTN_HEIGHT);
+				pos = btnJoinRoomCode.bottom();
+			}
+
+			optPlayAlongGhostOpacity.setRect(0, pos + GAP, width, SLIDER_HEIGHT);
+			pos = optPlayAlongGhostOpacity.bottom();
+
+			if (chkPlayAlongHost != null){
+				chkPlayAlongHost.setRect(0, pos + GAP, width, BTN_HEIGHT);
+				pos = chkPlayAlongHost.bottom();
+			}
+
+			if (btnPlayAlongRoom != null) {
+				btnPlayAlongRoom.setRect(0, pos + GAP, width, BTN_HEIGHT);
+				pos = btnPlayAlongRoom.bottom();
+			}
+
+			if (chkPlayAlongRoomChat != null) {
+				chkPlayAlongRoomChat.setRect(0, pos + GAP, width, BTN_HEIGHT);
+				pos = chkPlayAlongRoomChat.bottom();
+			}
+
+			if (chkPlayAlongSharedChat != null){
+				chkPlayAlongSharedChat.setRect(0, pos + GAP, width, BTN_HEIGHT);
+				pos = chkPlayAlongSharedChat.bottom();
+			}
+
+			if (btnPlayAlongSetup != null) {
+				btnPlayAlongSetup.setRect(0, pos + GAP, width, BTN_HEIGHT);
+				pos = btnPlayAlongSetup.bottom();
+			}
+
+			sepGameData.size(width, 1);
+			sepGameData.y = pos + GAP;
+			pos = sepGameData.y + 1;
+
+			hdrGameData.maxWidth((int)width);
+			hdrGameData.setPos(0, pos + GAP);
+			pos = hdrGameData.bottom();
+
 			if (width > 200 && chkUpdates != null){
-				chkNews.setRect(0, sep1.y + 1 + GAP, width/2-1, BTN_HEIGHT);
+				chkNews.setRect(0, pos + GAP, width/2-1, BTN_HEIGHT);
 				chkUpdates.setRect(chkNews.right() + GAP, chkNews.top(), width/2-1, BTN_HEIGHT);
 				pos = chkUpdates.bottom();
 			} else {
-				chkNews.setRect(0, sep1.y + 1 + GAP, width, BTN_HEIGHT);
+				chkNews.setRect(0, pos + GAP, width, BTN_HEIGHT);
 				pos = chkNews.bottom();
 				if (chkUpdates != null) {
 					chkUpdates.setRect(0, chkNews.bottom() + GAP, width, BTN_HEIGHT);
@@ -1432,113 +1319,12 @@ public class WndSettings extends WndTabbed {
 				pos = chkWifi.bottom();
 			}
 
-			if (sep2 != null){
-				sep2.size(width, 1);
-				sep2.y = pos + GAP;
-				pos = sep2.y + 1;
-			}
-
 			if (btnBackupRestore != null){
 				btnBackupRestore.setRect(0, pos + GAP, width, BTN_HEIGHT);
 				pos = btnBackupRestore.bottom();
 			}
 
-			sepPlayAlong.size(width, 1);
-			sepPlayAlong.y = pos + GAP;
-			pos = sepPlayAlong.y + 1;
-
-			if (hdrPlayAlongJoin != null) {
-				hdrPlayAlongJoin.maxWidth((int)width);
-				hdrPlayAlongJoin.setPos(0, pos + GAP);
-				pos = hdrPlayAlongJoin.bottom();
-			}
-
-			if (btnJoinRoomCode != null) {
-				btnJoinRoomCode.setRect(0, pos + GAP, width, BTN_HEIGHT);
-				pos = btnJoinRoomCode.bottom();
-			}
-
-			if (hdrPlayAlongHost != null) {
-				hdrPlayAlongHost.maxWidth((int)width);
-				hdrPlayAlongHost.setPos(0, pos + GAP);
-				pos = hdrPlayAlongHost.bottom();
-			}
-
-			if (chkPlayAlongHost != null){
-				chkPlayAlongHost.setRect(0, pos + GAP, width, BTN_HEIGHT);
-				pos = chkPlayAlongHost.bottom();
-			}
-
-			if (chkPlayAlongRelay != null) {
-				chkPlayAlongRelay.setRect(0, pos + GAP, width, BTN_HEIGHT);
-				pos = chkPlayAlongRelay.bottom();
-			}
-
-			if (chkPlayAlongRoomChat != null) {
-				chkPlayAlongRoomChat.setRect(0, pos + GAP, width, BTN_HEIGHT);
-				pos = chkPlayAlongRoomChat.bottom();
-			}
-
-			if (btnPlayAlongRoom != null) {
-				btnPlayAlongRoom.setRect(0, pos + GAP, width, BTN_HEIGHT);
-				pos = btnPlayAlongRoom.bottom();
-			}
-
-			if (btnPlayAlongAdvanced != null) {
-				btnPlayAlongAdvanced.setRect(0, pos + GAP, width, BTN_HEIGHT);
-				pos = btnPlayAlongAdvanced.bottom();
-			}
-
-			if (showPlayAlongAdvanced && btnPlayAlongToken != null) {
-				btnPlayAlongRoomName.setRect(0, pos + GAP, width, BTN_HEIGHT);
-				pos = btnPlayAlongRoomName.bottom();
-				btnPlayAlongToken.setRect(0, pos + GAP, width, BTN_HEIGHT);
-				pos = btnPlayAlongToken.bottom();
-				btnPlayAlongRelayUrl.setRect(0, pos + GAP, width, BTN_HEIGHT);
-				pos = btnPlayAlongRelayUrl.bottom();
-				btnPlayAlongServer.setRect(0, pos + GAP, width, BTN_HEIGHT);
-				pos = btnPlayAlongServer.bottom();
-			} else if (btnPlayAlongToken != null) {
-				btnPlayAlongRoomName.setRect(0, 0, 0, 0);
-				btnPlayAlongToken.setRect(0, 0, 0, 0);
-				btnPlayAlongRelayUrl.setRect(0, 0, 0, 0);
-				btnPlayAlongServer.setRect(0, 0, 0, 0);
-			}
-
-			hdrPlayAlongDisplay.maxWidth((int)width);
-			hdrPlayAlongDisplay.setPos(0, pos + GAP);
-			pos = hdrPlayAlongDisplay.bottom();
-
-			optPlayAlongGhostOpacity.setRect(0, pos + GAP, width, SLIDER_HEIGHT);
-			pos = optPlayAlongGhostOpacity.bottom();
-
-			if (chkPlayAlongSharedChat != null){
-				chkPlayAlongSharedChat.setRect(0, pos + GAP, width, BTN_HEIGHT);
-				pos = chkPlayAlongSharedChat.bottom();
-			}
-
 			height = pos;
-		}
-
-		private void applyPlayAlongAdvancedVisibility() {
-			boolean show = showPlayAlongAdvanced;
-			if (btnPlayAlongRoomName != null) {
-				btnPlayAlongRoomName.visible = btnPlayAlongRoomName.active = show;
-			}
-			if (btnPlayAlongToken != null) {
-				btnPlayAlongToken.visible = btnPlayAlongToken.active = show;
-			}
-			if (btnPlayAlongRelayUrl != null) {
-				btnPlayAlongRelayUrl.visible = btnPlayAlongRelayUrl.active = show;
-			}
-			if (btnPlayAlongServer != null) {
-				btnPlayAlongServer.visible = btnPlayAlongServer.active = show;
-			}
-		}
-
-		private void resizePlayAlongParent() {
-			if (!(parent instanceof WndSettings)) return;
-			((WndSettings) parent).resizeToFitPlayAlong((int) width, (int) Math.ceil(height));
 		}
 
 		private void refreshPlayAlongRoomChatCheckbox() {
@@ -1560,6 +1346,9 @@ public class WndSettings extends WndTabbed {
 		}
 
 		private String playAlongStatusLabel() {
+			if (!SPDSettings.playAlongHostEnabled()) {
+				return Messages.get(this, "playalong_status_host_off");
+			}
 			if (!SPDSettings.playAlongRelayHost()) {
 				return Messages.get(this, "playalong_status_off");
 			}
@@ -1587,12 +1376,185 @@ public class WndSettings extends WndTabbed {
 			}
 			return Messages.get(this, "playalong_room_name", name);
 		}
+
+		private class WndPlayAlongSetup extends Window {
+
+			private RedButton btnRoomName;
+			private RedButton btnToken;
+			private RedButton btnRelayUrl;
+			private RedButton btnDirect;
+
+			private WndPlayAlongSetup() {
+				super();
+
+				int w = WIDTH_P;
+
+				RenderedTextBlock title = PixelScene.renderTextBlock(Messages.get(DataTab.this, "playalong_setup_title"), 9);
+				title.hardlight(TITLE_COLOR);
+				add(title);
+
+				RenderedTextBlock body = PixelScene.renderTextBlock(Messages.get(DataTab.this, "playalong_setup_body"), 6);
+				body.maxWidth(w);
+				body.hardlight(0x888888);
+				add(body);
+
+				CheckBox chkRelay = new CheckBox(Messages.get(DataTab.this, "playalong_relay")) {
+					@Override
+					protected void onClick() {
+						super.onClick();
+						SPDSettings.playAlongRelayHost(checked());
+						com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.onRelaySettingChanged(checked());
+						refreshPlayAlongRoomChatCheckbox();
+						refreshPlayAlongStatus();
+					}
+				};
+				chkRelay.checked(SPDSettings.playAlongRelayHost());
+				add(chkRelay);
+
+				btnRoomName = new RedButton(playAlongRoomNameLabel(), 8) {
+					@Override
+					protected void onClick() {
+						ShatteredPixelDungeon.scene().addToFront(new WndTextInput(
+								Messages.get(DataTab.this, "playalong_room_name_title"),
+								Messages.get(DataTab.this, "playalong_room_name_prompt"),
+								SPDSettings.playAlongRelayRoomName(),
+								24,
+								false,
+								"Save",
+								"Clear") {
+							@Override
+							public void onSelect(boolean positive, String text) {
+								if (positive) {
+									String next = text == null ? "" : text.trim();
+									if (!next.isEmpty()
+											&& com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol
+											.normalizeHostRoomName(next).isEmpty()) {
+										ShatteredPixelDungeon.scene().addToFront(new WndMessage(
+												Messages.get(DataTab.this, "playalong_room_name_bad")));
+										return;
+									}
+									SPDSettings.playAlongRelayRoomName(next);
+								} else {
+									SPDSettings.playAlongRelayRoomName("");
+								}
+								btnRoomName.text(playAlongRoomNameLabel());
+								com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.onRelayEndpointChanged();
+								refreshPlayAlongRoomChatCheckbox();
+								refreshPlayAlongStatus();
+							}
+						});
+					}
+				};
+				add(btnRoomName);
+
+				btnToken = new RedButton(playAlongTokenLabel(), 8) {
+					@Override
+					protected void onClick() {
+						ShatteredPixelDungeon.scene().addToFront(new WndTextInput(
+								Messages.get(DataTab.this, "playalong_token_title"),
+								Messages.get(DataTab.this, "playalong_token_prompt"),
+								SPDSettings.playAlongRelayToken(),
+								80,
+								false,
+								"Save",
+								"Clear") {
+							@Override
+							public void onSelect(boolean positive, String text) {
+								if (positive) {
+									SPDSettings.playAlongRelayToken(text);
+								} else {
+									SPDSettings.playAlongRelayToken("");
+								}
+								btnToken.text(playAlongTokenLabel());
+								com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.onRelayEndpointChanged();
+								refreshPlayAlongRoomChatCheckbox();
+								refreshPlayAlongStatus();
+							}
+						});
+					}
+				};
+				add(btnToken);
+
+				btnRelayUrl = new RedButton(Messages.get(DataTab.this, "playalong_relay_url", SPDSettings.playAlongRelayUrl()), 8) {
+					@Override
+					protected void onClick() {
+						ShatteredPixelDungeon.scene().addToFront(new WndTextInput(
+								Messages.get(DataTab.this, "playalong_relay_url_title"),
+								Messages.get(DataTab.this, "playalong_relay_url_prompt"),
+								SPDSettings.playAlongRelayUrl(),
+								120,
+								false,
+								"Save",
+								"Reset Default") {
+							@Override
+							public void onSelect(boolean positive, String text) {
+								String next = positive ? (text == null ? "" : text.trim()) : "";
+								if (!next.isEmpty() && !SPDSettings.playAlongRelayUrlIsWebSocket(next)) {
+									ShatteredPixelDungeon.scene().addToFront(new WndMessage(
+											Messages.get(DataTab.this, "playalong_relay_url_bad")));
+									return;
+								}
+								SPDSettings.playAlongRelayUrl(next);
+								btnRelayUrl.text(Messages.get(DataTab.this, "playalong_relay_url", SPDSettings.playAlongRelayUrl()));
+								com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.onRelayEndpointChanged();
+								refreshPlayAlongStatus();
+							}
+						});
+					}
+				};
+				add(btnRelayUrl);
+
+				btnDirect = new RedButton(Messages.get(DataTab.this, "playalong_direct", SPDSettings.playAlongAddress()), 8) {
+					@Override
+					protected void onClick() {
+						ShatteredPixelDungeon.scene().addToFront(new WndTextInput(
+								Messages.get(DataTab.this, "playalong_direct_title"),
+								Messages.get(DataTab.this, "playalong_direct_prompt"),
+								SPDSettings.playAlongAddress(),
+								64,
+								false,
+								"Save",
+								"Reset Default") {
+							@Override
+							public void onSelect(boolean positive, String text) {
+								if (positive) {
+									SPDSettings.playAlongAddress(text);
+								} else {
+									SPDSettings.playAlongAddress(SPDSettings.DEFAULT_PLAY_ALONG_ADDRESS);
+								}
+								btnDirect.text(Messages.get(DataTab.this, "playalong_direct", SPDSettings.playAlongAddress()));
+								com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.pollLiveStatus(true);
+							}
+						});
+					}
+				};
+				add(btnDirect);
+
+				title.setPos((w - title.width()) / 2f, GAP);
+				PixelScene.align(title);
+				body.setPos(0, title.bottom() + GAP);
+				float pos = body.bottom();
+				chkRelay.setRect(0, pos + GAP, w, BTN_HEIGHT);
+				pos = chkRelay.bottom();
+				btnRoomName.setRect(0, pos + GAP, w, BTN_HEIGHT);
+				pos = btnRoomName.bottom();
+				btnToken.setRect(0, pos + GAP, w, BTN_HEIGHT);
+				pos = btnToken.bottom();
+				btnRelayUrl.setRect(0, pos + GAP, w, BTN_HEIGHT);
+				pos = btnRelayUrl.bottom();
+				btnDirect.setRect(0, pos + GAP, w, BTN_HEIGHT);
+				resize(w, (int) Math.ceil(btnDirect.bottom() + GAP));
+			}
+		}
 	}
 
 	private static class QoLTab extends Component {
 
 		RenderedTextBlock title;
 		ColorBlock sep1;
+		RenderedTextBlock hdrHud;
+		RenderedTextBlock hdrQuickslots;
+		RenderedTextBlock hdrCombat;
 		OptionSlider optAndroidEdgeZoom;
 		CheckBox chkTileIndicator;
 		CheckBox chkFlipStatusPane;
@@ -1616,6 +1578,10 @@ public class WndSettings extends WndTabbed {
 			sep1 = new ColorBlock(1, 1, 0xFF000000);
 			add(sep1);
 
+			hdrHud = sectionHeader("section_hud");
+			hdrQuickslots = sectionHeader("section_quickslots");
+			hdrCombat = sectionHeader("section_combat");
+
 			if (DeviceCompat.isAndroid()) {
 				optAndroidEdgeZoom = new OptionSlider(
 						Messages.get(DisplayTab.class, "edge_zoom_gesture"),
@@ -1631,7 +1597,7 @@ public class WndSettings extends WndTabbed {
 				add(optAndroidEdgeZoom);
 			}
 
-			chkTileIndicator = new CheckBox(Messages.get(DisplayTab.class, "tile_indicator")) {
+			chkTileIndicator = new CheckBox(Messages.get(this, "tile_hover")) {
 				@Override
 				protected void onClick() {
 					super.onClick();
@@ -1642,7 +1608,7 @@ public class WndSettings extends WndTabbed {
 			add(chkTileIndicator);
 
 			if (HudLayout.isActive()) {
-				chkFlipStatusPane = new CheckBox(Messages.get(UITab.class, "flip_status_pane")) {
+				chkFlipStatusPane = new CheckBox(Messages.get(this, "flip_status")) {
 					@Override
 					protected void onClick() {
 						super.onClick();
@@ -1676,7 +1642,7 @@ public class WndSettings extends WndTabbed {
 			optQuickslotsShown.setSelectedValue(SPDSettings.quickslotsShown());
 			add(optQuickslotsShown);
 
-			chkSecondQuickslotBar = new CheckBox(Messages.get(this, "second_quickslot_bar")) {
+			chkSecondQuickslotBar = new CheckBox(Messages.get(this, "second_bar")) {
 				@Override
 				protected void onClick() {
 					super.onClick();
@@ -1688,7 +1654,7 @@ public class WndSettings extends WndTabbed {
 			chkSecondQuickslotBar.checked(SPDSettings.secondQuickslotBar());
 			add(chkSecondQuickslotBar);
 
-			chkShowQuickslotSwapButton = new CheckBox(Messages.get(UITab.class, "quickslot_swap_button")) {
+			chkShowQuickslotSwapButton = new CheckBox(Messages.get(this, "swap_button")) {
 				@Override
 				protected void onClick() {
 					super.onClick();
@@ -1698,7 +1664,7 @@ public class WndSettings extends WndTabbed {
 			};
 			chkShowQuickslotSwapButton.checked(SPDSettings.showQuickslotSwapButton());
 			add(chkShowQuickslotSwapButton);
-			chkEquippedAbilityTabs = new CheckBox(Messages.get(UITab.class, "equipped_ability_tabs")) {
+			chkEquippedAbilityTabs = new CheckBox(Messages.get(this, "ability_tabs")) {
 				@Override
 				protected void onClick() {
 					super.onClick();
@@ -1709,7 +1675,7 @@ public class WndSettings extends WndTabbed {
 			chkEquippedAbilityTabs.checked(SPDSettings.equippedAbilityTabs());
 			add(chkEquippedAbilityTabs);
 
-			chkCenterOnCycleNoEnemies = new CheckBox(Messages.get(UITab.class, "center_on_cycle_no_enemies")) {
+			chkCenterOnCycleNoEnemies = new CheckBox(Messages.get(this, "center_clear")) {
 				@Override
 				protected void onClick() {
 					super.onClick();
@@ -1719,7 +1685,7 @@ public class WndSettings extends WndTabbed {
 			chkCenterOnCycleNoEnemies.checked(SPDSettings.centerOnCycleNoEnemies());
 			add(chkCenterOnCycleNoEnemies);
 
-			chkBossBarAllEnemies = new CheckBox(Messages.get(UITab.class, "boss_bar_all_enemies")) {
+			chkBossBarAllEnemies = new CheckBox(Messages.get(this, "target_bar")) {
 				@Override
 				protected void onClick() {
 					super.onClick();
@@ -1729,7 +1695,7 @@ public class WndSettings extends WndTabbed {
 			chkBossBarAllEnemies.checked(SPDSettings.bossBarAllEnemies());
 			add(chkBossBarAllEnemies);
 
-			chkBuffIconCounts = new CheckBox(Messages.get(UITab.class, "buff_icon_counts")) {
+			chkBuffIconCounts = new CheckBox(Messages.get(this, "buff_counts")) {
 				@Override
 				protected void onClick() {
 					super.onClick();
@@ -1741,7 +1707,7 @@ public class WndSettings extends WndTabbed {
 			chkBuffIconCounts.checked(SPDSettings.buffIconCounts());
 			add(chkBuffIconCounts);
 
-			chkAugmentIcons = new CheckBox(Messages.get(UITab.class, "augment_icons")) {
+			chkAugmentIcons = new CheckBox(Messages.get(this, "augment_icons")) {
 				@Override
 				protected void onClick() {
 					super.onClick();
@@ -1755,7 +1721,7 @@ public class WndSettings extends WndTabbed {
 			chkAugmentIcons.checked(SPDSettings.augmentIcons());
 			add(chkAugmentIcons);
 
-			chkAutoTalentPlan = new CheckBox(Messages.get(UITab.class, "auto_talent_plan")) {
+			chkAutoTalentPlan = new CheckBox(Messages.get(this, "auto_talents")) {
 				@Override
 				protected void onClick() {
 					super.onClick();
@@ -1769,56 +1735,67 @@ public class WndSettings extends WndTabbed {
 			add(chkAutoTalentPlan);
 		}
 
+		private RenderedTextBlock sectionHeader(String key) {
+			RenderedTextBlock hdr = PixelScene.renderTextBlock(Messages.get(this, key), 8);
+			hdr.hardlight(TITLE_COLOR);
+			add(hdr);
+			return hdr;
+		}
+
+		private float placeHeader(RenderedTextBlock hdr, float pos) {
+			hdr.maxWidth((int)width);
+			hdr.setPos(0, pos + GAP);
+			return hdr.bottom();
+		}
+
+		/** Two toggles per row on a wide window. A missing partner stays full width. */
+		private float placePair(float pos, Component left, Component right) {
+			if (width > 200 && left != null && right != null) {
+				float col = (width - GAP) / 2f;
+				left.setRect(0, pos + GAP, col, BTN_HEIGHT);
+				right.setRect(left.right() + GAP, left.top(), width - left.right() - GAP, BTN_HEIGHT);
+				return left.bottom();
+			}
+			if (left != null) {
+				left.setRect(0, pos + GAP, width, BTN_HEIGHT);
+				pos = left.bottom();
+			}
+			if (right != null) {
+				right.setRect(0, pos + GAP, width, BTN_HEIGHT);
+				pos = right.bottom();
+			}
+			return pos;
+		}
+
 		@Override
 		protected void layout() {
 			title.setPos((width - title.width())/2, y + GAP);
 			sep1.size(width, 1);
 			sep1.y = title.bottom() + 3*GAP;
 
-			float pos = sep1.y + 1;
+			float pos = placeHeader(hdrHud, sep1.y + 1);
 
 			if (optAndroidEdgeZoom != null) {
 				optAndroidEdgeZoom.setRect(0, pos + GAP, width, SLIDER_HEIGHT);
 				pos = optAndroidEdgeZoom.bottom();
 			}
 
-			chkTileIndicator.setRect(0, pos + GAP, width, BTN_HEIGHT);
-			pos = chkTileIndicator.bottom();
-
-			if (chkFlipStatusPane != null) {
-				chkFlipStatusPane.setRect(0, pos + GAP, width, BTN_HEIGHT);
-				pos = chkFlipStatusPane.bottom();
-			}
+			pos = placePair(pos, chkTileIndicator, chkFlipStatusPane);
 			if (btnResetHudLayout != null) {
 				btnResetHudLayout.setRect(0, pos + GAP, width, BTN_HEIGHT);
 				pos = btnResetHudLayout.bottom();
 			}
 
+			pos = placeHeader(hdrQuickslots, pos);
 			optQuickslotsShown.setRect(0, pos + GAP, width, SLIDER_HEIGHT);
 			pos = optQuickslotsShown.bottom();
+			pos = placePair(pos, chkSecondQuickslotBar, chkShowQuickslotSwapButton);
 
-			chkSecondQuickslotBar.setRect(0, pos + GAP, width, BTN_HEIGHT);
-			pos = chkSecondQuickslotBar.bottom();
-
-			chkShowQuickslotSwapButton.setRect(0, pos + GAP, width, BTN_HEIGHT);
-			pos = chkShowQuickslotSwapButton.bottom();
-			chkEquippedAbilityTabs.setRect(0, pos + GAP, width, BTN_HEIGHT);
-			pos = chkEquippedAbilityTabs.bottom();
-
-			chkCenterOnCycleNoEnemies.setRect(0, pos + GAP, width, BTN_HEIGHT);
-			pos = chkCenterOnCycleNoEnemies.bottom();
-
-			chkBossBarAllEnemies.setRect(0, pos + GAP, width, BTN_HEIGHT);
-			pos = chkBossBarAllEnemies.bottom();
-
-			chkBuffIconCounts.setRect(0, pos + GAP, width, BTN_HEIGHT);
-			pos = chkBuffIconCounts.bottom();
-
-			chkAugmentIcons.setRect(0, pos + GAP, width, BTN_HEIGHT);
-			pos = chkAugmentIcons.bottom();
-
-			chkAutoTalentPlan.setRect(0, pos + GAP, width, BTN_HEIGHT);
-			height = chkAutoTalentPlan.bottom();
+			pos = placeHeader(hdrCombat, pos);
+			pos = placePair(pos, chkEquippedAbilityTabs, chkCenterOnCycleNoEnemies);
+			pos = placePair(pos, chkBossBarAllEnemies, chkBuffIconCounts);
+			pos = placePair(pos, chkAugmentIcons, chkAutoTalentPlan);
+			height = pos;
 		}
 	}
 
@@ -1836,6 +1813,7 @@ public class WndSettings extends WndTabbed {
 		CheckBox chkTransparentVoid;
 		CheckBox chkBroadcastViewport;
 		CheckBox chkTrainingExport;
+		DebugTab debugSection;
 
 		@Override
 		protected void createChildren() {
@@ -1942,6 +1920,9 @@ public class WndSettings extends WndTabbed {
 				chkTrainingExport.checked(SPDSettings.trainingExportEnabled());
 				add(chkTrainingExport);
 			}
+
+			debugSection = new DebugTab();
+			add(debugSection);
 		}
 
 		@Override
@@ -1979,7 +1960,11 @@ public class WndSettings extends WndTabbed {
 				pos = chkTrainingExport.bottom();
 			}
 
-			height = pos;
+			// DebugTab.height is the bottom edge in camera space, because its children
+			// are laid out from this.y rather than in local coordinates.
+			debugSection.setSize(width, 1);
+			debugSection.setPos(0, pos + GAP);
+			height = debugSection.height();
 		}
 	}
 

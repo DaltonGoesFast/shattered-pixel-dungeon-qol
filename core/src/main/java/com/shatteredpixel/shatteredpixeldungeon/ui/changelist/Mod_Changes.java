@@ -33,6 +33,7 @@ public class Mod_Changes {
 
 	public static void addAllChanges( ArrayList<ChangeInfo> changeInfos ){
 		addOverview(changeInfos);
+		add_v4_0_3_QoL_36(changeInfos);
 		add_v4_0_3_QoL_35(changeInfos);
 		add_v4_0_3_QoL_34(changeInfos);
 		add_v4_0_3_QoL_33(changeInfos);
@@ -108,6 +109,39 @@ public class Mod_Changes {
 		changes.addButton( new ChangeButton(Icons.get(Icons.COMPASS), "Spirit Cam",
 				"**-** Follow button sits on the left so it stays clear of the top-right menu\n" +
 				"**-** Spectators keep a sight cone around the watched player"));
+	}
+
+	private static void add_v4_0_3_QoL_36( ArrayList<ChangeInfo> changeInfos ) {
+		ChangeInfo changes = new ChangeInfo("4.0.3-QoL-36", true, "");
+		changes.hardlight(Window.TITLE_COLOR);
+		changeInfos.add(changes);
+
+		changes = new ChangeInfo(Messages.get(ChangesScene.class, "new"), false, null);
+		changes.hardlight(Window.TITLE_COLOR);
+		changeInfos.add(changes);
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.TARGET), "Aim Trajectory",
+				"**-** Mouse aiming draws the same reticle and throw path as the keyboard tile cursor\n" +
+				"**-** The Input setting is labeled **Aim Trajectory Preview (keyboard & mouse)**\n" +
+				"**-** The keyboard cursor still owns the preview while it is aiming"));
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.TARGET), "Ability Tabs",
+				"**-** Equipped abilities remember the last enemy, same as a hotbar slot\n" +
+				"**-** A second click on the tab confirms that target\n" +
+				"**-** Passive artifacts with no use action stay off the tab"));
+
+		changes = new ChangeInfo(Messages.get(ChangesScene.class, "changes"), false, null);
+		changes.hardlight(CharSprite.WARNING);
+		changeInfos.add(changes);
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.PREFS), "Settings Layout",
+				"**-** Display, interface, and audio live on a **Vanilla Settings** tab\n" +
+				"**-** Quality of Life is grouped into HUD, quickslots, and combat\n" +
+				"**-** Play Along room name, password, and relay sit behind **Setup**"));
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.PREFS), "Fixes",
+				"**-** Keyboard menu focus rings stay on the highlighted control\n" +
+				"**-** Companion monthly earnings text uses the smooth HUD font"));
 	}
 
 	private static void add_v4_0_3_QoL_35( ArrayList<ChangeInfo> changeInfos ) {

@@ -107,6 +107,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.AttackIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Banner;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BossHealthBar;
 import com.shatteredpixel.shatteredpixeldungeon.ui.CharHealthIndicator;
+import com.shatteredpixel.shatteredpixeldungeon.ui.EquippedAbilityTag;
 import com.shatteredpixel.shatteredpixeldungeon.ui.GameLog;
 import com.shatteredpixel.shatteredpixeldungeon.ui.HudEditMode;
 import com.shatteredpixel.shatteredpixeldungeon.ui.HudLayout;
@@ -240,6 +241,7 @@ public class GameScene extends PixelScene {
 	private Toast prompt;
 	private String basePromptText;
 	private TileCursor tileCursor;
+	private AimTrajectoryPreview aimTrajectoryPreview;
 
 	private AttackIndicator attack;
 	private LootIndicator loot;
@@ -431,6 +433,7 @@ public class GameScene extends PixelScene {
 		
 		add( cellSelector = new CellSelector( tiles ) );
 		add( tileCursor = new TileCursor() );
+		add( aimTrajectoryPreview = new AimTrajectoryPreview() );
 
 		int uiSize = SPDSettings.interfaceSize();
 
@@ -1869,6 +1872,17 @@ public class GameScene extends PixelScene {
 	public CellSelector cellSelector() { return cellSelector; }
 	public static TileCursor tileCursor() { return scene != null ? scene.tileCursor : null; }
 
+	public static CellSelector cellSelectorInstance() {
+		return scene != null ? scene.cellSelector : null;
+	}
+
+	/** True while an item/ability cell prompt is active (throw, wand, spell, etc.). */
+	public static boolean isCellTargeting() {
+		return cellSelector != null
+				&& cellSelector.listener != null
+				&& cellSelector.listener != defaultCellListener;
+	}
+
 	public void showHudEditToast( boolean entering ) {
 		String text = entering
 				? Messages.get( GameScene.class, "hud_edit_enter" )
@@ -2202,6 +2216,7 @@ public class GameScene extends PixelScene {
 		selectCell( defaultCellListener );
 		QuickSlotButton.cancel();
 		InventoryPane.cancelTargeting();
+		EquippedAbilityTag.cancelTargeting();
 		if (scene != null && scene.toolbar != null) scene.toolbar.examining = false;
 		if (tagDisappeared) {
 			tagDisappeared = false;

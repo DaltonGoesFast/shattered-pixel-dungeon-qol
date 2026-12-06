@@ -667,24 +667,31 @@ public class UiFocusManager {
 		Group scope = resolveActiveScope(scene);
 		if (scope == null || scope instanceof RadialMenu) return;
 
-		Camera cam = drawCamera();
-		if (cam == null) return;
-
-		float rx = focused.x;
-		float ry = focused.y;
-		float rw = focused.w;
-		float rh = focused.h;
-		if (focused.clip != null) {
-			float x1 = Math.max(rx, focused.clip.x);
-			float y1 = Math.max(ry, focused.clip.y);
-			float x2 = Math.min(rx + rw, focused.clip.x + focused.clip.w);
-			float y2 = Math.min(ry + rh, focused.clip.y + focused.clip.h);
-			if (x2 <= x1 || y2 <= y1) return;
-			rx = x1;
-			ry = y1;
-			rw = x2 - x1;
-			rh = y2 - y1;
+		// Draw in the focused control's own camera space so Window / ScrollPane
+		// targets keep their real local size. Projecting to uiCamera first was
+		// producing fullscreen-sized rings when src/dst cameras disagreed.
+		Camera cam;
+		float rx, ry, rw, rh;
+		if (focused.component != null) {
+			cam = componentCamera(focused.component);
+			rx = focused.component.left();
+			ry = focused.component.top();
+			rw = focused.component.width();
+			rh = focused.component.height();
+		} else if (focused.scrollItem != null && focused.scrollItem.pane != null) {
+			cam = focused.scrollItem.pane.contentCamera();
+			rx = focused.scrollItem.x;
+			ry = focused.scrollItem.y;
+			rw = focused.scrollItem.w;
+			rh = focused.scrollItem.h;
+		} else {
+			cam = drawCamera();
+			rx = focused.x;
+			ry = focused.y;
+			rw = focused.w;
+			rh = focused.h;
 		}
+		if (cam == null || rw <= 0 || rh <= 0) return;
 
 		ensureRingBars();
 		int color = sliderGrabbed ? COLOR_GRAB : COLOR_FOCUS;
@@ -1044,11 +1051,21 @@ public class UiFocusManager {
 
 	private static RectBox projectRect(Camera src, Camera dst, float x, float y, float w, float h) {
 		if (src == null || dst == null || w <= 0 || h <= 0) return null;
-		Point scrTL = src.cameraToScreen(x, y);
-		Point scrBR = src.cameraToScreen(x + w, y + h);
-		PointF dstTL = dst.screenToCamera(scrTL.x, scrTL.y);
-		PointF dstBR = dst.screenToCamera(scrBR.x, scrBR.y);
-		return new RectBox(dstTL.x, dstTL.y, dstBR.x - dstTL.x, dstBR.y - dstTL.y);
+		if (src == dst || (src.zoom == dst.zoom && src.x == dst.x && src.y == dst.y
+				&& src.scroll.x == dst.scroll.x && src.scroll.y == dst.scroll.y)) {
+			return new RectBox(x, y, w, h);
+		}
+		// Use float screen space — Camera.cameraToScreen truncates to int and can
+		// inflate tiny widgets when zoom differs between Window and uiCamera.
+		float scrTLX = (x - src.scroll.x) * src.zoom + src.x;
+		float scrTLY = (y - src.scroll.y) * src.zoom + src.y;
+		float scrBRX = (x + w - src.scroll.x) * src.zoom + src.x;
+		float scrBRY = (y + h - src.scroll.y) * src.zoom + src.y;
+		float dstTLX = (scrTLX - dst.x) / dst.zoom + dst.scroll.x;
+		float dstTLY = (scrTLY - dst.y) / dst.zoom + dst.scroll.y;
+		float dstBRX = (scrBRX - dst.x) / dst.zoom + dst.scroll.x;
+		float dstBRY = (scrBRY - dst.y) / dst.zoom + dst.scroll.y;
+		return new RectBox(dstTLX, dstTLY, dstBRX - dstTLX, dstBRY - dstTLY);
 	}
 
 	public static class RectBox {
