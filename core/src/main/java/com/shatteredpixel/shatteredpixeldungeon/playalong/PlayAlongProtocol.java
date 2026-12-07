@@ -167,6 +167,34 @@ public final class PlayAlongProtocol {
 		public boolean shatterEnabled = false;
 		/** Room text chat flag. Host-toggleable; default ON for community rooms, OFF for Dalton's stream room. */
 		public boolean textChatEnabled = false;
+		/** True while the room is in its pre-run voting lobby before dungeon start. */
+		public boolean lobbyOpen = false;
+	}
+
+	public static class LobbyPlayerState {
+		public String userId = "";
+		public String username = "";
+		public String heroClass = "WARRIOR";
+		public boolean isHost = false;
+		public boolean ready = false;
+		public int modeForMask = 0;
+		public int modeAgainstMask = 0;
+		public int challengeForMask = 0;
+		public int challengeAgainstMask = 0;
+		public int modifierForMask = 0;
+		public int modifierAgainstMask = 0;
+	}
+
+	public static class LobbyState {
+		public String roomCode = "";
+		public String hostDisplayName = "";
+		public boolean votingEnabled = true;
+		public boolean shatterAllowed = true;
+		public int countdownSec = -1;
+		public boolean winningShatter = false;
+		public int winningChallenges = 0;
+		public int winningModifiers = 0;
+		public List<LobbyPlayerState> players = new ArrayList<>();
 	}
 
 	public static class StreamEconomyState {
@@ -327,6 +355,16 @@ public final class PlayAlongProtocol {
 		public String mappedBits;
 		public int[] fov;
 		public int length;
+
+		/** Pre-run voting lobby snapshot and client vote/ready updates. */
+		public LobbyState lobby;
+		public boolean ready;
+		public int modeForMask;
+		public int modeAgainstMask;
+		public int challengeForMask;
+		public int challengeAgainstMask;
+		public int modifierForMask;
+		public int modifierAgainstMask;
 	}
 
 	/**
@@ -602,6 +640,32 @@ public final class PlayAlongProtocol {
 				&& world.ghosts != null && world.ghosts.size() > 1) {
 			world.ghosts.remove(world.ghosts.size() - 1);
 			json = GSON.toJson(world);
+		}
+		if (json.length() > MAX_HOST_FRAME_CHARS) return null;
+		return json;
+	}
+
+	/**
+	 * Serialize a lobby state snapshot, dropping tail non-host players until it fits
+	 * {@link #MAX_HOST_FRAME_CHARS}. Returns {@code null} if {@code msg == null} or even
+	 * a minimal snapshot exceeds {@link #MAX_HOST_FRAME_CHARS}.
+	 */
+	public static String fitLobbyStateJson(WireMessage msg) {
+		if (msg == null) return null;
+		String json = GSON.toJson(msg);
+		while (json.length() > MAX_HOST_FRAME_CHARS
+				&& msg.lobby != null && msg.lobby.players != null) {
+			int dropIndex = -1;
+			for (int i = msg.lobby.players.size() - 1; i >= 0; i--) {
+				LobbyPlayerState p = msg.lobby.players.get(i);
+				if (p == null || !p.isHost) {
+					dropIndex = i;
+					break;
+				}
+			}
+			if (dropIndex < 0) break;
+			msg.lobby.players.remove(dropIndex);
+			json = GSON.toJson(msg);
 		}
 		if (json.length() > MAX_HOST_FRAME_CHARS) return null;
 		return json;

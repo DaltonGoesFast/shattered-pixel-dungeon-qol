@@ -16,6 +16,8 @@ package com.shatteredpixel.shatteredpixeldungeon.playalong;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.ChatCommandPayload;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.CloseCopy;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.GhostState;
+import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.LobbyPlayerState;
+import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.LobbyState;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.TombstoneState;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.WireMessage;
 
@@ -132,6 +134,107 @@ public class PlayAlongWireLimitsTest {
 		assertEquals(": message too large", PlayAlongProtocol.closeSuffix("message too large"));
 		assertTrue(PlayAlongProtocol.closeSuffix("x\ny").startsWith(": x y"));
 		assertNull(PlayAlongProtocol.fitWorldStateJson(null));
+		assertNull(PlayAlongProtocol.fitLobbyStateJson(null));
+	}
+
+	@Test
+	public void hundredPlayerLobbyStateFitsHostFrame() {
+		WireMessage msg = new WireMessage();
+		msg.type = "lobby_state";
+		msg.sessionId = "session-lobby-100";
+		LobbyState lobby = new LobbyState();
+		lobby.roomCode = "ABCD";
+		lobby.hostDisplayName = "HostPlayer";
+		lobby.votingEnabled = true;
+		lobby.shatterAllowed = true;
+		lobby.countdownSec = 10;
+		lobby.winningShatter = true;
+		lobby.winningChallenges = 511;
+		lobby.winningModifiers = 255;
+		for (int i = 0; i < 100; i++) {
+			LobbyPlayerState p = new LobbyPlayerState();
+			p.userId = "user-" + i;
+			p.username = "Adventurer_" + i;
+			p.heroClass = "WARRIOR";
+			p.isHost = (i == 0);
+			p.ready = (i % 2 == 0);
+			p.modeForMask = 1;
+			p.challengeForMask = i;
+			p.modifierForMask = i * 3;
+			lobby.players.add(p);
+		}
+		msg.lobby = lobby;
+
+		String json = PlayAlongProtocol.fitLobbyStateJson(msg);
+		assertNotNull(json);
+		assertTrue("lobby frame " + json.length(), json.length() <= PlayAlongProtocol.MAX_HOST_FRAME_CHARS);
+		assertTrue(json.length() <= PlayAlongProtocol.MAX_CLIENT_INBOUND_CHARS);
+		assertTrue(msg.lobby.players.get(0).isHost);
+
+		// Oversized lobby drops tail non-host entries while keeping host entries.
+		WireMessage oversized = new WireMessage();
+		oversized.type = "lobby_state";
+		oversized.lobby = new LobbyState();
+		LobbyPlayerState host = new LobbyPlayerState();
+		host.userId = "host";
+		host.username = "Host";
+		host.isHost = true;
+		oversized.lobby.players.add(host);
+		for (int i = 0; i < 300; i++) {
+			LobbyPlayerState p = new LobbyPlayerState();
+			p.userId = "user-" + i;
+			p.username = "Adventurer_" + i + "_extra_long_name_for_padding";
+			p.isHost = false;
+			oversized.lobby.players.add(p);
+		}
+		String trimmed = PlayAlongProtocol.fitLobbyStateJson(oversized);
+		assertNotNull(trimmed);
+		assertTrue("trimmed lobby frame " + trimmed.length(), trimmed.length() <= PlayAlongProtocol.MAX_HOST_FRAME_CHARS);
+		assertTrue(oversized.lobby.players.size() < 301);
+		assertTrue(oversized.lobby.players.get(0).isHost);
+
+		// Minimal snapshot exceeding MAX_HOST_FRAME_CHARS returns null.
+		WireMessage huge = new WireMessage();
+		huge.type = "lobby_state";
+		huge.lobby = new LobbyState();
+		StringBuilder bigName = new StringBuilder();
+		for (int i = 0; i < PlayAlongProtocol.MAX_HOST_FRAME_CHARS + 100; i++) {
+			bigName.append('a');
+		}
+		huge.lobby.hostDisplayName = bigName.toString();
+		assertNull(PlayAlongProtocol.fitLobbyStateJson(huge));
+	}
+
+	@Test
+	public void lobbyVoteAndUpdateStayUnderRelayCap() {
+		WireMessage vote = new WireMessage();
+		vote.type = "lobby_vote";
+		vote.sessionId = "session-lobby";
+		vote.userId = "0123456789abcdef0123456789abcdef";
+		vote.ready = true;
+		vote.modeForMask = PlayAlongLobbyVotes.MODE_SHATTER_BIT;
+		vote.modeAgainstMask = PlayAlongLobbyVotes.MODE_STANDARD_BIT;
+		vote.challengeForMask = 511;
+		vote.challengeAgainstMask = 0;
+		vote.modifierForMask = 0x1FFFFF;
+		vote.modifierAgainstMask = 0;
+		String voteJson = PlayAlongProtocol.GSON.toJson(vote);
+		assertTrue("lobby_vote frame " + voteJson.length(),
+				voteJson.length() <= PlayAlongProtocol.MAX_PACKET_LENGTH);
+
+		WireMessage update = new WireMessage();
+		update.type = "lobby_update";
+		update.sessionId = "session-lobby";
+		update.userId = "0123456789abcdef0123456789abcdef";
+		update.username = "Adventurer_1234";
+		update.heroClass = "HUNTRESS";
+		update.ready = true;
+		update.modeForMask = PlayAlongLobbyVotes.MODE_STANDARD_BIT;
+		update.challengeForMask = 128;
+		update.modifierForMask = 64;
+		String updateJson = PlayAlongProtocol.GSON.toJson(update);
+		assertTrue("lobby_update frame " + updateJson.length(),
+				updateJson.length() <= PlayAlongProtocol.MAX_PACKET_LENGTH);
 	}
 
 	private static GhostState ghost(String id, String name, boolean host) {
