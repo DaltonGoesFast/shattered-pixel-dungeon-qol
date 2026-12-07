@@ -177,6 +177,7 @@ public final class PlayAlongService {
 	private static volatile int lastWipeCount = -1;
 	private static volatile String lastWipeSummary = "";
 	private static volatile boolean wipeTriggeredOnClient = false;
+	private static volatile boolean returnToLobbyInsteadOfGameOver = false;
 	private static volatile HostWipeDoom pendingWipeOnScene = null;
 	private static volatile boolean localVictorySent = false;
 	private static volatile boolean localDeathSent = false;
@@ -1091,6 +1092,53 @@ public final class PlayAlongService {
 		lobbyStateVersion.incrementAndGet();
 		publishRelayMeta(true);
 		Game.switchScene(PlayAlongLobbyScene.class);
+	}
+
+	/** Community host death skips the game-over screen and reopens this room's lobby. */
+	public static boolean hostDeathReturnsToLobby() {
+		return returnToLobbyInsteadOfGameOver;
+	}
+
+	public static void showLobbyAfterHostDeath() {
+		returnToLobbyInsteadOfGameOver = false;
+		publishRelayMeta(true);
+		GLog.w(Messages.get(PlayAlongService.class, "return_to_lobby"));
+		Game.switchScene(PlayAlongLobbyScene.class);
+	}
+
+	private static void reopenCommunityLobbyAfterHostDeath() {
+		localLobbyHeroClass = (Dungeon.hero != null && Dungeon.hero.heroClass != null)
+				? Dungeon.hero.heroClass
+				: ((GamesInProgress.selectedClass != null) ? GamesInProgress.selectedClass : HeroClass.WARRIOR);
+		localLobbyReady = false;
+		localLobbyModeFor = 0;
+		localLobbyModeAgainst = 0;
+		localLobbyChalFor = 0;
+		localLobbyChalAgainst = 0;
+		localLobbyModFor = 0;
+		localLobbyModAgainst = 0;
+		pendingHostLaunch = null;
+
+		LobbyPlayerState initialHost = new LobbyPlayerState();
+		initialHost.userId = PlayAlongVision.HOST_USER_ID;
+		initialHost.username = hostDisplayNameForSession();
+		initialHost.heroClass = localLobbyHeroClass.name();
+		initialHost.isHost = true;
+		initialHost.ready = false;
+
+		boolean shatterAllowed = canHostPlayAlong() && !hostHoldsStreamRoom() && !isConfiguredStreamRoom();
+		hostServer.openLobby(initialHost, true, shatterAllowed, true);
+		String code = relayRoomCode();
+		if (code != null && !code.isEmpty()) {
+			hostServer.setLobbyRoomCode(code);
+		}
+		currentLobbyState = hostServer.getLobbyStateSnapshot();
+		lobbyStateVersion.incrementAndGet();
+		role = Role.LOBBY_HOST;
+		lastWipeCount = -1;
+		lastWipeSummary = "";
+		resetRuntimeCollections();
+		returnToLobbyInsteadOfGameOver = true;
 	}
 
 	public static void enterClientLobby(String joinUrl, SessionInfo info) {
@@ -2181,6 +2229,23 @@ public final class PlayAlongService {
 			}
 
 			@Override
+			public void onReturnToLobby(WireMessage msg) {
+				Game.runOnRenderThread(() -> {
+					if (role != Role.CLIENT && role != Role.SPECTATOR) return;
+					String url = clientServerAddress;
+					if (url == null || url.isEmpty()) url = discoveredAddress;
+					if (url == null || url.isEmpty()) url = peekJoinAddress();
+					String name = clientUsername;
+					if (name == null || name.trim().isEmpty()) {
+						name = SPDSettings.playAlongUsername();
+					}
+					if (name == null || name.trim().isEmpty()) name = "Player";
+					GLog.w(Messages.get(PlayAlongService.class, "return_to_lobby"));
+					beginClientLobbyConnection(url, null, name);
+				});
+			}
+
+			@Override
 			public void onPlayerDiedNotice(WireMessage msg) {
 				Game.runOnRenderThread(() -> GLog.n("☠ @%s perished on Depth %d (%s)",
 						msg.username, msg.depth, msg.cause != null ? msg.cause : "slain"));
@@ -2422,6 +2487,16 @@ public final class PlayAlongService {
 	}
 
 	public static void onHeroReallyDied(Object cause) {
+		if (role == Role.HOST && hostServer != null && !hostHoldsStreamRoom()) {
+			int victims = hostServer.countAliveClients();
+			Map<String, Object> fields = new LinkedHashMap<>();
+			fields.put("victims", victims);
+			fields.put("depth", Dungeon.depth);
+			fields.put("victim_names", "");
+			StreamingEvents.notifyTyped("playalong_wipe", fields);
+			reopenCommunityLobbyAfterHostDeath();
+			return;
+		}
 		if (role == Role.HOST && hostServer != null) {
 			String causeStr = cause != null ? cause.getClass().getSimpleName() : "Unknown";
 			WipeEvent wipe = hostServer.triggerHostWipe(Dungeon.depth, causeStr);

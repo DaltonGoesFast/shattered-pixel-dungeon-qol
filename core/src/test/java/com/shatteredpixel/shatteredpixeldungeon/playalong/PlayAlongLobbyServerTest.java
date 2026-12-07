@@ -132,6 +132,10 @@ public class PlayAlongLobbyServerTest {
 		}
 		@Override public void onHostAnkhPopped(WireMessage msg) {}
 		@Override public void onHostDied(WireMessage msg) {}
+		final CountDownLatch returnToLobbyLatch = new CountDownLatch(1);
+		@Override public void onReturnToLobby(WireMessage msg) {
+			returnToLobbyLatch.countDown();
+		}
 		@Override public void onPlayerDiedNotice(WireMessage msg) {}
 		@Override public void onPlayerWonNotice(WireMessage msg) {}
 		@Override public void onMilestoneRewardNotice(WireMessage msg) {}
@@ -562,5 +566,57 @@ public class PlayAlongLobbyServerTest {
 		assertEquals("live-run", ended.sessionId);
 		assertTrue(server.isLobbyOpen());
 		assertFalse(server.getActiveSession() != null && server.getActiveSession().active);
+	}
+
+	@Test
+	public void hostDeathRecallsRacersToTheSameLobby() throws Exception {
+		CountDownLatch serverStarted = new CountDownLatch(1);
+		server = new PlayAlongServer("127.0.0.1", 0, new PlayAlongServer.HostCallbacks() {
+			@Override public void onWorldStateUpdated(List<GhostState> ghosts, List<TombstoneState> tombstones, int aliveCount) {}
+			@Override public void onChatterDied(String username, int depth, String cause) {}
+			@Override public void onChatterWon(String username, long durationMs) {}
+			@Override public void onChatterBossSlain(String username, int depth, int awardedPts) {}
+			@Override public void onLobbyStateUpdated(LobbyState state) {}
+		}) {
+			@Override
+			public void onStart() {
+				super.onStart();
+				serverStarted.countDown();
+			}
+		};
+		server.start();
+		assertTrue(serverStarted.await(5, TimeUnit.SECONDS));
+		String addr = "127.0.0.1:" + server.getPort();
+
+		SessionInfo live = new SessionInfo();
+		live.active = true;
+		live.sessionId = "live-run";
+		live.hostDisplayName = "HostPlayer";
+		live.version = "";
+		server.startSession(live, null);
+
+		TestClientAdapter racer = new TestClientAdapter();
+		PlayAlongClient client = new PlayAlongClient(racer);
+		clients.add(client);
+		client.connect(addr, "uid-racer", "Racer", "", "MAGE", 1, "", live.sessionId, 1, 0, 8, false);
+		assertTrue(racer.joinAckLatch.await(5, TimeUnit.SECONDS));
+
+		LobbyPlayerState hostInit = new LobbyPlayerState();
+		hostInit.userId = PlayAlongVision.HOST_USER_ID;
+		hostInit.username = "HostPlayer";
+		hostInit.heroClass = "WARRIOR";
+		hostInit.isHost = true;
+		server.openLobby(hostInit, true, true, true);
+
+		assertTrue(racer.returnToLobbyLatch.await(5, TimeUnit.SECONDS));
+		assertEquals(1, racer.sessionChangedLatch.getCount());
+		assertTrue(server.isLobbyOpen());
+
+		TestClientAdapter rejoined = new TestClientAdapter();
+		PlayAlongClient again = new PlayAlongClient(rejoined);
+		clients.add(again);
+		again.connectLobby(addr, "uid-racer", "Racer", "", "MAGE", "");
+		assertTrue(rejoined.joinAckLatch.await(5, TimeUnit.SECONDS));
+		assertTrue(server.isLobbyOpen());
 	}
 }

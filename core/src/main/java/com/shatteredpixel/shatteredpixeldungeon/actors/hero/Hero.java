@@ -2643,6 +2643,12 @@ public class Hero extends Char {
 	public static void reallyDie( Object cause ) {
 		StreamingEvents.notifyHeroDied();
 		com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.onHeroReallyDied(cause);
+		if (com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.hostDeathReturnsToLobby()) {
+			Rebirth.onRunFailed();
+			Dungeon.deleteGame(GamesInProgress.curSlot, true);
+			Game.runOnRenderThread(com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService::showLobbyAfterHostDeath);
+			return;
+		}
 
 		int length = Dungeon.level.length();
 		int[] map = Dungeon.level.map;

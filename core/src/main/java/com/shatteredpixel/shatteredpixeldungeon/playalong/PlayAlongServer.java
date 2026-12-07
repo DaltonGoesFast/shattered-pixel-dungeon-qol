@@ -306,6 +306,15 @@ public class PlayAlongServer extends WebSocketServer {
 	}
 
 	public void openLobby(LobbyPlayerState initialHost, boolean votingEnabled, boolean shatterAllowed) {
+		openLobby(initialHost, votingEnabled, shatterAllowed, false);
+	}
+
+	/**
+	 * @param recallRacers when true, racers are told to rejoin this same lobby
+	 *                     instead of being dropped on the title screen
+	 */
+	public void openLobby(LobbyPlayerState initialHost, boolean votingEnabled, boolean shatterAllowed,
+	                      boolean recallRacers) {
 		LobbyState snapshot;
 		List<WebSocket> endedRacers = null;
 		String endedJson = null;
@@ -316,9 +325,11 @@ public class PlayAlongServer extends WebSocketServer {
 				}
 				activeSession.active = false;
 				WireMessage notice = new WireMessage();
-				notice.type = "session_changed";
+				notice.type = recallRacers ? "return_to_lobby" : "session_changed";
 				notice.session = activeSession;
-				notice.message = "Play Along session ended";
+				notice.message = recallRacers
+						? "Host died. Back to the lobby."
+						: "Play Along session ended";
 				endedJson = PlayAlongProtocol.GSON.toJson(notice);
 				endedRacers = new ArrayList<>(connToClient.keySet());
 				sessionExplicitlyEnded = true;
@@ -380,11 +391,12 @@ public class PlayAlongServer extends WebSocketServer {
 			snapshot = buildLobbyStateLocked(System.currentTimeMillis(), collectLobbyPlayersLocked());
 		}
 		if (endedJson != null && endedRacers != null) {
+			String closeReason = recallRacers ? "Return to lobby" : "Play Along session ended";
 			for (WebSocket conn : endedRacers) {
 				safeSend(conn, endedJson);
 				if (conn != null && conn.isOpen()) {
 					try {
-						conn.close(1000, "Play Along session ended");
+						conn.close(1000, closeReason);
 					} catch (Exception ignored) {
 					}
 				}

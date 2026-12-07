@@ -67,6 +67,7 @@ public class PlayAlongClient {
 		default void onLobbyState(WireMessage msg) {}
 		default void onLobbyStart(WireMessage msg) {}
 		default void onLobbyClosed(WireMessage msg) {}
+		default void onReturnToLobby(WireMessage msg) {}
 		/**
 		 * @param everOpened false when the socket never completed open (connect
 		 *                   failed). True after any successful open this session,
@@ -441,6 +442,10 @@ public class PlayAlongClient {
 								intentionalClose = true;
 								listener.onLobbyClosed(msg);
 								break;
+							case "return_to_lobby":
+								intentionalClose = true;
+								listener.onReturnToLobby(msg);
+								break;
 						}
 					} catch (Exception ignored) {
 					}
@@ -451,6 +456,11 @@ public class PlayAlongClient {
 					lastCloseCode = code;
 					lastCloseReason = reason == null ? "" : reason;
 					if (intentionalClose) return;
+					if (reason != null && reason.contains("Return to lobby")) {
+						intentionalClose = true;
+						listener.onReturnToLobby(null);
+						return;
+					}
 					if (reason != null && reason.contains("Play Along session ended")) {
 						intentionalClose = true;
 						SessionInfo ended = new SessionInfo();

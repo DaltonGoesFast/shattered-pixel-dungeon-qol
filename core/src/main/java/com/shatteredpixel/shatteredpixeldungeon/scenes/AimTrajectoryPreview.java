@@ -107,10 +107,15 @@ public class AimTrajectoryPreview extends Group {
 			}
 		}
 
+		int props = TileCursor.trajectoryCollisionProperties(item, targetCell);
+		int maxDist = TileCursor.trajectoryMaxDistance(item);
+		Ballistica shot = Ballistica.preview(Dungeon.hero.pos, targetCell, props);
+		int reticle = TileCursor.visibleAimCell(targetCell, shot);
+
 		visible = true;
 		float alpha = 0.72f + 0.28f * (float) Math.sin(pulseTime * 7f);
-		layoutBorder(targetCell, alpha);
-		layoutTrajectory(item, targetCell);
+		layoutBorder(reticle, alpha);
+		layoutTrajectory(shot, maxDist);
 	}
 
 	private Item resolveItem() {
@@ -159,13 +164,10 @@ public class AimTrajectoryPreview extends Group {
 		}
 	}
 
-	private void layoutTrajectory(Item item, int targetCell) {
+	private void layoutTrajectory(Ballistica b, int maxDist) {
 		for (ColorBlock dot : dots) {
 			dot.visible = false;
 		}
-		int props = TileCursor.trajectoryCollisionProperties(item, targetCell);
-		int maxDist = TileCursor.trajectoryMaxDistance(item);
-		Ballistica b = new Ballistica(Dungeon.hero.pos, targetCell, props);
 		int count = Math.min(Math.min(b.dist, b.path.size() - 1), maxDist);
 		int dotIdx = 0;
 		for (int i = 1; i <= count; i++) {

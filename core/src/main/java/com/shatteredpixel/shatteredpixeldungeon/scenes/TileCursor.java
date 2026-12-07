@@ -662,6 +662,27 @@ public class TileCursor extends Group {
 		return Ballistica.PROJECTILE;
 	}
 
+	/**
+	 * Where the aim reticle should sit. A character outside the hero's vision
+	 * does not get the bracket; it stays on the last tile the hero can see along the shot.
+	 */
+	public static int visibleAimCell(int aimCell, Ballistica shot) {
+		if (Dungeon.level == null || Dungeon.hero == null || shot == null) return aimCell;
+		Char occ = Actor.findChar(aimCell);
+		if (occ == null || occ == Dungeon.hero || Dungeon.level.heroFOV[aimCell]) {
+			return aimCell;
+		}
+		int fallback = Dungeon.hero.pos;
+		int count = Math.min(shot.dist, shot.path.size() - 1);
+		for (int i = 1; i <= count; i++) {
+			int c = shot.path.get(i);
+			if (c >= 0 && c < Dungeon.level.heroFOV.length && Dungeon.level.heroFOV[c]) {
+				fallback = c;
+			}
+		}
+		return fallback;
+	}
+
 	public static int trajectoryMaxDistance(Item item) {
 		if (item instanceof MagesStaff) {
 			Wand w = ((MagesStaff) item).wand();
@@ -685,7 +706,7 @@ public class TileCursor extends Group {
 
 		int props = trajectoryCollisionProperties(item, targetCell);
 		int maxDist = trajectoryMaxDistance(item);
-		Ballistica b = new Ballistica(Dungeon.hero.pos, targetCell, props);
+		Ballistica b = Ballistica.preview(Dungeon.hero.pos, targetCell, props);
 		int count = Math.min(Math.min(b.dist, b.path.size() - 1), maxDist);
 		int dotIdx = 0;
 		for (int i = 1; i <= count; i++) {

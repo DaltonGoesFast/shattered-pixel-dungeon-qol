@@ -52,13 +52,26 @@ public class Ballistica {
 
 
 	public Ballistica( int from, int to, int params ){
+		this(from, to, params, false);
+	}
+
+	/**
+	 * Same path as a real shot, except characters outside the hero's vision do not
+	 * count as a hit. Used by the aim preview so a hidden enemy cannot stop the line.
+	 */
+	public static Ballistica preview( int from, int to, int params ){
+		return new Ballistica(from, to, params, true);
+	}
+
+	private Ballistica( int from, int to, int params, boolean seenCharsOnly ){
 		sourcePos = from;
 		collisionProperties = params;
 		build(from, to,
 				(params & STOP_TARGET) > 0,
 				(params & STOP_CHARS) > 0,
 				(params & STOP_SOLID) > 0,
-				(params & IGNORE_SOFT_SOLID) > 0);
+				(params & IGNORE_SOFT_SOLID) > 0,
+				seenCharsOnly);
 
 		if (collisionPos != null) {
 			dist = path.indexOf(collisionPos);
@@ -71,7 +84,7 @@ public class Ballistica {
 		}
 	}
 
-	private void build( int from, int to, boolean stopTarget, boolean stopChars, boolean stopTerrain, boolean ignoreSoftSolid ) {
+	private void build( int from, int to, boolean stopTarget, boolean stopChars, boolean stopTerrain, boolean ignoreSoftSolid, boolean seenCharsOnly ) {
 		int w = Dungeon.level.width();
 
 		int x0 = from % w;
@@ -116,12 +129,14 @@ public class Ballistica {
 
 			//if we're in solid terrain, and there's no char there, collide with the previous cell.
 			// we don't use solid here because we don't want to stop short of closed doors.
+			// Hidden characters do not count during a vision-only preview.
+			boolean charBlocks = charBlocksShot(cell, seenCharsOnly);
 			if (collisionPos == null
 					&& stopTerrain
 					&& cell != sourcePos
 					&& !Dungeon.level.passable[cell]
 					&& !Dungeon.level.avoid[cell]
-					&& Actor.findChar(cell) == null) {
+					&& !charBlocks) {
 				collide(path.get(path.size() - 1));
 			}
 
@@ -134,7 +149,7 @@ public class Ballistica {
 					collide(cell);
 				}
 			}
-			if (collisionPos == null && cell != sourcePos && stopChars && Actor.findChar( cell ) != null) {
+			if (collisionPos == null && cell != sourcePos && stopChars && charBlocks) {
 				collide(cell);
 			}
 			if (collisionPos == null && cell == to && stopTarget){
@@ -149,6 +164,13 @@ public class Ballistica {
 				cell = cell + stepB;
 			}
 		}
+	}
+
+	/** A character stops the shot. In a preview, only one the hero can currently see does. */
+	private static boolean charBlocksShot( int cell, boolean seenCharsOnly ){
+		if (Actor.findChar(cell) == null) return false;
+		if (!seenCharsOnly) return true;
+		return Dungeon.level.heroFOV[cell];
 	}
 
 	//we only want to record the first position collision occurs at.

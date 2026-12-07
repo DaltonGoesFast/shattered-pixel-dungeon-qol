@@ -472,8 +472,8 @@ async def test_rooms_list_meta_and_official():
         await server.wait_closed()
 
 
-async def test_empty_grace_closes_named_room():
-    """After a joiner leaves, empty_grace drops the room (no reclaim)."""
+async def test_empty_grace_keeps_live_host():
+    """A connected host stays joinable after the last player leaves."""
     config = RelayConfig(
         host="127.0.0.1",
         port=0,
@@ -501,13 +501,25 @@ async def test_empty_grace_closes_named_room():
         close_env = await _recv_json(host)
         assert close_env["t"] == "close"
 
-        closed = await _expect_closed(host, timeout=2.0)
-        why = (closed.reason or "").lower()
-        if not why and closed.rcvd is not None:
-            why = (getattr(closed.rcvd, "reason", None) or "").lower()
-        assert "empty" in why, closed
+        # Host still in the lobby: same name and code accept another player.
+        await asyncio.sleep(0.7)
+        assert "emptyroom" in relay.rooms
+        assert playalong_relay.host_still_connected(relay.rooms["emptyroom"])
+
+        player2 = await connect(base + "/join/emptyroom", open_timeout=2)
+        opened2 = await _recv_json(host)
+        assert opened2["t"] == "open"
+        await player2.close()
+        close_env2 = await _recv_json(host)
+        assert close_env2["t"] == "close"
+        assert "emptyroom" in relay.rooms
+
+        await host.close()
+        for _ in range(20):
+            if "emptyroom" not in relay.rooms:
+                break
+            await asyncio.sleep(0.05)
         assert "emptyroom" not in relay.rooms
-        assert "emptyroom" not in relay.reclaim
     finally:
         server.close()
         await server.wait_closed()
@@ -653,7 +665,7 @@ async def main():
     await test_private_room_reclaim()
     await test_named_public_room()
     await test_rooms_list_meta_and_official()
-    await test_empty_grace_closes_named_room()
+    await test_empty_grace_keeps_live_host()
     await test_named_room_frees_after_reclaim()
     await test_slow_player_does_not_stall_room()
     await test_outbound_queue_bounds_bytes()

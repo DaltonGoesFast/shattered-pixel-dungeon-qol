@@ -57,9 +57,10 @@ GET /health returns plain text ``ok``.
 GET /rooms returns a JSON array of live **public** rooms (named + reserved).
 Private codes are never listed. ``official`` is set only by the relay for the
 token-held reserved room. Responses are cached a few seconds; clients should
-poll every 10–15s. Non-dalton rooms that have had a joiner, then sit at
-zero joiners for ``empty_grace`` (default 30s), are closed; unused lobbies
-(no one ever joined) stay up. The reserved stream room is exempt.
+poll every 10–15s. A room stays joinable by name and code while its host
+socket is open, including after every player leaves. ``empty_grace`` only
+reaps a non-dalton room whose host has already dropped. The reserved stream
+room is exempt.
 """
 
 from __future__ import annotations
@@ -156,7 +157,8 @@ class RelayConfig:
     auth_timeout: float = 5.0
     # How long a private/named room can be reclaimed after the host socket drops.
     reclaim_grace: float = 120.0
-    # Non-dalton rooms with zero joiners are closed after this many seconds.
+    # Non-dalton rooms whose host has already dropped are closed after this
+    # many seconds with zero joiners. A live host is never reaped.
     empty_grace: float = 30.0
     rooms_cache_seconds: float = ROOMS_CACHE_SECONDS
     rooms_http_rate_limit: int = ROOMS_HTTP_RATE_LIMIT
@@ -303,6 +305,17 @@ def is_private_room_code(code: str) -> bool:
     if not code or len(code) < 4 or len(code) > 5:
         return False
     return all(ch in ALPHABET for ch in code)
+
+
+def host_still_connected(room: Room) -> bool:
+    """True while the host socket can still accept joiners."""
+    ws = room.ws
+    if ws is None or room.closed:
+        return False
+    state = getattr(ws, "state", None)
+    if state is None:
+        return True
+    return getattr(state, "name", "") == "OPEN"
 
 
 def sanitize_display_name(raw: object) -> str:
@@ -483,13 +496,16 @@ class Relay:
         return server
 
     def note_room_occupancy(self, room: Room) -> None:
-        """Track empty joiner windows for non-reserved rooms.
+        """Track empty joiner windows after the host socket is gone.
 
-        Countdown starts only after the room has had at least one joiner, so
-        hero-select / setup time does not reap an unused lobby.
+        A live host keeps the room joinable by name and code so players can
+        leave and new players can still enter. The countdown starts only once
+        the host has dropped and the room has had at least one joiner.
         """
-        if room.reserved or room.closed or not room.ready:
+        if room.reserved or room.closed or not room.ready or host_still_connected(room):
             room.empty_since = None
+            if room.players:
+                room.had_joiner = True
             return
         if room.players:
             room.had_joiner = True
@@ -513,7 +529,7 @@ class Relay:
             stale: list = []
             async with self.rooms_lock:
                 for room in list(self.rooms.values()):
-                    if room.reserved or room.closed or not room.ready:
+                    if room.reserved or room.closed or not room.ready or host_still_connected(room):
                         room.empty_since = None
                         continue
                     if room.players:
@@ -1227,7 +1243,7 @@ def config_from_env(argv: Optional[list] = None) -> RelayConfig:
         "--empty-grace",
         type=float,
         default=float(os.environ.get("PLAYALONG_EMPTY_GRACE", "30")),
-        help="Close non-dalton rooms after this many seconds with zero joiners",
+        help="Close a non-dalton room this many seconds after its host drops and no joiners remain",
     )
     parser.add_argument(
         "--rate-limit",
