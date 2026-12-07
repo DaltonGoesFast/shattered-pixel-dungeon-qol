@@ -59,10 +59,14 @@ public class WndPlayAlongJoin extends Window {
 	private final List<RedButton> classButtons = new ArrayList<>();
 	/** Server this window should drop into, captured so a later room-code prompt cannot retarget it. */
 	private final String joinAddress;
+	private SessionInfo latestSession;
+	private boolean sessionRefreshed = false;
+	private boolean droppingIn = false;
 
 	public WndPlayAlongJoin(final SessionInfo session) {
 		super();
 		this.joinAddress = PlayAlongService.peekJoinAddress();
+		this.latestSession = session;
 
 		boolean stream = PlayAlongService.streamFeaturesVisible();
 		this.username = SPDSettings.playAlongUsername();
@@ -258,6 +262,15 @@ public class WndPlayAlongJoin extends Window {
 
 		resize(WIDTH, (int) Math.ceil(pos));
 
+		if (session.active && joinAddress != null && !joinAddress.isEmpty()) {
+			PlayAlongClient.pingStatus(joinAddress, fresh -> Game.runOnRenderThread(() -> {
+				if (fresh != null && fresh.active) {
+					latestSession = fresh;
+					sessionRefreshed = true;
+				}
+			}));
+		}
+
 		if (stream) {
 			PlayAlongService.requestStreamEconomy(eco -> Game.runOnRenderThread(() -> {
 				if (parent == null || eco == null || linkInfo == null) return;
@@ -349,9 +362,23 @@ public class WndPlayAlongJoin extends Window {
 	}
 
 	private void finishDropIn(SessionInfo session) {
-		hide();
-		PlayAlongService.useJoinAddress(joinAddress);
-		PlayAlongService.startClientRun(session, selectedClass, username);
+		if (droppingIn) return;
+		droppingIn = true;
+		if (session != null && (latestSession == null || !sessionRefreshed)) {
+			latestSession = session;
+		}
+		if (sessionRefreshed || joinAddress == null || joinAddress.isEmpty()) {
+			hide();
+			PlayAlongService.useJoinAddress(joinAddress);
+			PlayAlongService.startClientRun(latestSession, selectedClass, username);
+			return;
+		}
+		PlayAlongClient.pingStatus(joinAddress, fresh -> Game.runOnRenderThread(() -> {
+			SessionInfo effective = (fresh != null && fresh.active) ? fresh : latestSession;
+			hide();
+			PlayAlongService.useJoinAddress(joinAddress);
+			PlayAlongService.startClientRun(effective, selectedClass, username);
+		}));
 	}
 
 	private static String formatLinkLine(StreamEconomyState eco) {

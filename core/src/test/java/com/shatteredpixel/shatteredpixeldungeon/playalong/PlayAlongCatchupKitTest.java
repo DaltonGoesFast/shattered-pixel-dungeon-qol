@@ -149,4 +149,53 @@ public class PlayAlongCatchupKitTest {
 		assertTrue(text.contains("scrambled"));
 		assertTrue(text.contains("floor 16"));
 	}
+
+	@Test
+	public void scrambleSeedsDifferPerAttempt() {
+		long base = PlayAlongCatchupKit.scrambleSeed("session-1", "user-a");
+		long attempt0 = PlayAlongCatchupKit.scrambleSeed("session-1", "user-a", 0);
+		long attempt1 = PlayAlongCatchupKit.scrambleSeed("session-1", "user-a", 1);
+		long attempt2 = PlayAlongCatchupKit.scrambleSeed("session-1", "user-a", 2);
+		long attempt3 = PlayAlongCatchupKit.scrambleSeed("session-1", "user-a", 3);
+		assertEquals(base, attempt0);
+		assertNotEquals(attempt0, attempt1);
+		assertNotEquals(attempt0, attempt2);
+		assertNotEquals(attempt0, attempt3);
+		assertNotEquals(attempt1, attempt2);
+		assertNotEquals(attempt1, attempt3);
+		assertNotEquals(attempt2, attempt3);
+	}
+
+	@Test
+	public void defaultConfigAllowsRejoinDropIns() {
+		assertFalse(PlayAlongCatchup.Config.defaults().oncePerSession);
+	}
+
+	@Test
+	public void attemptCounterIncrementsAndResetsAcrossSessionOrEpoch() {
+		assertEquals(0, PlayAlongCatchup.parseAttemptCount("", "session-1", 0));
+		assertEquals(0, PlayAlongCatchup.parseAttemptCount("malformed", "session-1", 0));
+		assertEquals(0, PlayAlongCatchup.parseAttemptCount("session-1#0:-3", "session-1", 0));
+
+		String first = PlayAlongCatchup.formatAttemptEntry("session-1", 0, 1);
+		assertEquals(1, PlayAlongCatchup.parseAttemptCount(first, "session-1", 0));
+
+		String second = PlayAlongCatchup.formatAttemptEntry("session-1", 0, 2);
+		assertEquals(2, PlayAlongCatchup.parseAttemptCount(second, "session-1", 0));
+
+		assertEquals(0, PlayAlongCatchup.parseAttemptCount(second, "session-2", 0));
+		assertEquals(0, PlayAlongCatchup.parseAttemptCount(second, "session-1", 1));
+	}
+
+	@Test
+	public void grantCheckAllowsDropInAfterDeathEvenWhenOncePerSessionEnabled() {
+		PlayAlongCatchup.Config cfg = PlayAlongCatchup.Config.defaults();
+		cfg.oncePerSession = true;
+
+		assertTrue(PlayAlongCatchup.canPrepareOffer(cfg, "goo", "", "session-1", 0));
+		assertFalse(PlayAlongCatchup.canPrepareOffer(cfg, "goo", "session-1#0", "session-1", 0));
+		// Clearing the stored grant on client death allows another drop-in at the host's highest region.
+		assertTrue(PlayAlongCatchup.canPrepareOffer(cfg, "dm300", "", "session-1", 0));
+		assertTrue(PlayAlongCatchup.canPrepareOffer(cfg, "king", "", "session-1", 0));
+	}
 }

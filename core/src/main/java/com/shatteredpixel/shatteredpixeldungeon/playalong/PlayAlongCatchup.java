@@ -114,6 +114,7 @@ import java.util.Locale;
 public final class PlayAlongCatchup {
 
 	private static final String PREF_GRANT = "play_along_catchup_grant";
+	private static final String PREF_ATTEMPT = "play_along_catchup_attempt";
 	private static final String BUNDLE_KEY = "play_along_catchup";
 
 	private static final int BIT_GOO = 1;
@@ -185,6 +186,15 @@ public final class PlayAlongCatchup {
 
 	public static void onClientWiped() {
 		GameSettings.put(PREF_GRANT, "");
+		GameSettings.put(PREF_ATTEMPT, "");
+	}
+
+	/**
+	 * Client died on their own run: allow dropping back into the same live session
+	 * with a fresh scrambled kit while advancing the attempt counter.
+	 */
+	public static void onClientDied() {
+		GameSettings.put(PREF_GRANT, "");
 	}
 
 	public static void fillSession(SessionInfo info) {
@@ -245,11 +255,13 @@ public final class PlayAlongCatchup {
 		if (session.catchupConfig == null || session.catchupConfig.trim().isEmpty()) {
 			cfg = current();
 		}
-		if (!cfg.enabled) return;
 		String boss = session.catchupBoss == null ? "" : session.catchupBoss.trim().toLowerCase(Locale.ROOT);
-		if (!cfg.hasBoss(boss)) return;
-		if (cfg.oncePerSession && grantMatches(session.sessionId, session.catchupEpoch)) {
-			System.out.println("[PlayAlongCatchup] " + session.sessionId + " already caught up this session");
+		String storedGrant = GameSettings.getString(PREF_GRANT, "");
+		if (!canPrepareOffer(cfg, boss, storedGrant, session.sessionId, session.catchupEpoch)) {
+			if (cfg.enabled && cfg.hasBoss(boss) && cfg.oncePerSession
+					&& grantMatchesStored(storedGrant, session.sessionId, session.catchupEpoch)) {
+				System.out.println("[PlayAlongCatchup] " + session.sessionId + " already caught up this session");
+			}
 			return;
 		}
 		pending = new Offer(boss, cfg, session.sessionId, session.catchupEpoch, session.catchupKit);
@@ -273,7 +285,8 @@ public final class PlayAlongCatchup {
 			Hero hero = Dungeon.hero;
 			Row row = offer.config.row(offer.boss);
 			int joinFloor = ascent.active ? ascent.spawnDepth : clamp(row.spawnFloor, 2, 24);
-			applyKit(hero, offer.boss, row, offer.config, offer.kit, offer.sessionId, joinFloor);
+			int attempt = consumeAttempt(offer.sessionId, offer.epoch);
+			applyKit(hero, offer.boss, row, offer.config, offer.kit, offer.sessionId, joinFloor, attempt);
 			active = true;
 			spawnDepth = joinFloor;
 			bossId = offer.boss;
@@ -484,7 +497,7 @@ public final class PlayAlongCatchup {
 		try {
 			PlayAlongCatchupKit.CatchupKit snap = PlayAlongCatchupKit.snapshot(Dungeon.hero);
 			Row row = current().row(id);
-			applyKit(Dungeon.hero, id, row, current(), snap, "debug", row.spawnFloor);
+			applyKit(Dungeon.hero, id, row, current(), snap, "debug", row.spawnFloor, 0);
 			active = true;
 			spawnDepth = row.spawnFloor;
 			bossId = id;
@@ -537,11 +550,11 @@ public final class PlayAlongCatchup {
 	}
 
 	private static void applyKit(Hero hero, String boss, Row row, Config cfg,
-			PlayAlongCatchupKit.CatchupKit kit, String sessionId, int spawnFloor) {
+			PlayAlongCatchupKit.CatchupKit kit, String sessionId, int spawnFloor, int attempt) {
 		int bagDepth = bagProgressDepth(PlayAlongService.getHostDepth(), row.spawnFloor, boss);
 		int idFloor = clamp(spawnFloor, 1, 26);
 		if (kit != null && kit.hasContent()) {
-			long seed = PlayAlongCatchupKit.scrambleSeed(sessionId, PlayAlongService.getLocalUserId());
+			long seed = PlayAlongCatchupKit.scrambleSeed(sessionId, PlayAlongService.getLocalUserId(), attempt);
 			PlayAlongCatchupKit.apply(hero, kit, boss, idFloor, bagDepth, seed);
 			kitSummary = describeScrambledKit(hero, boss, row, bagDepth, kit, idFloor);
 			return;
@@ -1204,10 +1217,40 @@ public final class PlayAlongCatchup {
 		return all + ", " + rowBonus;
 	}
 
-	private static boolean grantMatches(String sessionId, int sessionEpoch) {
-		if (sessionId == null || sessionId.isEmpty()) return false;
-		String stored = GameSettings.getString(PREF_GRANT, "");
-		return stored != null && stored.equals(grantKey(sessionId, sessionEpoch));
+	static boolean grantMatchesStored(String stored, String sessionId, int sessionEpoch) {
+		if (sessionId == null || sessionId.isEmpty() || stored == null) return false;
+		return stored.equals(grantKey(sessionId, sessionEpoch));
+	}
+
+	static boolean canPrepareOffer(Config cfg, String boss, String storedGrant, String sessionId, int sessionEpoch) {
+		if (cfg == null || !cfg.enabled || !cfg.hasBoss(boss)) return false;
+		return !(cfg.oncePerSession && grantMatchesStored(storedGrant, sessionId, sessionEpoch));
+	}
+
+	static int parseAttemptCount(String stored, String sessionId, int sessionEpoch) {
+		if (sessionId == null || sessionId.isEmpty() || stored == null || stored.isEmpty()) return 0;
+		String prefix = grantKey(sessionId, sessionEpoch) + ":";
+		if (!stored.startsWith(prefix)) return 0;
+		try {
+			int count = Integer.parseInt(stored.substring(prefix.length()));
+			return Math.max(0, count);
+		} catch (NumberFormatException ignored) {
+			return 0;
+		}
+	}
+
+	static String formatAttemptEntry(String sessionId, int sessionEpoch, int count) {
+		if (sessionId == null || sessionId.isEmpty()) return "";
+		return grantKey(sessionId, sessionEpoch) + ":" + Math.max(0, count);
+	}
+
+	private static int consumeAttempt(String sessionId, int sessionEpoch) {
+		String stored = GameSettings.getString(PREF_ATTEMPT, "");
+		int attempt = parseAttemptCount(stored, sessionId, sessionEpoch);
+		if (sessionId != null && !sessionId.isEmpty()) {
+			GameSettings.put(PREF_ATTEMPT, formatAttemptEntry(sessionId, sessionEpoch, attempt + 1));
+		}
+		return attempt;
 	}
 
 	private static void rememberGrant(String sessionId, int sessionEpoch) {
@@ -1283,7 +1326,7 @@ public final class PlayAlongCatchup {
 		public boolean expRewardsAfterFirstFloor = true;
 
 		@SerializedName("once_per_session")
-		public boolean oncePerSession = true;
+		public boolean oncePerSession = false;
 
 		@SerializedName("allow_artifacts")
 		public boolean allowArtifacts = false;

@@ -394,7 +394,7 @@ def sanitize_play_along_catchup(raw) -> dict:
     out = {
         "enabled": bool(src.get("enabled", True)) if isinstance(src, dict) else True,
         "exp_rewards_after_first_floor": bool(src.get("exp_rewards_after_first_floor", True)) if isinstance(src, dict) else True,
-        "once_per_session": bool(src.get("once_per_session", True)) if isinstance(src, dict) else True,
+        "once_per_session": bool(src.get("once_per_session", False)) if isinstance(src, dict) else False,
         "allow_artifacts": bool(src.get("allow_artifacts", False)) if isinstance(src, dict) else False,
         "all_regions_bonus_items": "",
     }

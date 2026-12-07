@@ -82,7 +82,7 @@
   "play_along_catchup": {
     "enabled": true,
     "exp_rewards_after_first_floor": true,
-    "once_per_session": true,
+    "once_per_session": false,
     "allow_artifacts": false,
     "all_regions_bonus_items": "",
     "goo": {
