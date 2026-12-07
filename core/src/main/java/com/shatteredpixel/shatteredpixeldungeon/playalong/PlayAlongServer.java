@@ -27,7 +27,10 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
+import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongLobbyVotes.ResolvedLobbyRules;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.GhostState;
+import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.LobbyPlayerState;
+import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.LobbyState;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.SessionInfo;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.StreamEconomyState;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.TombstoneState;
@@ -79,6 +82,8 @@ public class PlayAlongServer extends WebSocketServer {
 		void onChatterWon(String username, long durationMs);
 		void onChatterBossSlain(String username, int depth, int awardedPts);
 		default void onRoomChatReceived(String username, boolean fromHost, String message) {}
+		default void onLobbyStateUpdated(LobbyState state) {}
+		default void onLobbyCountdownFinished() {}
 	}
 
 	private static final int MAX_CLIENTS = 100;
@@ -108,11 +113,32 @@ public class PlayAlongServer extends WebSocketServer {
 		String watchUserId = null;
 	}
 
+	private static class LobbyRecord {
+		String userId;
+		String clientToken = "";
+		WebSocket conn;
+		LobbyPlayerState state;
+		long rateWindowStartMs = 0L;
+		int rateCount = 0;
+	}
+
 	private final HostCallbacks callbacks;
 	private final ConcurrentHashMap<String, ClientRecord> clientsByUserId = new ConcurrentHashMap<>();
 	private final ConcurrentHashMap<WebSocket, ClientRecord> connToClient = new ConcurrentHashMap<>();
+	private final ConcurrentHashMap<String, LobbyRecord> lobbyByUserId = new ConcurrentHashMap<>();
+	private final ConcurrentHashMap<WebSocket, LobbyRecord> connToLobby = new ConcurrentHashMap<>();
 	private final ConcurrentHashMap<WebSocket, long[]> anonRateLimits = new ConcurrentHashMap<>();
 	private final CopyOnWriteArrayList<TombstoneState> tombstones = new CopyOnWriteArrayList<>();
+
+	private volatile boolean lobbyOpen = false;
+	private volatile boolean lobbyVotingEnabled = true;
+	private volatile boolean lobbyShatterAllowed = true;
+	private volatile String lobbyRoomCode = "";
+	private volatile LobbyPlayerState hostLobbyState;
+	private volatile long lobbyCountdownEndsAtMs = 0L;
+	private volatile int lastBroadcastCountdownSec = -1;
+	private volatile boolean lobbyCountdownFired = false;
+	private volatile boolean lobbyDirty = false;
 
 	private volatile SessionInfo activeSession;
 	private volatile GhostState hostGhost;
@@ -164,6 +190,9 @@ public class PlayAlongServer extends WebSocketServer {
 	}
 
 	public void stopServer() {
+		if (lobbyOpen) {
+			closeLobby("Server stopped");
+		}
 		if (ticker != null) {
 			ticker.shutdownNow();
 			ticker = null;
@@ -196,6 +225,9 @@ public class PlayAlongServer extends WebSocketServer {
 	}
 
 	public synchronized void startSession(SessionInfo session, GhostState initialHost) {
+		if (this.lobbyOpen) {
+			closeLobby("Run started");
+		}
 		if (this.activeSession != null && (session == null || this.activeSession.sessionId == null
 				|| !this.activeSession.sessionId.equals(session.sessionId))) {
 			broadcastSessionChanged(session);
@@ -247,6 +279,9 @@ public class PlayAlongServer extends WebSocketServer {
 	}
 
 	public synchronized void endSession() {
+		if (this.lobbyOpen) {
+			closeLobby("Lobby closed");
+		}
 		this.sessionExplicitlyEnded = true;
 		if (this.activeSession != null) {
 			this.activeSession.active = false;
@@ -262,6 +297,347 @@ public class PlayAlongServer extends WebSocketServer {
 		this.dirty = false;
 		this.visionDirty = false;
 		this.lastHostTextChatMs = 0L;
+	}
+
+	// ---- Pre-Run Voting Lobby ----
+
+	public boolean isLobbyOpen() {
+		return lobbyOpen;
+	}
+
+	public void openLobby(LobbyPlayerState initialHost, boolean votingEnabled, boolean shatterAllowed) {
+		LobbyState snapshot;
+		synchronized (this) {
+			if (!connToLobby.isEmpty()) {
+				List<WebSocket> stale = new ArrayList<>(connToLobby.keySet());
+				for (WebSocket c : stale) {
+					if (c != null && c.isOpen()) {
+						try {
+							c.close(1000, "Lobby reopened");
+						} catch (Exception ignored) {
+						}
+					}
+				}
+			}
+			lobbyByUserId.clear();
+			connToLobby.clear();
+			activeSession = null;
+			lastWipeEvent = null;
+			sessionExplicitlyEnded = false;
+
+			lobbyOpen = true;
+			lobbyVotingEnabled = votingEnabled;
+			lobbyShatterAllowed = shatterAllowed;
+			lobbyCountdownEndsAtMs = 0L;
+			lastBroadcastCountdownSec = -1;
+			lobbyCountdownFired = false;
+
+			LobbyPlayerState host = new LobbyPlayerState();
+			host.userId = (initialHost != null && initialHost.userId != null && !initialHost.userId.trim().isEmpty())
+					? initialHost.userId.trim()
+					: PlayAlongVision.HOST_USER_ID;
+			String rawHostName = (initialHost != null && initialHost.username != null)
+					? initialHost.username.trim()
+					: "";
+			host.username = rawHostName.isEmpty() ? safeHostDisplayName() : trimHostName(rawHostName);
+			host.heroClass = safeHeroClass(initialHost != null ? initialHost.heroClass : "WARRIOR");
+			host.isHost = true;
+			host.ready = initialHost != null && initialHost.ready;
+			if (initialHost != null) {
+				applySanitizedVotes(host,
+						initialHost.modeForMask, initialHost.modeAgainstMask,
+						initialHost.challengeForMask, initialHost.challengeAgainstMask,
+						initialHost.modifierForMask, initialHost.modifierAgainstMask);
+			}
+			hostLobbyState = host;
+			lobbyDirty = true;
+			snapshot = buildLobbyStateLocked(System.currentTimeMillis(), collectLobbyPlayersLocked());
+		}
+		if (callbacks != null) {
+			callbacks.onLobbyStateUpdated(snapshot);
+		}
+	}
+
+	public void closeLobby(String reason) {
+		List<WebSocket> conns;
+		synchronized (this) {
+			if (!lobbyOpen && connToLobby.isEmpty() && lobbyByUserId.isEmpty() && hostLobbyState == null) {
+				return;
+			}
+			lobbyOpen = false;
+			lobbyCountdownEndsAtMs = 0L;
+			lastBroadcastCountdownSec = -1;
+			lobbyCountdownFired = false;
+			lobbyDirty = false;
+			hostLobbyState = null;
+			conns = new ArrayList<>(connToLobby.keySet());
+			connToLobby.clear();
+			lobbyByUserId.clear();
+		}
+		if (!conns.isEmpty()) {
+			WireMessage closed = new WireMessage();
+			closed.type = "lobby_closed";
+			closed.message = reason != null ? reason : "Lobby closed";
+			closed.error = closed.message;
+			String json = PlayAlongProtocol.GSON.toJson(closed);
+			for (WebSocket conn : conns) {
+				safeSend(conn, json);
+				if (conn != null && conn.isOpen()) {
+					try {
+						conn.close(1000, closed.message);
+					} catch (Exception ignored) {
+					}
+				}
+			}
+		}
+	}
+
+	public void updateHostLobby(String displayName, String heroClass, boolean ready,
+	                            int modeFor, int modeAgainst,
+	                            int chalFor, int chalAgainst,
+	                            int modFor, int modAgainst) {
+		LobbyState snapshot = null;
+		synchronized (this) {
+			if (!lobbyOpen || hostLobbyState == null) return;
+			if (displayName != null && !displayName.trim().isEmpty()) {
+				hostLobbyState.username = trimHostName(displayName);
+			}
+			if (heroClass != null) {
+				hostLobbyState.heroClass = safeHeroClass(heroClass);
+			}
+			hostLobbyState.ready = ready;
+			applySanitizedVotes(hostLobbyState, modeFor, modeAgainst, chalFor, chalAgainst, modFor, modAgainst);
+			evaluateLobbyCountdownLocked(System.currentTimeMillis());
+			lobbyDirty = true;
+			snapshot = buildLobbyStateLocked(System.currentTimeMillis(), collectLobbyPlayersLocked());
+		}
+		if (snapshot != null && callbacks != null) {
+			callbacks.onLobbyStateUpdated(snapshot);
+		}
+	}
+
+	public void setLobbyVotingEnabled(boolean enabled) {
+		LobbyState snapshot = null;
+		synchronized (this) {
+			this.lobbyVotingEnabled = enabled;
+			if (lobbyOpen) {
+				this.lobbyDirty = true;
+				snapshot = buildLobbyStateLocked(System.currentTimeMillis(), collectLobbyPlayersLocked());
+			}
+		}
+		if (snapshot != null && callbacks != null) {
+			callbacks.onLobbyStateUpdated(snapshot);
+		}
+	}
+
+	public void setLobbyRoomCode(String code) {
+		LobbyState snapshot = null;
+		synchronized (this) {
+			this.lobbyRoomCode = code != null ? code.trim() : "";
+			if (PlayAlongProtocol.isReservedRoom(this.lobbyRoomCode)) {
+				this.lobbyShatterAllowed = false;
+			}
+			if (lobbyOpen) {
+				this.lobbyDirty = true;
+				snapshot = buildLobbyStateLocked(System.currentTimeMillis(), collectLobbyPlayersLocked());
+			}
+		}
+		if (snapshot != null && callbacks != null) {
+			callbacks.onLobbyStateUpdated(snapshot);
+		}
+	}
+
+	public synchronized LobbyState getLobbyStateSnapshot() {
+		if (!lobbyOpen) return null;
+		return buildLobbyStateLocked(System.currentTimeMillis(), collectLobbyPlayersLocked());
+	}
+
+	public synchronized ResolvedLobbyRules getResolvedLobbyRules() {
+		return PlayAlongLobbyVotes.resolve(collectLobbyPlayersLocked(), lobbyVotingEnabled, lobbyShatterAllowed);
+	}
+
+	public void beginSessionFromLobby(SessionInfo launchInfo) {
+		List<WebSocket> lobbyConns;
+		synchronized (this) {
+			lobbyOpen = false;
+			lobbyCountdownEndsAtMs = 0L;
+			lastBroadcastCountdownSec = -1;
+			lobbyCountdownFired = false;
+			lobbyDirty = false;
+			hostLobbyState = null;
+
+			activeSession = launchInfo;
+			lastWipeEvent = null;
+			sessionExplicitlyEnded = false;
+			hostGhost = null;
+			clientsByUserId.clear();
+			connToClient.clear();
+			tombstones.clear();
+			hostVision.reset(0, 0, 0);
+			synchronized (chatQueue) {
+				chatQueue.clear();
+			}
+			dirty = false;
+			visionDirty = false;
+			lastHostTextChatMs = 0L;
+
+			lobbyConns = new ArrayList<>(connToLobby.keySet());
+			connToLobby.clear();
+			lobbyByUserId.clear();
+		}
+
+		if (launchInfo != null && !lobbyConns.isEmpty()) {
+			WireMessage startMsg = new WireMessage();
+			startMsg.type = "lobby_start";
+			startMsg.sessionId = launchInfo.sessionId;
+			startMsg.session = launchInfo;
+			String json = PlayAlongProtocol.GSON.toJson(startMsg);
+			for (WebSocket conn : lobbyConns) {
+				safeSend(conn, json);
+			}
+		}
+	}
+
+	public synchronized void attachHostToActiveSession(GhostState hg, int hp, int ht, String heroClass) {
+		if (activeSession == null) return;
+		this.sessionExplicitlyEnded = false;
+		this.hostGhost = hg;
+		this.activeSession.inDungeon = true;
+		if (hg != null) {
+			this.activeSession.hostDepth = hg.depth;
+			this.activeSession.hostPos = hg.pos;
+		}
+		this.activeSession.hostHp = hp;
+		this.activeSession.hostHt = ht;
+		if (heroClass != null && !heroClass.isEmpty()) {
+			this.activeSession.hostClass = safeHeroClass(heroClass);
+		}
+		this.dirty = true;
+	}
+
+	private static String trimHostName(String raw) {
+		if (raw == null) return "Host";
+		String s = raw.trim().replaceAll("\\s+", " ");
+		if (s.length() > 16) s = s.substring(0, 16).trim();
+		return s.isEmpty() ? "Host" : s;
+	}
+
+	private String safeLobbyHostName() {
+		LobbyPlayerState host = hostLobbyState;
+		if (host != null && host.username != null && !host.username.isEmpty()) {
+			return host.username;
+		}
+		return safeHostDisplayName();
+	}
+
+	private static void applySanitizedVotes(LobbyPlayerState target,
+	                                        int modeFor, int modeAgainst,
+	                                        int chalFor, int chalAgainst,
+	                                        int modFor, int modAgainst) {
+		target.modeForMask = PlayAlongLobbyVotes.sanitizeForMask(modeFor, PlayAlongLobbyVotes.MODE_ALL_MASK);
+		target.modeAgainstMask = PlayAlongLobbyVotes.sanitizeAgainstMask(modeFor, modeAgainst, PlayAlongLobbyVotes.MODE_ALL_MASK);
+		int allowedC = PlayAlongLobbyVotes.allowedChallengeMask();
+		target.challengeForMask = PlayAlongLobbyVotes.sanitizeForMask(chalFor, allowedC);
+		target.challengeAgainstMask = PlayAlongLobbyVotes.sanitizeAgainstMask(chalFor, chalAgainst, allowedC);
+		int allowedM = PlayAlongLobbyVotes.allowedModifierMask();
+		target.modifierForMask = PlayAlongLobbyVotes.sanitizeForMask(modFor, allowedM);
+		target.modifierAgainstMask = PlayAlongLobbyVotes.sanitizeAgainstMask(modFor, modAgainst, allowedM);
+	}
+
+	private List<LobbyPlayerState> collectLobbyPlayersLocked() {
+		List<LobbyPlayerState> list = new ArrayList<>();
+		if (hostLobbyState != null) {
+			list.add(copyLobbyPlayer(hostLobbyState));
+		}
+		for (LobbyRecord rec : lobbyByUserId.values()) {
+			if (rec != null && rec.state != null) {
+				list.add(copyLobbyPlayer(rec.state));
+			}
+		}
+		return list;
+	}
+
+	private static LobbyPlayerState copyLobbyPlayer(LobbyPlayerState src) {
+		LobbyPlayerState p = new LobbyPlayerState();
+		p.userId = src.userId;
+		p.username = src.username;
+		p.heroClass = src.heroClass;
+		p.isHost = src.isHost;
+		p.ready = src.ready;
+		p.modeForMask = src.modeForMask;
+		p.modeAgainstMask = src.modeAgainstMask;
+		p.challengeForMask = src.challengeForMask;
+		p.challengeAgainstMask = src.challengeAgainstMask;
+		p.modifierForMask = src.modifierForMask;
+		p.modifierAgainstMask = src.modifierAgainstMask;
+		return p;
+	}
+
+	private static LobbyState copyLobbyState(LobbyState src) {
+		LobbyState dst = new LobbyState();
+		dst.roomCode = src.roomCode;
+		dst.hostDisplayName = src.hostDisplayName;
+		dst.votingEnabled = src.votingEnabled;
+		dst.shatterAllowed = src.shatterAllowed;
+		dst.countdownSec = src.countdownSec;
+		dst.winningShatter = src.winningShatter;
+		dst.winningChallenges = src.winningChallenges;
+		dst.winningModifiers = src.winningModifiers;
+		if (src.players != null) {
+			for (LobbyPlayerState p : src.players) {
+				if (p != null) dst.players.add(copyLobbyPlayer(p));
+			}
+		}
+		return dst;
+	}
+
+	private int computeCountdownSecLocked(long now) {
+		if (lobbyCountdownEndsAtMs <= 0L) return -1;
+		long rem = lobbyCountdownEndsAtMs - now;
+		if (rem <= 0L) return 0;
+		return (int) ((rem + 999L) / 1000L);
+	}
+
+	private void evaluateLobbyCountdownLocked(long now) {
+		if (!lobbyOpen) {
+			lobbyCountdownEndsAtMs = 0L;
+			lastBroadcastCountdownSec = -1;
+			lobbyCountdownFired = false;
+			return;
+		}
+		List<LobbyPlayerState> players = collectLobbyPlayersLocked();
+		if (PlayAlongLobbyVotes.canAutoStart(players)) {
+			if (lobbyCountdownEndsAtMs <= 0L) {
+				lobbyCountdownEndsAtMs = now + 5_000L;
+				lobbyCountdownFired = false;
+			}
+		} else {
+			lobbyCountdownEndsAtMs = 0L;
+			lastBroadcastCountdownSec = -1;
+			lobbyCountdownFired = false;
+		}
+	}
+
+	private LobbyState buildLobbyStateLocked(long now, List<LobbyPlayerState> players) {
+		LobbyState state = new LobbyState();
+		state.roomCode = lobbyRoomCode != null ? lobbyRoomCode : "";
+		state.hostDisplayName = safeLobbyHostName();
+		state.votingEnabled = lobbyVotingEnabled;
+		state.shatterAllowed = lobbyShatterAllowed;
+		state.countdownSec = computeCountdownSecLocked(now);
+		state.players = players;
+		ResolvedLobbyRules rules = PlayAlongLobbyVotes.resolve(players, lobbyVotingEnabled, lobbyShatterAllowed);
+		state.winningShatter = rules.shatterEnabled;
+		state.winningChallenges = rules.challenges;
+		state.winningModifiers = rules.modifiers;
+		return state;
+	}
+
+	private void sendToLobbyClients(String json) {
+		if (json == null) return;
+		for (WebSocket conn : connToLobby.keySet()) {
+			safeSend(conn, json);
+		}
 	}
 
 	public void updateHostState(GhostState ghost) {
@@ -430,6 +806,7 @@ public class PlayAlongServer extends WebSocketServer {
 			rec.disconnectedAtMs = System.currentTimeMillis();
 			dirty = true;
 		}
+		cleanupLobbyConnection(conn);
 	}
 
 	@Override
@@ -441,6 +818,25 @@ public class PlayAlongServer extends WebSocketServer {
 				rec.conn = null;
 				rec.disconnectedAtMs = System.currentTimeMillis();
 			}
+			cleanupLobbyConnection(conn);
+		}
+	}
+
+	private void cleanupLobbyConnection(WebSocket conn) {
+		LobbyState snapshot = null;
+		synchronized (this) {
+			LobbyRecord lrec = connToLobby.remove(conn);
+			if (lrec != null && lrec.conn == conn) {
+				lobbyByUserId.remove(lrec.userId, lrec);
+				if (lobbyOpen) {
+					evaluateLobbyCountdownLocked(System.currentTimeMillis());
+					lobbyDirty = true;
+					snapshot = buildLobbyStateLocked(System.currentTimeMillis(), collectLobbyPlayersLocked());
+				}
+			}
+		}
+		if (snapshot != null && callbacks != null) {
+			callbacks.onLobbyStateUpdated(snapshot);
 		}
 	}
 
@@ -465,6 +861,15 @@ public class PlayAlongServer extends WebSocketServer {
 		switch (msg.type) {
 			case "status_ping":
 				handleStatusPing(conn);
+				break;
+			case "lobby_join":
+				handleLobbyJoin(conn, msg);
+				break;
+			case "lobby_update":
+				handleLobbyUpdate(conn, msg);
+				break;
+			case "lobby_vote":
+				handleLobbyVote(conn, msg);
 				break;
 			case "join":
 			case "rejoin":
@@ -646,6 +1051,16 @@ public class PlayAlongServer extends WebSocketServer {
 			rec.rateCount++;
 			return rec.rateCount <= RATE_LIMIT_PER_SEC;
 		}
+		LobbyRecord lrec = connToLobby.get(conn);
+		if (lrec != null) {
+			if (now - lrec.rateWindowStartMs >= 1000L) {
+				lrec.rateWindowStartMs = now;
+				lrec.rateCount = 1;
+				return true;
+			}
+			lrec.rateCount++;
+			return lrec.rateCount <= RATE_LIMIT_PER_SEC;
+		}
 		long[] bucket = anonRateLimits.computeIfAbsent(conn, k -> new long[]{now, 0});
 		if (now - bucket[0] >= 1000L) {
 			bucket[0] = now;
@@ -662,6 +1077,130 @@ public class PlayAlongServer extends WebSocketServer {
 		SessionInfo snap = snapshotSessionInfo();
 		pong.session = snap;
 		conn.send(PlayAlongProtocol.GSON.toJson(pong));
+	}
+
+	private void handleLobbyJoin(WebSocket conn, WireMessage msg) {
+		LobbyState snapshot;
+		String ackJson;
+		String lobbyJson;
+		synchronized (this) {
+			String hostName = safeLobbyHostName();
+			if (!lobbyOpen) {
+				sendJoinError(conn, hostName + " does not have an open lobby.");
+				return;
+			}
+			String localVer = Game.version != null ? Game.version : "";
+			if (msg.modVersion != null && !msg.modVersion.isEmpty()
+					&& !localVer.isEmpty() && !msg.modVersion.equals(localVer)) {
+				sendJoinError(conn, "Version mismatch: " + hostName + " is running " + localVer + ". Please update to play along.");
+				return;
+			}
+			String reqUid = (msg.userId != null && !msg.userId.trim().isEmpty())
+					? msg.userId.trim()
+					: ("u_" + Integer.toHexString(conn.hashCode()));
+			if (reqUid.length() > 36) reqUid = reqUid.substring(0, 36);
+
+			if (lobbyByUserId.size() >= MAX_CLIENTS && !lobbyByUserId.containsKey(reqUid)) {
+				sendJoinError(conn, "Play Along lobby is full (" + MAX_CLIENTS + " players).");
+				return;
+			}
+
+			String shortSuffix = Integer.toHexString(Math.abs(reqUid.hashCode()) % 0xFFF);
+			String safeName = PlayAlongProtocol.sanitizeUsername(msg.username, shortSuffix);
+			String safeHero = safeHeroClass(msg.heroClass);
+			String cToken = msg.clientToken != null ? msg.clientToken.trim() : "";
+
+			LobbyRecord rec = lobbyByUserId.get(reqUid);
+			if (rec == null) {
+				rec = new LobbyRecord();
+				rec.userId = reqUid;
+				rec.clientToken = cToken;
+				rec.state = new LobbyPlayerState();
+				rec.state.userId = reqUid;
+				rec.state.isHost = false;
+				lobbyByUserId.put(reqUid, rec);
+			} else {
+				if (rec.conn != null && rec.conn != conn) {
+					connToLobby.remove(rec.conn);
+				}
+				if (!cToken.isEmpty()) {
+					rec.clientToken = cToken;
+				}
+			}
+			rec.state.username = safeName;
+			rec.state.heroClass = safeHero;
+			rec.state.ready = false;
+			rec.conn = conn;
+			connToLobby.put(conn, rec);
+			anonRateLimits.remove(conn);
+
+			// Any joiner cancels active countdown and starts unready.
+			lobbyCountdownEndsAtMs = 0L;
+			lastBroadcastCountdownSec = -1;
+			lobbyCountdownFired = false;
+			lobbyDirty = true;
+
+			WireMessage ack = new WireMessage();
+			ack.type = "join_ack";
+			ack.userId = rec.state.userId;
+			ack.username = rec.state.username;
+			ack.session = snapshotSessionInfo();
+			ackJson = PlayAlongProtocol.GSON.toJson(ack);
+
+			snapshot = buildLobbyStateLocked(System.currentTimeMillis(), collectLobbyPlayersLocked());
+			WireMessage lm = new WireMessage();
+			lm.type = "lobby_state";
+			lm.lobby = copyLobbyState(snapshot);
+			lobbyJson = PlayAlongProtocol.fitLobbyStateJson(lm);
+		}
+		safeSend(conn, ackJson);
+		if (lobbyJson != null) {
+			safeSend(conn, lobbyJson);
+		}
+		if (callbacks != null) {
+			callbacks.onLobbyStateUpdated(snapshot);
+		}
+	}
+
+	private void handleLobbyUpdate(WebSocket conn, WireMessage msg) {
+		LobbyState snapshot = null;
+		synchronized (this) {
+			if (!lobbyOpen) return;
+			LobbyRecord rec = connToLobby.get(conn);
+			if (rec == null || rec.state == null) return;
+			if (msg.heroClass != null) {
+				rec.state.heroClass = safeHeroClass(msg.heroClass);
+			}
+			if (msg.username != null && !msg.username.trim().isEmpty()) {
+				String shortSuffix = Integer.toHexString(Math.abs(rec.userId.hashCode()) % 0xFFF);
+				rec.state.username = PlayAlongProtocol.sanitizeUsername(msg.username, shortSuffix);
+			}
+			rec.state.ready = msg.ready;
+			evaluateLobbyCountdownLocked(System.currentTimeMillis());
+			lobbyDirty = true;
+			snapshot = buildLobbyStateLocked(System.currentTimeMillis(), collectLobbyPlayersLocked());
+		}
+		if (snapshot != null && callbacks != null) {
+			callbacks.onLobbyStateUpdated(snapshot);
+		}
+	}
+
+	private void handleLobbyVote(WebSocket conn, WireMessage msg) {
+		LobbyState snapshot = null;
+		synchronized (this) {
+			if (!lobbyOpen) return;
+			LobbyRecord rec = connToLobby.get(conn);
+			if (rec == null || rec.state == null) return;
+			applySanitizedVotes(rec.state,
+					msg.modeForMask, msg.modeAgainstMask,
+					msg.challengeForMask, msg.challengeAgainstMask,
+					msg.modifierForMask, msg.modifierAgainstMask);
+			lobbyDirty = true;
+			snapshot = buildLobbyStateLocked(System.currentTimeMillis(), collectLobbyPlayersLocked());
+		}
+		if (snapshot != null && callbacks != null) {
+			callbacks.onLobbyStateUpdated(snapshot);
+		}
 	}
 
 	private synchronized void handleJoin(WebSocket conn, WireMessage msg, boolean isRejoin) {
@@ -997,6 +1536,57 @@ public class PlayAlongServer extends WebSocketServer {
 				}
 			}
 
+			if (lobbyOpen) {
+				LobbyState lobbyNotify = null;
+				String lobbyJson = null;
+				boolean countdownFinished = false;
+				synchronized (this) {
+					if (lobbyOpen) {
+						List<LobbyPlayerState> players = collectLobbyPlayersLocked();
+						boolean canStart = PlayAlongLobbyVotes.canAutoStart(players);
+						if (canStart) {
+							if (lobbyCountdownEndsAtMs <= 0L) {
+								lobbyCountdownEndsAtMs = now + 5_000L;
+								lobbyCountdownFired = false;
+							}
+						} else if (lobbyCountdownEndsAtMs > 0L) {
+							lobbyCountdownEndsAtMs = 0L;
+							lastBroadcastCountdownSec = -1;
+							lobbyCountdownFired = false;
+							lobbyDirty = true;
+						}
+
+						int sec = computeCountdownSecLocked(now);
+						if (lobbyDirty || sec != lastBroadcastCountdownSec) {
+							lobbyDirty = false;
+							lastBroadcastCountdownSec = sec;
+							LobbyState state = buildLobbyStateLocked(now, players);
+							lobbyNotify = state;
+							if (!connToLobby.isEmpty()) {
+								WireMessage lm = new WireMessage();
+								lm.type = "lobby_state";
+								lm.lobby = copyLobbyState(state);
+								lobbyJson = PlayAlongProtocol.fitLobbyStateJson(lm);
+							}
+						}
+
+						if (lobbyCountdownEndsAtMs > 0L && now >= lobbyCountdownEndsAtMs && !lobbyCountdownFired) {
+							lobbyCountdownFired = true;
+							countdownFinished = true;
+						}
+					}
+				}
+				if (lobbyJson != null) {
+					sendToLobbyClients(lobbyJson);
+				}
+				if (lobbyNotify != null && callbacks != null) {
+					callbacks.onLobbyStateUpdated(lobbyNotify);
+				}
+				if (countdownFinished && callbacks != null) {
+					callbacks.onLobbyCountdownFinished();
+				}
+			}
+
 			boolean chatPending;
 			synchronized (chatQueue) {
 				chatPending = !chatQueue.isEmpty();
@@ -1119,8 +1709,21 @@ public class PlayAlongServer extends WebSocketServer {
 					&& (Game.scene() instanceof GameScene || Game.scene() instanceof InterlevelScene);
 		} catch (Throwable ignored) {
 		}
+		copy.lobbyOpen = lobbyOpen;
 		copy.inDungeon = heroInDungeon;
-		copy.serverOnline = (src != null && src.active) || heroInDungeon;
+		copy.serverOnline = (src != null && src.active) || heroInDungeon || lobbyOpen;
+		if (lobbyOpen && (src == null || !src.active)) {
+			copy.active = false;
+			copy.inDungeon = false;
+			copy.version = Game.version != null ? Game.version : "";
+			copy.hostDisplayName = safeLobbyHostName();
+			copy.activePlayers = 1 + lobbyByUserId.size();
+			ResolvedLobbyRules rules = getResolvedLobbyRules();
+			copy.challenges = rules.challenges;
+			copy.modifiers = rules.modifiers;
+			copy.shatterEnabled = rules.shatterEnabled;
+			return copy;
+		}
 		if (src == null || !src.active) {
 			copy.active = false;
 			copy.version = Game.version != null ? Game.version : "";

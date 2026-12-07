@@ -25,7 +25,6 @@ import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.RoomListing;
-import com.shatteredpixel.shatteredpixeldungeon.scenes.HeroSelectScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
@@ -222,16 +221,16 @@ public class WndPlayAlongLobby extends Window {
 		addBody(btnCopy);
 		y = btnCopy.bottom() + GAP;
 
-		RedButton btnHero = new RedButton(Messages.get(this, "hosting_pick_hero"), 7) {
+		RedButton btnLobby = new RedButton(Messages.get(this, "hosting_open_lobby"), 7) {
 			@Override
 			protected void onClick() {
 				hide();
-				ShatteredPixelDungeon.switchNoFade(HeroSelectScene.class);
+				PlayAlongService.enterHostLobby();
 			}
 		};
-		btnHero.setRect(0, y, WIDTH, BTN_H);
-		addBody(btnHero);
-		y = btnHero.bottom() + GAP;
+		btnLobby.setRect(0, y, WIDTH, BTN_H);
+		addBody(btnLobby);
+		y = btnLobby.bottom() + GAP;
 
 		RedButton btnStop = new RedButton(Messages.get(this, "hosting_stop"), 7) {
 			@Override
@@ -397,7 +396,7 @@ public class WndPlayAlongLobby extends Window {
 		if (room.inDungeon) {
 			sb.append(Messages.get(WndPlayAlongLobby.class, "room_floor", Math.max(1, room.hostDepth)));
 		} else {
-			sb.append(Messages.get(WndPlayAlongLobby.class, "room_menu"));
+			sb.append(Messages.get(WndPlayAlongLobby.class, "room_lobby"));
 		}
 		sb.append(" — ");
 		sb.append(Messages.get(WndPlayAlongLobby.class, "room_players", Math.max(0, room.players)));
@@ -513,6 +512,7 @@ public class WndPlayAlongLobby extends Window {
 
 	private void beginHostAndJump(boolean privateRoom, String publicNameOrNull) {
 		PlayAlongService.startHostFromLobby(privateRoom, publicNameOrNull);
-		rebuild();
+		hide();
+		PlayAlongService.enterHostLobby();
 	}
 }

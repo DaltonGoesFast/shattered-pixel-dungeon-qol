@@ -230,6 +230,10 @@ public class Dungeon {
 			com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.applyClientRulesToDungeon();
 			return;
 		}
+		if (com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.isHostLaunchingFromLobby()) {
+			com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.applyHostLobbySeedToDungeon();
+			return;
+		}
 		if (daily) {
 			//Ensures that daily seeds are not in the range of user-enterable seeds
 			seed = dailyTime + DungeonSeed.TOTAL_SEEDS;
@@ -262,6 +266,8 @@ public class Dungeon {
 			modifiers = Legacy.carriedModifiers();
 		} else if (com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.isClientJoining()) {
 			com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.applyClientRulesToDungeon();
+		} else if (com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.isHostLaunchingFromLobby()) {
+			com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.applyHostLobbyRulesToDungeon();
 		} else {
 			challenges = SPDSettings.challenges();
 			modifiers = Modifiers.stripSeedBanned( SPDSettings.modifiers() );

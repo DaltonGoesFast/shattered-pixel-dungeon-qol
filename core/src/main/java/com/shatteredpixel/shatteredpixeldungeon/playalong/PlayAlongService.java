@@ -36,6 +36,8 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.ChatCommandPayload;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.GhostState;
+import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.LobbyPlayerState;
+import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.LobbyState;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.RoomListing;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.SessionInfo;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.StreamEconomyState;
@@ -72,6 +74,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Central coordinator for Play Along Mode across Host (Desktop) and Client (Desktop & Android).
@@ -82,7 +85,9 @@ public final class PlayAlongService {
 		NONE,
 		HOST,
 		CLIENT,
-		SPECTATOR
+		SPECTATOR,
+		LOBBY_HOST,
+		LOBBY_CLIENT
 	}
 
 	/**
@@ -205,6 +210,18 @@ public final class PlayAlongService {
 	private static volatile boolean hostChatOverriddenThisSession = false;
 	private static volatile long lastLocalChatSendMs = 0L;
 
+	private static volatile LobbyState currentLobbyState = null;
+	private static final AtomicLong lobbyStateVersion = new AtomicLong(0L);
+	private static volatile HeroClass localLobbyHeroClass = HeroClass.WARRIOR;
+	private static volatile boolean localLobbyReady = false;
+	private static volatile int localLobbyModeFor = 0;
+	private static volatile int localLobbyModeAgainst = 0;
+	private static volatile int localLobbyChalFor = 0;
+	private static volatile int localLobbyChalAgainst = 0;
+	private static volatile int localLobbyModFor = 0;
+	private static volatile int localLobbyModAgainst = 0;
+	private static volatile SessionInfo pendingHostLaunch = null;
+
 	private PlayAlongService() {}
 
 	public static Role getRole() {
@@ -212,7 +229,7 @@ public final class PlayAlongService {
 	}
 
 	public static boolean isActive() {
-		return role != Role.NONE;
+		return role == Role.HOST || role == Role.CLIENT || role == Role.SPECTATOR;
 	}
 
 	public static boolean isHosting() {
@@ -221,6 +238,66 @@ public final class PlayAlongService {
 
 	public static boolean isClient() {
 		return role == Role.CLIENT;
+	}
+
+	public static boolean isInLobby() {
+		return role == Role.LOBBY_HOST || role == Role.LOBBY_CLIENT;
+	}
+
+	public static boolean isLobbyHost() {
+		return role == Role.LOBBY_HOST;
+	}
+
+	public static boolean isLobbyClient() {
+		return role == Role.LOBBY_CLIENT;
+	}
+
+	public static LobbyState getCurrentLobbyState() {
+		return currentLobbyState;
+	}
+
+	public static long getLobbyStateVersion() {
+		return lobbyStateVersion.get();
+	}
+
+	public static HeroClass getLocalLobbyHeroClass() {
+		return localLobbyHeroClass != null ? localLobbyHeroClass : HeroClass.WARRIOR;
+	}
+
+	public static String getLocalLobbyUsername() {
+		if (role == Role.LOBBY_HOST || role == Role.HOST) {
+			return hostDisplayNameForSession();
+		}
+		if (clientUsername != null && !clientUsername.isEmpty()) {
+			return clientUsername;
+		}
+		String shortId = Integer.toHexString(Math.abs(localUserId.hashCode()) % 0xFFF);
+		String saved = SPDSettings.playAlongUsername();
+		if (saved != null && !saved.trim().isEmpty()) {
+			return PlayAlongProtocol.sanitizeUsername(saved, shortId);
+		}
+		return PlayAlongProtocol.sanitizeUsername(null, shortId);
+	}
+
+	public static boolean isHostLaunchingFromLobby() {
+		return pendingHostLaunch != null;
+	}
+
+	public static void applyHostLobbySeedToDungeon() {
+		SessionInfo s = pendingHostLaunch;
+		if (s == null) return;
+		Dungeon.seed = s.seed;
+		Dungeon.customSeedText = s.customSeedText != null ? s.customSeedText : "";
+	}
+
+	public static void applyHostLobbyRulesToDungeon() {
+		SessionInfo s = pendingHostLaunch;
+		if (s == null) return;
+		Dungeon.seed = s.seed;
+		Dungeon.customSeedText = s.customSeedText != null ? s.customSeedText : "";
+		Dungeon.challenges = s.challenges;
+		Dungeon.modifiers = s.modifiers;
+		Dungeon.playAlongSessionId = s.sessionId != null ? s.sessionId : "";
 	}
 
 	/** Stable id for this install/process. Catch-up kit rolls seed from this plus the session id. */
@@ -341,11 +418,11 @@ public final class PlayAlongService {
 	private static String effectiveAddress() {
 		// The machine that is hosting talks to its own server for stream commands.
 		if (canHostPlayAlong() && hostServer != null
-				&& role != Role.CLIENT && role != Role.SPECTATOR && !clientJoinPending) {
+				&& role != Role.CLIENT && role != Role.SPECTATOR && role != Role.LOBBY_CLIENT && !clientJoinPending) {
 			return "127.0.0.1:" + SPDSettings.playAlongPort();
 		}
 		if (clientServerAddress != null && !clientServerAddress.isEmpty()
-				&& (role == Role.CLIENT || role == Role.SPECTATOR || clientJoinPending)) {
+				&& (role == Role.CLIENT || role == Role.SPECTATOR || role == Role.LOBBY_CLIENT || clientJoinPending)) {
 			return clientServerAddress;
 		}
 		if (discoveredAddress != null && !discoveredAddress.isEmpty()) {
@@ -396,7 +473,7 @@ public final class PlayAlongService {
 
 	/** UX helper: stream commands / points UI only for dalton sessions. */
 	public static boolean streamFeaturesVisible() {
-		if (role == Role.HOST) {
+		if (role == Role.HOST || role == Role.LOBBY_HOST) {
 			return hostHoldsStreamRoom();
 		}
 		String join = clientServerAddress;
@@ -535,6 +612,24 @@ public final class PlayAlongService {
 			public void onRoomChatReceived(String username, boolean fromHost, String message) {
 				displayRoomChat(username, fromHost, message);
 			}
+
+			@Override
+			public void onLobbyStateUpdated(LobbyState state) {
+				if (role == Role.LOBBY_HOST) {
+					currentLobbyState = state;
+					lobbyStateVersion.incrementAndGet();
+					publishRelayMeta(false);
+				}
+			}
+
+			@Override
+			public void onLobbyCountdownFinished() {
+				Game.runOnRenderThread(() -> {
+					if (role == Role.LOBBY_HOST) {
+						launchHostRunFromLobby();
+					}
+				});
+			}
 		});
 		try {
 			srv.start();
@@ -671,6 +766,9 @@ public final class PlayAlongService {
 					+ ". Share it from the Play Along lobby, or host a public name for the browser.");
 		}
 		publishRelayMeta(true);
+		if (role == Role.LOBBY_HOST && hostServer != null && hostServer.isLobbyOpen()) {
+			hostServer.setLobbyRoomCode(code);
+		}
 		if (!hostChatOverriddenThisSession && role == Role.HOST && hostServer != null) {
 			boolean target = SPDSettings.playAlongRoomChatEnabled(PlayAlongProtocol.isReservedRoom(code));
 			if (target != roomChatEnabled) {
@@ -805,6 +903,17 @@ public final class PlayAlongService {
 			meta.put("hostDepth", Dungeon.depth);
 			meta.put("challenges", Dungeon.challenges);
 			meta.put("modifiers", Dungeon.modifiers);
+		} else if (hostServer != null && hostServer.isLobbyOpen()) {
+			LobbyState lobbyState = hostServer.getLobbyStateSnapshot();
+			meta.put("inDungeon", false);
+			meta.put("hostDepth", 0);
+			if (lobbyState != null) {
+				int count = lobbyState.players != null ? lobbyState.players.size() : 1;
+				meta.put("activePlayers", count);
+				meta.put("players", count);
+				meta.put("challenges", lobbyState.winningChallenges);
+				meta.put("modifiers", lobbyState.winningModifiers);
+			}
 		} else if (hostServer != null) {
 			SessionInfo info = hostServer.getActiveSession();
 			if (info != null) {
@@ -935,20 +1044,383 @@ public final class PlayAlongService {
 		GLog.p(Messages.get(PlayAlongService.class, "code_copied", url));
 	}
 
+	// ---- Pre-Run Voting Lobby ----
+
+	public static void enterHostLobby() {
+		if (!canHostPlayAlong()) {
+			GLog.w(Messages.get(PlayAlongService.class, "host_desktop_only"));
+			return;
+		}
+		if (role == Role.CLIENT || role == Role.SPECTATOR || role == Role.LOBBY_CLIENT) {
+			disconnect();
+		}
+		SPDSettings.playAlongHostEnabled(true);
+		ensureHostServerStarted();
+		if (hostServer == null) return;
+
+		localLobbyHeroClass = (GamesInProgress.selectedClass != null)
+				? GamesInProgress.selectedClass
+				: HeroClass.WARRIOR;
+		localLobbyReady = false;
+		localLobbyModeFor = 0;
+		localLobbyModeAgainst = 0;
+		localLobbyChalFor = 0;
+		localLobbyChalAgainst = 0;
+		localLobbyModFor = 0;
+		localLobbyModAgainst = 0;
+		pendingHostLaunch = null;
+
+		LobbyPlayerState initialHost = new LobbyPlayerState();
+		initialHost.userId = PlayAlongVision.HOST_USER_ID;
+		initialHost.username = hostDisplayNameForSession();
+		initialHost.heroClass = localLobbyHeroClass.name();
+		initialHost.isHost = true;
+		initialHost.ready = false;
+
+		role = Role.LOBBY_HOST;
+		boolean shatterAllowed = canHostPlayAlong() && !hostHoldsStreamRoom() && !isConfiguredStreamRoom();
+		hostServer.openLobby(initialHost, true, shatterAllowed);
+		String code = relayRoomCode();
+		if (code != null && !code.isEmpty()) {
+			hostServer.setLobbyRoomCode(code);
+		}
+		currentLobbyState = hostServer.getLobbyStateSnapshot();
+		lobbyStateVersion.incrementAndGet();
+		publishRelayMeta(true);
+		Game.switchScene(PlayAlongLobbyScene.class);
+	}
+
+	public static void enterClientLobby(String joinUrl, SessionInfo info) {
+		final String shortId = Integer.toHexString(Math.abs(localUserId.hashCode()) % 0xFFF);
+		String saved = SPDSettings.playAlongUsername();
+		if (saved != null && !saved.trim().isEmpty()) {
+			beginClientLobbyConnection(joinUrl, info, PlayAlongProtocol.sanitizeUsername(saved, shortId));
+			return;
+		}
+		StreamEconomyState eco = cachedEconomy;
+		if (eco != null && eco.linked && eco.linkedUsername != null && !eco.linkedUsername.trim().isEmpty()) {
+			String linked = PlayAlongProtocol.sanitizeUsername(eco.linkedUsername, shortId);
+			SPDSettings.playAlongUsername(linked);
+			beginClientLobbyConnection(joinUrl, info, linked);
+			return;
+		}
+		if (Game.scene() != null) {
+			Game.scene().addToFront(new WndTextInput(
+					Messages.get(WndPlayAlongJoin.class, "display_title"),
+					Messages.get(WndPlayAlongJoin.class, "display_prompt"),
+					"",
+					16,
+					false,
+					Messages.get(WndPlayAlongJoin.class, "ok"),
+					Messages.get(WndPlayAlongJoin.class, "cancel")) {
+				@Override
+				public void onSelect(boolean positive, String text) {
+					if (!positive) return;
+					String safe = PlayAlongProtocol.sanitizeUsername(text, shortId);
+					SPDSettings.playAlongUsername(safe);
+					beginClientLobbyConnection(joinUrl, info, safe);
+				}
+			});
+			return;
+		}
+		String fallback = PlayAlongProtocol.sanitizeUsername(null, shortId);
+		SPDSettings.playAlongUsername(fallback);
+		beginClientLobbyConnection(joinUrl, info, fallback);
+	}
+
+	private static void beginClientLobbyConnection(String joinUrl, SessionInfo info, String safeName) {
+		disconnect();
+		clientServerAddress = (joinUrl != null && !joinUrl.isEmpty()) ? joinUrl : effectiveAddress();
+		localLobbyHeroClass = HeroClass.WARRIOR;
+		localLobbyReady = false;
+		localLobbyModeFor = 0;
+		localLobbyModeAgainst = 0;
+		localLobbyChalFor = 0;
+		localLobbyChalAgainst = 0;
+		localLobbyModFor = 0;
+		localLobbyModAgainst = 0;
+		clientUsername = safeName;
+		connectHintShown = false;
+		role = Role.LOBBY_CLIENT;
+
+		LobbyState initial = new LobbyState();
+		if (info != null) {
+			initial.hostDisplayName = info.hostDisplayName != null ? info.hostDisplayName : "";
+			initial.winningShatter = info.shatterEnabled;
+			initial.winningChallenges = info.challenges;
+			initial.winningModifiers = info.modifiers;
+		}
+		String parsedRoom = PlayAlongProtocol.parseJoinInput(clientServerAddress);
+		if (parsedRoom != null) {
+			initial.roomCode = parsedRoom;
+		}
+		currentLobbyState = initial;
+		lobbyStateVersion.incrementAndGet();
+
+		client = new PlayAlongClient(new LobbyClientListener());
+		String ver = Game.version != null ? Game.version : "";
+		client.connectLobby(clientServerAddress, localUserId, clientUsername,
+				SPDSettings.streamClientToken(), localLobbyHeroClass.name(), ver);
+		Game.switchScene(PlayAlongLobbyScene.class);
+	}
+
+	public static void leaveLobbyToTitle(boolean stopHosting) {
+		if (role == Role.LOBBY_HOST) {
+			if (hostServer != null) {
+				hostServer.closeLobby("Host left the lobby");
+			}
+			if (stopHosting) {
+				SPDSettings.playAlongHostEnabled(false);
+				onHostSettingChanged(false);
+				stopRelay();
+			}
+			role = Role.NONE;
+			pendingHostLaunch = null;
+			currentLobbyState = null;
+			lobbyStateVersion.incrementAndGet();
+			Game.switchScene(TitleScene.class);
+			return;
+		}
+		disconnect();
+		Game.switchScene(TitleScene.class);
+	}
+
+	public static void setLocalLobbyHero(HeroClass heroClass) {
+		if (heroClass == null) return;
+		localLobbyHeroClass = heroClass;
+		if (role == Role.LOBBY_HOST) {
+			syncHostLobbyToServer();
+		} else if (role == Role.LOBBY_CLIENT && client != null) {
+			client.sendLobbyUpdate(localLobbyHeroClass.name(), getLocalLobbyUsername(), localLobbyReady);
+		}
+	}
+
+	public static void setLocalLobbyReady(boolean ready) {
+		localLobbyReady = ready;
+		if (role == Role.LOBBY_HOST) {
+			syncHostLobbyToServer();
+		} else if (role == Role.LOBBY_CLIENT && client != null) {
+			client.sendLobbyUpdate(getLocalLobbyHeroClass().name(), getLocalLobbyUsername(), localLobbyReady);
+		}
+	}
+
+	public static void setLocalLobbyVotes(int modeFor, int modeAgainst,
+	                                      int chalFor, int chalAgainst,
+	                                      int modFor, int modAgainst) {
+		localLobbyModeFor = PlayAlongLobbyVotes.sanitizeForMask(modeFor, PlayAlongLobbyVotes.MODE_ALL_MASK);
+		localLobbyModeAgainst = PlayAlongLobbyVotes.sanitizeAgainstMask(
+				localLobbyModeFor, modeAgainst, PlayAlongLobbyVotes.MODE_ALL_MASK);
+		int allowedC = PlayAlongLobbyVotes.allowedChallengeMask();
+		localLobbyChalFor = PlayAlongLobbyVotes.sanitizeForMask(chalFor, allowedC);
+		localLobbyChalAgainst = PlayAlongLobbyVotes.sanitizeAgainstMask(localLobbyChalFor, chalAgainst, allowedC);
+		int allowedM = PlayAlongLobbyVotes.allowedModifierMask();
+		localLobbyModFor = PlayAlongLobbyVotes.sanitizeForMask(modFor, allowedM);
+		localLobbyModAgainst = PlayAlongLobbyVotes.sanitizeAgainstMask(localLobbyModFor, modAgainst, allowedM);
+
+		if (role == Role.LOBBY_HOST) {
+			syncHostLobbyToServer();
+		} else if (role == Role.LOBBY_CLIENT && client != null) {
+			client.sendLobbyVote(
+					localLobbyModeFor, localLobbyModeAgainst,
+					localLobbyChalFor, localLobbyChalAgainst,
+					localLobbyModFor, localLobbyModAgainst);
+		}
+	}
+
+	public static void setLobbyVotingEnabled(boolean enabled) {
+		if (role == Role.LOBBY_HOST && hostServer != null) {
+			hostServer.setLobbyVotingEnabled(enabled);
+		}
+	}
+
+	public static void setLocalLobbyDisplayName(String rawName) {
+		if (role == Role.LOBBY_HOST) {
+			setHostDisplayName(rawName);
+			syncHostLobbyToServer();
+			return;
+		}
+		String shortId = Integer.toHexString(Math.abs(localUserId.hashCode()) % 0xFFF);
+		String safe = PlayAlongProtocol.sanitizeUsername(rawName, shortId);
+		SPDSettings.playAlongUsername(safe);
+		clientUsername = safe;
+		if (role == Role.LOBBY_CLIENT && client != null) {
+			client.sendLobbyUpdate(getLocalLobbyHeroClass().name(), clientUsername, localLobbyReady);
+		}
+	}
+
+	private static void syncHostLobbyToServer() {
+		if (role == Role.LOBBY_HOST && hostServer != null && hostServer.isLobbyOpen()) {
+			hostServer.updateHostLobby(
+					hostDisplayNameForSession(),
+					getLocalLobbyHeroClass().name(),
+					localLobbyReady,
+					localLobbyModeFor, localLobbyModeAgainst,
+					localLobbyChalFor, localLobbyChalAgainst,
+					localLobbyModFor, localLobbyModAgainst);
+		}
+	}
+
+	public static boolean launchHostRunFromLobby() {
+		if (role != Role.LOBBY_HOST || hostServer == null || !hostServer.isLobbyOpen()) {
+			return false;
+		}
+		int slot = GamesInProgress.firstEmpty();
+		if (slot == -1) {
+			return false;
+		}
+		PlayAlongLobbyVotes.ResolvedLobbyRules rules = hostServer.getResolvedLobbyRules();
+		SessionInfo launchInfo = new SessionInfo();
+		launchInfo.active = true;
+		launchInfo.inDungeon = false;
+		launchInfo.sessionId = UUID.randomUUID().toString();
+		launchInfo.version = Game.version != null ? Game.version : "";
+		launchInfo.seed = DungeonSeed.randomSeed();
+		launchInfo.customSeedText = "";
+		launchInfo.challenges = rules.challenges;
+		launchInfo.modifiers = rules.modifiers;
+		launchInfo.shatterEnabled = rules.shatterEnabled;
+		launchInfo.hostClass = getLocalLobbyHeroClass().name();
+		launchInfo.hostDisplayName = hostDisplayNameForSession();
+		launchInfo.textChatEnabled = SPDSettings.playAlongRoomChatEnabled(isConfiguredStreamRoom());
+		launchInfo.lobbyOpen = false;
+
+		pendingHostLaunch = launchInfo;
+		hostServer.beginSessionFromLobby(launchInfo);
+		role = Role.HOST;
+		currentLobbyState = null;
+		lobbyStateVersion.incrementAndGet();
+
+		Journal.loadGlobal();
+		GamesInProgress.curSlot = slot;
+		GamesInProgress.selectedClass = getLocalLobbyHeroClass();
+		GamesInProgress.randomizedClass = false;
+		GamesInProgress.pendingHeroName = null;
+
+		Dungeon.hero = null;
+		Dungeon.daily = Dungeon.dailyReplay = false;
+		applyHostLobbySeedToDungeon();
+		ActionIndicator.clearAction();
+		InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
+		Game.switchScene(InterlevelScene.class);
+		return true;
+	}
+
+	private static class LobbyClientListener implements PlayAlongClient.ClientListener {
+		@Override
+		public void onJoinAck(WireMessage msg) {
+			if (msg != null && msg.username != null && !msg.username.isEmpty()) {
+				clientUsername = msg.username;
+			}
+		}
+
+		@Override
+		public void onJoinError(String error) {
+			final String err = (error != null && !error.isEmpty()) ? error : "Could not join lobby.";
+			Game.runOnRenderThread(() -> {
+				GLog.n(err);
+				if (role == Role.LOBBY_CLIENT) {
+					disconnect();
+					Game.switchScene(TitleScene.class);
+				}
+			});
+		}
+
+		@Override
+		public void onLobbyState(WireMessage msg) {
+			if (msg == null || msg.lobby == null) return;
+			currentLobbyState = msg.lobby;
+			if (msg.lobby.players != null) {
+				for (LobbyPlayerState p : msg.lobby.players) {
+					if (p != null && localUserId.equals(p.userId)) {
+						localLobbyReady = p.ready;
+						break;
+					}
+				}
+			}
+			lobbyStateVersion.incrementAndGet();
+		}
+
+		@Override
+		public void onLobbyStart(WireMessage msg) {
+			Game.runOnRenderThread(() -> {
+				if (role != Role.LOBBY_CLIENT) return;
+				SessionInfo launch = msg != null ? msg.session : null;
+				if (launch != null && launch.active) {
+					startClientRun(launch, getLocalLobbyHeroClass(), getLocalLobbyUsername());
+				} else {
+					disconnect();
+					Game.switchScene(TitleScene.class);
+					GLog.w(Messages.get(PlayAlongService.class, "lobby_closed"));
+				}
+			});
+		}
+
+		@Override
+		public void onLobbyClosed(WireMessage msg) {
+			Game.runOnRenderThread(() -> {
+				if (role != Role.LOBBY_CLIENT) return;
+				disconnect();
+				Game.switchScene(TitleScene.class);
+				String reason = (msg != null && msg.message != null && !msg.message.trim().isEmpty())
+						? msg.message
+						: Messages.get(PlayAlongService.class, "lobby_closed");
+				GLog.w(reason);
+			});
+		}
+
+		@Override
+		public void onConnectionLost(boolean permanentlyFailed, int closeCode, String closeReason, boolean everOpened) {
+			if (role != Role.LOBBY_CLIENT) return;
+			if (permanentlyFailed) {
+				final int code = closeCode;
+				final String reason = closeReason;
+				final boolean opened = everOpened;
+				Game.runOnRenderThread(() -> {
+					if (role != Role.LOBBY_CLIENT) return;
+					GLog.w(connectionFailureMessage(true, opened, code, reason));
+					disconnect();
+					Game.switchScene(TitleScene.class);
+				});
+			} else if (!connectHintShown) {
+				connectHintShown = true;
+				final int code = closeCode;
+				final String reason = closeReason;
+				final boolean opened = everOpened;
+				Game.runOnRenderThread(() -> GLog.w(connectionFailureMessage(false, opened, code, reason)));
+			}
+		}
+
+		@Override public void onWorldState(WireMessage msg) {}
+		@Override public void onVisionState(WireMessage msg) {}
+		@Override public void onSessionChanged(SessionInfo session) {}
+		@Override public void onHostAnkhPopped(WireMessage msg) {}
+		@Override public void onHostDied(WireMessage msg) {}
+		@Override public void onPlayerDiedNotice(WireMessage msg) {}
+		@Override public void onPlayerWonNotice(WireMessage msg) {}
+		@Override public void onMilestoneRewardNotice(WireMessage msg) {}
+		@Override public void onKillExpRewardNotice(WireMessage msg) {}
+		@Override public void onStreamMessage(WireMessage msg) {}
+		@Override public void onChatCommand(WireMessage msg) {}
+		@Override public void onShatterCast(WireMessage msg) {}
+		@Override public void onShatterState(WireMessage msg) {}
+	}
+
 	/** Join a listed or typed room after a successful status ping. */
 	public static void openJoinLobbyForRoom(String roomCode) {
 		if (roomCode == null || roomCode.isEmpty()) return;
 		SPDSettings.playAlongLastRoom(roomCode);
 		final String url = PlayAlongProtocol.relayJoinAddress(roomCode);
 		PlayAlongClient.pingStatus(url, info -> Game.runOnRenderThread(() -> {
-			if (info == null || (!info.active && !info.inDungeon)) {
+			if (info == null || (!info.lobbyOpen && !info.active && !info.inDungeon)) {
 				GLog.w(Messages.get(PlayAlongService.class, "code_offline"));
 				return;
 			}
 			clientServerAddress = url;
 			discoveredAddress = url;
 			liveSessionInfo = info;
-			if (Game.scene() != null) {
+			if (info.lobbyOpen && !info.inDungeon && !info.active) {
+				enterClientLobby(url, info);
+			} else if (Game.scene() != null) {
 				Game.scene().addToFront(new WndPlayAlongJoin(info));
 			}
 		}));
@@ -1017,6 +1489,30 @@ public final class PlayAlongService {
 	public static void onHostRunStarted() {
 		PlayAlongCatchup.onNewHostRun();
 		ShatterCommands.reset();
+		SessionInfo launch = pendingHostLaunch;
+		pendingHostLaunch = null;
+		if (launch != null && role == Role.HOST && hostServer != null) {
+			resetRuntimeCollections();
+			lastWipeCount = -1;
+			lastWipeSummary = "";
+			Dungeon.playAlongSessionId = launch.sessionId != null ? launch.sessionId : "";
+			ShatterCommands.setRoomEnabled(launch.shatterEnabled);
+			roomChatEnabled = launch.textChatEnabled;
+			hostChatOverriddenThisSession = false;
+
+			GhostState hg = buildLocalGhostState("IDLE", Dungeon.hero != null ? Dungeon.hero.pos : 0, true);
+			hostGhost = hg;
+			hostDepth = Dungeon.depth;
+			hostBranch = Dungeon.branch;
+			hostPos = Dungeon.hero != null ? Dungeon.hero.pos : 0;
+			hostServer.attachHostToActiveSession(
+					hg,
+					Dungeon.hero != null ? Dungeon.hero.HP : 20,
+					Dungeon.hero != null ? Dungeon.hero.HT : 20,
+					Dungeon.hero != null && Dungeon.hero.heroClass != null ? Dungeon.hero.heroClass.name() : "WARRIOR");
+			publishRelayMeta(true);
+			return;
+		}
 		startOrResumeHostSession(false, false, false);
 	}
 
@@ -2345,14 +2841,16 @@ public final class PlayAlongService {
 				SPDSettings.playAlongLastRoom(code);
 				final String url = PlayAlongProtocol.relayJoinAddress(code);
 				PlayAlongClient.pingStatus(url, info -> Game.runOnRenderThread(() -> {
-					if (info == null || (!info.active && !info.inDungeon)) {
+					if (info == null || (!info.lobbyOpen && !info.active && !info.inDungeon)) {
 						GLog.w(Messages.get(PlayAlongService.class, "code_offline"));
 						return;
 					}
 					clientServerAddress = url;
 					discoveredAddress = url;
 					liveSessionInfo = info;
-					if (Game.scene() != null) {
+					if (info.lobbyOpen && !info.inDungeon && !info.active) {
+						enterClientLobby(url, info);
+					} else if (Game.scene() != null) {
 						Game.scene().addToFront(new WndPlayAlongJoin(info));
 					}
 				}));
@@ -2483,6 +2981,10 @@ public final class PlayAlongService {
 
 	public static void disconnect() {
 		discardPendingKillExp();
+		pendingHostLaunch = null;
+		if (role == Role.LOBBY_HOST && hostServer != null) {
+			hostServer.closeLobby("Host disconnected");
+		}
 		if (role == Role.HOST && hostServer != null) {
 			hostServer.endSession();
 		}
@@ -2491,6 +2993,8 @@ public final class PlayAlongService {
 			client = null;
 		}
 		role = Role.NONE;
+		currentLobbyState = null;
+		lobbyStateVersion.incrementAndGet();
 		clientJoinPending = false;
 		clientHasJoinedOnce = false;
 		clientServerAddress = null;

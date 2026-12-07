@@ -64,6 +64,9 @@ public class PlayAlongClient {
 		void onShatterState(WireMessage msg);
 		default void onRoomChat(WireMessage msg) {}
 		default void onChatState(WireMessage msg) {}
+		default void onLobbyState(WireMessage msg) {}
+		default void onLobbyStart(WireMessage msg) {}
+		default void onLobbyClosed(WireMessage msg) {}
 		/**
 		 * @param everOpened false when the socket never completed open (connect
 		 *                   failed). True after any successful open this session,
@@ -77,6 +80,7 @@ public class PlayAlongClient {
 	private final ClientListener listener;
 	private volatile WebSocketClient socket;
 	private volatile boolean intentionalClose = false;
+	private volatile boolean lobbyMode = false;
 	private volatile boolean reconnecting = false;
 	private volatile long disconnectedSinceMs = 0L;
 	/** True after any socket in this connect() attempt reached onOpen. */
@@ -245,6 +249,7 @@ public class PlayAlongClient {
 	                                 String sessionId, int depth, int branch, int pos, boolean isRejoin) {
 		closeInternal();
 		this.intentionalClose = false;
+		this.lobbyMode = false;
 		this.disconnectedSinceMs = 0L;
 		this.everOpened = false;
 		this.lastCloseCode = -1;
@@ -263,6 +268,54 @@ public class PlayAlongClient {
 		this.lastAction = "IDLE";
 
 		openSocket(isRejoin);
+	}
+
+	public synchronized void connectLobby(String address, String userId, String username,
+	                                      String clientToken, String heroClass, String modVersion) {
+		closeInternal();
+		this.intentionalClose = false;
+		this.lobbyMode = true;
+		this.disconnectedSinceMs = 0L;
+		this.everOpened = false;
+		this.lastCloseCode = -1;
+		this.lastCloseReason = "";
+		this.lastAddress = address;
+		this.lastUserId = userId;
+		this.lastUsername = username;
+		this.lastClientToken = clientToken;
+		this.lastHeroClass = heroClass;
+		this.lastHeroLvl = 1;
+		this.lastModVersion = modVersion;
+		this.lastSessionId = null;
+		this.lastDepth = 1;
+		this.lastBranch = 0;
+		this.lastPos = 0;
+		this.lastAction = "IDLE";
+
+		openSocket(false);
+	}
+
+	public void sendLobbyUpdate(String heroClass, String username, boolean ready) {
+		if (heroClass != null) this.lastHeroClass = heroClass;
+		if (username != null) this.lastUsername = username;
+		WireMessage msg = new WireMessage();
+		msg.type = "lobby_update";
+		msg.heroClass = heroClass;
+		msg.username = username;
+		msg.ready = ready;
+		send(msg);
+	}
+
+	public void sendLobbyVote(int modeFor, int modeAgainst, int chalFor, int chalAgainst, int modFor, int modAgainst) {
+		WireMessage msg = new WireMessage();
+		msg.type = "lobby_vote";
+		msg.modeForMask = modeFor;
+		msg.modeAgainstMask = modeAgainst;
+		msg.challengeForMask = chalFor;
+		msg.challengeAgainstMask = chalAgainst;
+		msg.modifierForMask = modFor;
+		msg.modifierAgainstMask = modAgainst;
+		send(msg);
 	}
 
 	public synchronized void reconnectIfNeeded(int depth, int branch, int pos) {
@@ -287,18 +340,27 @@ public class PlayAlongClient {
 					reconnecting = false;
 
 					WireMessage join = new WireMessage();
-					join.type = isRejoin ? "rejoin" : "join";
-					join.sessionId = lastSessionId;
-					join.userId = lastUserId;
-					join.username = lastUsername;
-					join.clientToken = lastClientToken;
-					join.heroClass = lastHeroClass;
-					join.heroLvl = lastHeroLvl;
-					join.modVersion = lastModVersion;
-					join.depth = lastDepth;
-					join.branch = lastBranch;
-					join.pos = lastPos;
-					join.action = lastAction;
+					if (lobbyMode) {
+						join.type = "lobby_join";
+						join.userId = lastUserId;
+						join.username = lastUsername;
+						join.clientToken = lastClientToken;
+						join.heroClass = lastHeroClass;
+						join.modVersion = lastModVersion;
+					} else {
+						join.type = isRejoin ? "rejoin" : "join";
+						join.sessionId = lastSessionId;
+						join.userId = lastUserId;
+						join.username = lastUsername;
+						join.clientToken = lastClientToken;
+						join.heroClass = lastHeroClass;
+						join.heroLvl = lastHeroLvl;
+						join.modVersion = lastModVersion;
+						join.depth = lastDepth;
+						join.branch = lastBranch;
+						join.pos = lastPos;
+						join.action = lastAction;
+					}
 					send(PlayAlongProtocol.GSON.toJson(join));
 				}
 
@@ -367,6 +429,17 @@ public class PlayAlongClient {
 								break;
 							case "chat_state":
 								listener.onChatState(msg);
+								break;
+							case "lobby_state":
+								listener.onLobbyState(msg);
+								break;
+							case "lobby_start":
+								intentionalClose = true;
+								listener.onLobbyStart(msg);
+								break;
+							case "lobby_closed":
+								intentionalClose = true;
+								listener.onLobbyClosed(msg);
 								break;
 						}
 					} catch (Exception ignored) {
