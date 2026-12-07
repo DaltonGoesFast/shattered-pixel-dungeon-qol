@@ -60,7 +60,6 @@ public class WndPlayAlongJoin extends Window {
 	/** Server this window should drop into, captured so a later room-code prompt cannot retarget it. */
 	private final String joinAddress;
 	private SessionInfo latestSession;
-	private boolean sessionRefreshed = false;
 	private boolean droppingIn = false;
 
 	public WndPlayAlongJoin(final SessionInfo session) {
@@ -266,7 +265,6 @@ public class WndPlayAlongJoin extends Window {
 			PlayAlongClient.pingStatus(joinAddress, fresh -> Game.runOnRenderThread(() -> {
 				if (fresh != null && fresh.active) {
 					latestSession = fresh;
-					sessionRefreshed = true;
 				}
 			}));
 		}
@@ -364,10 +362,10 @@ public class WndPlayAlongJoin extends Window {
 	private void finishDropIn(SessionInfo session) {
 		if (droppingIn) return;
 		droppingIn = true;
-		if (session != null && (latestSession == null || !sessionRefreshed)) {
+		if (session != null && latestSession == null) {
 			latestSession = session;
 		}
-		if (sessionRefreshed || joinAddress == null || joinAddress.isEmpty()) {
+		if (joinAddress == null || joinAddress.isEmpty()) {
 			hide();
 			PlayAlongService.useJoinAddress(joinAddress);
 			PlayAlongService.startClientRun(latestSession, selectedClass, username);

@@ -38,8 +38,13 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongCatchupKit.CatchupKit;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongCatchupKit.StackSpec;
+import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.GhostState;
+import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.TombstoneState;
 
 import org.junit.Test;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -188,14 +193,66 @@ public class PlayAlongCatchupKitTest {
 	}
 
 	@Test
-	public void grantCheckAllowsDropInAfterDeathEvenWhenOncePerSessionEnabled() {
-		PlayAlongCatchup.Config cfg = PlayAlongCatchup.Config.defaults();
-		cfg.oncePerSession = true;
+	public void grantCheckRespectsOncePerSessionLockAcrossDeaths() {
+		PlayAlongCatchup.Config defaultCfg = PlayAlongCatchup.Config.defaults();
+		assertFalse(defaultCfg.oncePerSession);
+		// With default config, even with a stored grant from an earlier drop-in, dying and
+		// rejoining at a higher boss is allowed and rolls a new attempt.
+		assertTrue(PlayAlongCatchup.canPrepareOffer(defaultCfg, "goo", "", "session-1", 0));
+		assertTrue(PlayAlongCatchup.canPrepareOffer(defaultCfg, "dm300", "session-1#0", "session-1", 0));
+		assertTrue(PlayAlongCatchup.canPrepareOffer(defaultCfg, "king", "session-1#0", "session-1", 0));
 
-		assertTrue(PlayAlongCatchup.canPrepareOffer(cfg, "goo", "", "session-1", 0));
-		assertFalse(PlayAlongCatchup.canPrepareOffer(cfg, "goo", "session-1#0", "session-1", 0));
-		// Clearing the stored grant on client death allows another drop-in at the host's highest region.
-		assertTrue(PlayAlongCatchup.canPrepareOffer(cfg, "dm300", "", "session-1", 0));
-		assertTrue(PlayAlongCatchup.canPrepareOffer(cfg, "king", "", "session-1", 0));
+		// When once_per_session is explicitly checked, dying keeps the grant locked to stop rerolls
+		// until a host wipe increments the epoch or clears the grant.
+		PlayAlongCatchup.Config lockedCfg = PlayAlongCatchup.Config.defaults();
+		lockedCfg.oncePerSession = true;
+		assertTrue(PlayAlongCatchup.canPrepareOffer(lockedCfg, "goo", "", "session-1", 0));
+		assertFalse(PlayAlongCatchup.canPrepareOffer(lockedCfg, "goo", "session-1#0", "session-1", 0));
+		assertFalse(PlayAlongCatchup.canPrepareOffer(lockedCfg, "dm300", "session-1#0", "session-1", 0));
+		assertTrue(PlayAlongCatchup.canPrepareOffer(lockedCfg, "dm300", "session-1#0", "session-1", 1));
+		assertTrue(PlayAlongCatchup.canPrepareOffer(lockedCfg, "dm300", "", "session-1", 0));
+	}
+
+	@Test
+	public void deathAndFreshRejoinClearsGravesAndResetsGhost() {
+		PlayAlongServer.ClientRecord rec = new PlayAlongServer.ClientRecord();
+		rec.userId = "user-1";
+		rec.username = "Alice";
+		rec.alive = true;
+		rec.ghost = new GhostState();
+		PlayAlongServer.resetGhostForFreshJoin(
+				rec.ghost, "user-1", "Alice", "MAGE", 12, 3, 11, 0, 42, 100L);
+
+		List<TombstoneState> tombs = new ArrayList<>();
+		TombstoneState otherGrave = new TombstoneState();
+		otherGrave.userId = "user-2";
+		otherGrave.username = "Bob";
+		otherGrave.depth = 7;
+		tombs.add(otherGrave);
+
+		// Simulate client death on depth 11.
+		TombstoneState aliceGrave = PlayAlongServer.recordClientDeath(
+				rec, tombs, 11, 0, 42, "Brute", 200L);
+		assertFalse(rec.alive);
+		assertEquals("DEAD", rec.ghost.action);
+		assertEquals(0f, rec.ghost.hpPct, 0.0001f);
+		assertEquals(2, tombs.size());
+		assertEquals("user-1", aliceGrave.userId);
+
+		// Simulate fresh rejoin as a new class on depth 16: ghost resets to alive/IDLE and graves clear.
+		rec.alive = true;
+		rec.won = false;
+		PlayAlongServer.resetGhostForFreshJoin(
+				rec.ghost, "user-1", "Alice", "ROGUE", 1, 0, 16, 0, 10, 300L);
+		PlayAlongServer.clearTombstonesFor(tombs, "user-1");
+
+		assertTrue(rec.alive);
+		assertEquals("IDLE", rec.ghost.action);
+		assertEquals(1f, rec.ghost.hpPct, 0.0001f);
+		assertEquals("ROGUE", rec.ghost.heroClass);
+		assertEquals(16, rec.ghost.depth);
+		assertEquals(10, rec.ghost.pos);
+		assertEquals(1, tombs.size());
+		assertEquals("user-2", tombs.get(0).userId);
 	}
 }

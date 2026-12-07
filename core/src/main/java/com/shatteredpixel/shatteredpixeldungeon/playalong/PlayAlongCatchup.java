@@ -189,14 +189,6 @@ public final class PlayAlongCatchup {
 		GameSettings.put(PREF_ATTEMPT, "");
 	}
 
-	/**
-	 * Client died on their own run: allow dropping back into the same live session
-	 * with a fresh scrambled kit while advancing the attempt counter.
-	 */
-	public static void onClientDied() {
-		GameSettings.put(PREF_GRANT, "");
-	}
-
 	public static void fillSession(SessionInfo info) {
 		if (info == null) return;
 		Config cfg = current();

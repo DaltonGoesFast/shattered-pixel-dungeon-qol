@@ -1924,7 +1924,6 @@ public final class PlayAlongService {
 			StreamingEvents.notifyTyped("playalong_wipe", fields);
 		} else if (role == Role.CLIENT) {
 			discardPendingKillExp();
-			PlayAlongCatchup.onClientDied();
 			if (client != null && !(cause instanceof HostWipeDoom) && !localDeathSent) {
 				localDeathSent = true;
 				WireMessage msg = new WireMessage();
