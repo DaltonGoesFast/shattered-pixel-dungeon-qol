@@ -1121,7 +1121,7 @@
     <p class="sub" style="margin-bottom:0.5rem;">When Dalton has killed a region boss, a new racer (not a resume) spawns on that row's floor with this kit. Save costs writes the JSON and pushes it to the running game. Viewers use the host's copy.</p>
     <div class="row"><label for="cu_enabled">Enabled:</label><input type="checkbox" id="cu_enabled" checked></div>
     <div class="row"><label for="cu_exp_after" title="Donor points from kill EXP start only after the racer leaves their spawn floor">EXP rewards after first floor:</label><input type="checkbox" id="cu_exp_after" checked></div>
-    <div class="row"><label for="cu_once" title="One catch-up per viewer per session. A Soul Pact wipe lets them catch up again">Once per session:</label><input type="checkbox" id="cu_once" checked></div>
+    <div class="row"><label for="cu_once" title="One catch-up kit per viewer per session (stays locked if they die; a Soul Pact wipe resets it). Off by default so dying lets viewers drop back in with a new build.">Once per session:</label><input type="checkbox" id="cu_once"></div>
     <div class="row"><label for="cu_artifacts" title="Bonus items may include artifacts only when this is on">Allow artifacts:</label><input type="checkbox" id="cu_artifacts"></div>
     <div class="row"><label for="cu_all_bonus" title="Comma-separated. Names are lowercase class names. xN = quantity, +N = upgrade. Example: potionofstrengthx10, wandoflightning+1">All-regions bonus items:</label><input type="text" id="cu_all_bonus" placeholder="potionofstrengthx2" style="flex:1;min-width:180px;"></div>
     <p class="sub" style="margin:0.35rem 0;">Per boss. Spawn floor is the first floor of the host's current region by default. SoU go in the backpack unused. Caps: +5 and x20.</p>
@@ -2599,7 +2599,7 @@
       const setV = (id, v) => { const e = document.getElementById(id); if (e) e.value = v == null ? '' : v; };
       setC('cu_enabled', d.enabled !== false);
       setC('cu_exp_after', d.exp_rewards_after_first_floor !== false);
-      setC('cu_once', d.once_per_session !== false);
+      setC('cu_once', !!d.once_per_session);
       setC('cu_artifacts', !!d.allow_artifacts);
       setV('cu_all_bonus', d.all_regions_bonus_items || '');
       CATCHUP_BOSSES.forEach(([id, _label, floor, level, str, sou, wpn, arm]) => {
@@ -2628,7 +2628,7 @@
       const out = {
         enabled: chk('cu_enabled', true),
         exp_rewards_after_first_floor: chk('cu_exp_after', true),
-        once_per_session: chk('cu_once', true),
+        once_per_session: chk('cu_once', false),
         allow_artifacts: chk('cu_artifacts', false),
         all_regions_bonus_items: (document.getElementById('cu_all_bonus')?.value || '').trim(),
       };

@@ -87,7 +87,7 @@ public class PlayAlongServer extends WebSocketServer {
 	private static final long BOOT_REJOIN_GRACE_MS = 90_000L;
 	private static final String OVERLAY_API_BASE = "http://127.0.0.1:5000";
 
-	private static class ClientRecord {
+	static final class ClientRecord {
 		String userId;
 		String username;
 		String clientToken = "";
@@ -716,6 +716,7 @@ public class PlayAlongServer extends WebSocketServer {
 		String safeName = PlayAlongProtocol.sanitizeUsername(msg.username, shortSuffix);
 		String cToken = msg.clientToken != null ? msg.clientToken.trim() : "";
 
+		long nowMs = System.currentTimeMillis();
 		ClientRecord rec = clientsByUserId.get(userId);
 		if (rec == null) {
 			boolean rejoinedAsDead = isRejoin && "DEAD".equalsIgnoreCase(msg.action);
@@ -725,18 +726,12 @@ public class PlayAlongServer extends WebSocketServer {
 			rec.clientToken = cToken;
 			rec.alive = !rejoinedAsDead;
 			rec.ghost = new GhostState();
-			rec.ghost.userId = userId;
-			rec.ghost.username = safeName;
-			rec.ghost.heroClass = safeHeroClass(msg.heroClass);
-			rec.ghost.heroLvl = Math.max(1, Math.min(30, msg.heroLvl > 0 ? msg.heroLvl : 1));
-			rec.ghost.armorTier = Math.max(0, Math.min(6, msg.armorTier));
-			rec.ghost.depth = Math.max(1, msg.depth);
-			rec.ghost.branch = msg.branch;
-			rec.ghost.pos = msg.pos;
-			rec.ghost.hpPct = rejoinedAsDead ? 0f : 1f;
-			rec.ghost.action = rejoinedAsDead ? "DEAD" : "IDLE";
-			rec.ghost.isHost = false;
-			rec.ghost.lastUpdateMs = System.currentTimeMillis();
+			resetGhostForFreshJoin(rec.ghost, userId, safeName, msg.heroClass, msg.heroLvl,
+					msg.armorTier, msg.depth, msg.branch, msg.pos, nowMs);
+			if (rejoinedAsDead) {
+				rec.ghost.hpPct = 0f;
+				rec.ghost.action = "DEAD";
+			}
 			clientsByUserId.put(userId, rec);
 		} else {
 			if (rec.conn != null && rec.conn != conn) {
@@ -748,12 +743,14 @@ public class PlayAlongServer extends WebSocketServer {
 			}
 			if (!isRejoin) {
 				rec.username = safeName;
-				rec.ghost.username = safeName;
-				rec.ghost.heroClass = safeHeroClass(msg.heroClass);
-				rec.ghost.heroLvl = Math.max(1, Math.min(30, msg.heroLvl > 0 ? msg.heroLvl : 1));
 				rec.alive = true;
 				rec.won = false;
 				rec.claimedBossDepths.clear();
+				if (rec.ghost == null) {
+					rec.ghost = new GhostState();
+				}
+				resetGhostForFreshJoin(rec.ghost, userId, safeName, msg.heroClass, msg.heroLvl,
+						msg.armorTier, msg.depth, msg.branch, msg.pos, nowMs);
 			} else if (rec.ghost != null && rec.alive) {
 				if (msg.depth > 0) rec.ghost.depth = Math.max(1, Math.min(50, msg.depth));
 				rec.ghost.branch = Math.max(0, Math.min(10, msg.branch));
@@ -761,8 +758,11 @@ public class PlayAlongServer extends WebSocketServer {
 				if (msg.heroLvl > 0) {
 					rec.ghost.heroLvl = Math.max(1, Math.min(30, msg.heroLvl));
 				}
-				rec.ghost.lastUpdateMs = System.currentTimeMillis();
+				rec.ghost.lastUpdateMs = nowMs;
 			}
+		}
+		if (!isRejoin) {
+			clearTombstonesFor(tombstones, userId);
 		}
 		rec.conn = conn;
 		connToClient.put(conn, rec);
@@ -858,25 +858,8 @@ public class PlayAlongServer extends WebSocketServer {
 		ClientRecord rec = connToClient.get(conn);
 		if (rec == null || !rec.alive) return;
 
-		rec.alive = false;
-		if (rec.ghost != null) {
-			rec.ghost.action = "DEAD";
-			rec.ghost.hpPct = 0f;
-			rec.ghost.lastUpdateMs = System.currentTimeMillis();
-		}
-
-		TombstoneState tomb = new TombstoneState();
-		tomb.userId = rec.userId;
-		tomb.username = rec.username;
-		tomb.heroClass = rec.ghost != null ? rec.ghost.heroClass : "WARRIOR";
-		tomb.depth = Math.max(1, msg.depth);
-		tomb.branch = Math.max(0, msg.branch);
-		tomb.pos = Math.max(0, msg.pos);
-		tomb.cause = (msg.cause != null && msg.cause.length() <= 64) ? msg.cause.trim() : "Perished";
-		tombstones.add(tomb);
-		while (tombstones.size() > PlayAlongProtocol.MAX_WIRE_TOMBSTONES) {
-			tombstones.remove(0);
-		}
+		TombstoneState tomb = recordClientDeath(rec, tombstones, msg.depth, msg.branch, msg.pos,
+				msg.cause, System.currentTimeMillis());
 
 		WireMessage notice = new WireMessage();
 		notice.type = "player_died_notice";
@@ -889,6 +872,63 @@ public class PlayAlongServer extends WebSocketServer {
 			callbacks.onChatterDied(rec.username, tomb.depth, tomb.cause);
 		}
 		dirty = true;
+	}
+
+	static void resetGhostForFreshJoin(GhostState ghost, String userId, String safeName,
+			String heroClass, int heroLvl, int armorTier, int depth, int branch, int pos, long nowMs) {
+		if (ghost == null) return;
+		ghost.userId = userId;
+		ghost.username = safeName;
+		ghost.heroClass = safeHeroClass(heroClass);
+		ghost.heroLvl = Math.max(1, Math.min(30, heroLvl > 0 ? heroLvl : 1));
+		ghost.armorTier = Math.max(0, Math.min(6, armorTier));
+		ghost.depth = Math.max(1, Math.min(50, depth));
+		ghost.branch = Math.max(0, Math.min(10, branch));
+		ghost.pos = Math.max(0, pos);
+		ghost.facingLeft = false;
+		ghost.hpPct = 1f;
+		ghost.action = "IDLE";
+		ghost.isHost = false;
+		ghost.catchup = false;
+		ghost.lastUpdateMs = nowMs;
+	}
+
+	static void clearTombstonesFor(List<TombstoneState> list, String userId) {
+		if (list == null || userId == null || userId.isEmpty()) return;
+		List<TombstoneState> toRemove = new ArrayList<>();
+		for (TombstoneState t : list) {
+			if (t != null && userId.equals(t.userId)) {
+				toRemove.add(t);
+			}
+		}
+		if (!toRemove.isEmpty()) {
+			list.removeAll(toRemove);
+		}
+	}
+
+	static TombstoneState recordClientDeath(ClientRecord rec, List<TombstoneState> list,
+			int depth, int branch, int pos, String cause, long nowMs) {
+		rec.alive = false;
+		if (rec.ghost != null) {
+			rec.ghost.action = "DEAD";
+			rec.ghost.hpPct = 0f;
+			rec.ghost.lastUpdateMs = nowMs;
+		}
+		TombstoneState tomb = new TombstoneState();
+		tomb.userId = rec.userId;
+		tomb.username = rec.username;
+		tomb.heroClass = rec.ghost != null ? rec.ghost.heroClass : "WARRIOR";
+		tomb.depth = Math.max(1, depth);
+		tomb.branch = Math.max(0, branch);
+		tomb.pos = Math.max(0, pos);
+		tomb.cause = (cause != null && cause.length() <= 64) ? cause.trim() : "Perished";
+		if (list != null) {
+			list.add(tomb);
+			while (list.size() > PlayAlongProtocol.MAX_WIRE_TOMBSTONES) {
+				list.remove(0);
+			}
+		}
+		return tomb;
 	}
 
 	private void handlePlayerWon(WebSocket conn, WireMessage msg) {

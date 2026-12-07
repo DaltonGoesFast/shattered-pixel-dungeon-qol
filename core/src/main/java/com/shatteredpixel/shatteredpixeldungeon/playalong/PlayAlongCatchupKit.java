@@ -1054,12 +1054,26 @@ public final class PlayAlongCatchupKit {
 
 	/** Mixes session and user ids into a stable per-racer scramble seed. */
 	public static long scrambleSeed(String sessionId, String userId) {
+		return scrambleSeed(sessionId, userId, 0);
+	}
+
+	/** Mixes session, user id, and drop-in attempt into a scramble seed so each attempt rolls a new kit. */
+	public static long scrambleSeed(String sessionId, String userId, int attempt) {
 		String a = sessionId == null ? "" : sessionId;
 		String b = userId == null ? "" : userId;
 		long seed = 0x9E3779B97F4A7C15L;
 		seed ^= a.hashCode() * 0xC2B2AE3D27D4EB4FL;
 		seed ^= b.hashCode() * 0x165667B19E3779F9L;
 		seed ^= (long) (a + "#" + b).hashCode() << 32;
+		if (attempt != 0) {
+			long mix = attempt * 0x9E3779B97F4A7C15L;
+			mix ^= mix >>> 30;
+			mix *= 0xBF58476D1CE4E5B9L;
+			mix ^= mix >>> 27;
+			mix *= 0x94D049BB133111EBL;
+			mix ^= mix >>> 31;
+			seed ^= mix;
+		}
 		return seed;
 	}
 }
