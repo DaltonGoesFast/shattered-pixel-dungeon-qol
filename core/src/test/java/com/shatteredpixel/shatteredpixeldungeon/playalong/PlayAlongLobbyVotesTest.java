@@ -63,7 +63,7 @@ public class PlayAlongLobbyVotesTest {
 	}
 
 	@Test
-	public void triStateRulesIgnoreNeutralsAndDefaultTiesOff() {
+	public void triStateRulesIgnoreNeutralsAndHostBreaksTies() {
 		LobbyPlayerState host = player("host", true, true);
 		host.challengeForMask = Challenges.NO_FOOD | Challenges.DARKNESS;
 		host.modifierForMask = Modifiers.HONOR | Modifiers.GLASS;
@@ -79,9 +79,9 @@ public class PlayAlongLobbyVotesTest {
 				Arrays.asList(host, p2, p3, p4), true, true);
 
 		// NO_FOOD: 1 for, 0 against, 3 neutral -> ON
-		// DARKNESS: 1 for, 1 against -> OFF (tie)
+		// DARKNESS: 1 for (host), 1 against -> ON (host breaks the tie)
 		// NO_ARMOR: 0 for, 1 against -> OFF
-		assertEquals(Challenges.NO_FOOD, rules.challenges);
+		assertEquals(Challenges.NO_FOOD | Challenges.DARKNESS, rules.challenges);
 		assertEquals(1, rules.challengeFor[challengeIndex(Challenges.NO_FOOD)]);
 		assertEquals(0, rules.challengeAgainst[challengeIndex(Challenges.NO_FOOD)]);
 		assertEquals(1, rules.challengeFor[challengeIndex(Challenges.DARKNESS)]);
@@ -90,13 +90,35 @@ public class PlayAlongLobbyVotesTest {
 		assertEquals(1, rules.challengeAgainst[challengeIndex(Challenges.NO_ARMOR)]);
 
 		// HONOR: 1 for, 0 against -> ON
-		// GLASS: 1 for, 1 against -> OFF (tie)
+		// GLASS: 1 for (host), 1 against -> ON (host breaks the tie)
 		// FRAILTY: 0 for, 1 against -> OFF
-		assertEquals(Modifiers.HONOR, rules.modifiers);
+		assertEquals(Modifiers.HONOR | Modifiers.GLASS, rules.modifiers);
 		assertEquals(1, rules.modifierFor[modifierIndex(Modifiers.HONOR)]);
 		assertEquals(0, rules.modifierAgainst[modifierIndex(Modifiers.HONOR)]);
 		assertEquals(1, rules.modifierFor[modifierIndex(Modifiers.GLASS)]);
 		assertEquals(1, rules.modifierAgainst[modifierIndex(Modifiers.GLASS)]);
+	}
+
+	@Test
+	public void hostAgainstOrNeutralLeavesATieOff() {
+		LobbyPlayerState host = player("host", true, true);
+		host.challengeAgainstMask = Challenges.DARKNESS;
+		host.modifierForMask = 0;
+
+		LobbyPlayerState forDark = player("for-dark", false, true);
+		forDark.challengeForMask = Challenges.DARKNESS;
+		forDark.modifierForMask = Modifiers.HONOR;
+
+		LobbyPlayerState againstHonor = player("against-honor", false, true);
+		againstHonor.modifierAgainstMask = Modifiers.HONOR;
+
+		ResolvedLobbyRules rules = PlayAlongLobbyVotes.resolve(
+				Arrays.asList(host, forDark, againstHonor), true, true);
+
+		// DARKNESS is 1-1 and the host voted against, so it stays off.
+		// HONOR is 1-1 and the host is neutral, so it stays off.
+		assertEquals(0, rules.challenges);
+		assertEquals(0, rules.modifiers);
 	}
 
 	@Test

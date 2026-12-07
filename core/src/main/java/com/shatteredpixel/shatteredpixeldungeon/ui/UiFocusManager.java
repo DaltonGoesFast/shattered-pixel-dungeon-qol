@@ -81,7 +81,7 @@ public class UiFocusManager {
 	private static float repeatTimer = 0f;
 	private static boolean repeatArmed = false;
 
-	private static final ColorBlock[] ringBars = new ColorBlock[4];
+	private static final RingBar[] ringBars = new RingBar[4];
 	private static float pulseTime = 0f;
 
 	static {
@@ -674,74 +674,94 @@ public class UiFocusManager {
 		Group scope = resolveActiveScope(scene);
 		if (scope == null || scope instanceof RadialMenu) return;
 
-		// Draw in the focused control's own camera space so Window / ScrollPane
-		// targets keep their real local size. Projecting to uiCamera first was
-		// producing fullscreen-sized rings when src/dst cameras disagreed.
-		Camera cam;
-		float rx, ry, rw, rh;
-		if (focused.component != null) {
-			cam = componentCamera(focused.component);
-			rx = focused.component.left();
-			ry = focused.component.top();
-			rw = focused.component.width();
-			rh = focused.component.height();
-		} else if (focused.scrollItem != null && focused.scrollItem.pane != null) {
-			cam = focused.scrollItem.pane.contentCamera();
-			rx = focused.scrollItem.x;
-			ry = focused.scrollItem.y;
-			rw = focused.scrollItem.w;
-			rh = focused.scrollItem.h;
-		} else {
-			cam = drawCamera();
-			rx = focused.x;
-			ry = focused.y;
-			rw = focused.w;
-			rh = focused.h;
-		}
-		if (cam == null || rw <= 0 || rh <= 0) return;
-
-		// Bail on absurd sizes (bad camera/coord mix) so inventory stays readable.
 		Camera ui = PixelScene.uiCamera;
-		float maxW = ui != null ? ui.width * 0.45f : 120f;
-		float maxH = ui != null ? ui.height * 0.45f : 120f;
-		if (rw > maxW || rh > maxH) {
-			if (focused.w > 0 && focused.h > 0 && focused.w <= maxW && focused.h <= maxH) {
-				cam = drawCamera();
-				rx = focused.x;
-				ry = focused.y;
-				rw = focused.w;
-				rh = focused.h;
-			} else {
-				return;
-			}
+		if (ui == null) return;
+
+		// Always outline in uiCamera space. Drawing a window-sized rect with the
+		// dungeon camera is what left the large yellow boxes on the map.
+		float localW, localH;
+		Camera src;
+		float sx, sy;
+		if (focused.component != null) {
+			src = componentCamera(focused.component);
+			sx = focused.component.left();
+			sy = focused.component.top();
+			localW = focused.component.width();
+			localH = focused.component.height();
+		} else if (focused.scrollItem != null && focused.scrollItem.pane != null) {
+			src = focused.scrollItem.pane.contentCamera();
+			sx = focused.scrollItem.x;
+			sy = focused.scrollItem.y;
+			localW = focused.scrollItem.w;
+			localH = focused.scrollItem.h;
+		} else {
+			src = ui;
+			sx = focused.x;
+			sy = focused.y;
+			localW = focused.w;
+			localH = focused.h;
 		}
+
+		RectBox box = projectRect(src, ui, sx, sy, localW, localH);
+		if (box == null || !outlineIsThinControl(localW, localH, box.w, box.h)) return;
+		if (box.x > ui.width || box.y > ui.height || box.x + box.w < 0 || box.y + box.h < 0) return;
 
 		ensureRingBars();
 		int color = sliderGrabbed ? COLOR_GRAB : COLOR_FOCUS;
 		float alpha = 0.55f + 0.20f * (float) Math.sin(pulseTime * 7f);
-		float t = 1.25f;
+		float t = 1f;
+		float rx = box.x;
+		float ry = box.y;
+		float rw = box.w;
+		float rh = box.h;
 
-		ringBars[0].x = rx - 1;          ringBars[0].y = ry - 1;          ringBars[0].size(rw + 2, t);
-		ringBars[1].x = rx - 1;          ringBars[1].y = ry + rh + 1 - t; ringBars[1].size(rw + 2, t);
-		ringBars[2].x = rx - 1;          ringBars[2].y = ry - 1;          ringBars[2].size(t, rh + 2);
-		ringBars[3].x = rx + rw + 1 - t; ringBars[3].y = ry - 1;          ringBars[3].size(t, rh + 2);
+		ringBars[0].place(rx - 1, ry - 1, rw + 2, t);
+		ringBars[1].place(rx - 1, ry + rh - t, rw + 2, t);
+		ringBars[2].place(rx - 1, ry - 1, t, rh + 2);
+		ringBars[3].place(rx + rw - t, ry - 1, t, rh + 2);
 
-		for (ColorBlock bar : ringBars) {
-			// Keep ColorBlock's 1x1 mesh; size() only sets scale.
-			bar.width = 1;
-			bar.height = 1;
-			bar.camera = cam;
+		for (RingBar bar : ringBars) {
+			bar.camera = ui;
 			bar.color(color);
 			bar.alpha(alpha);
 			bar.draw();
 		}
 	}
 
+	/** True when both the control and its uiCamera projection are a normal widget, not a panel or a bad camera mix. */
+	static boolean outlineIsThinControl(float localW, float localH, float projW, float projH) {
+		if (localW < 4f || localH < 4f || projW < 4f || projH < 4f) return false;
+		if (localW > 280f || localH > 80f || projW > 280f || projH > 80f) return false;
+		float rw = projW / localW;
+		float rh = projH / localH;
+		return rw >= 0.5f && rw <= 2.5f && rh >= 0.5f && rh <= 2.5f;
+	}
+
 	private static void ensureRingBars() {
 		if (ringBars[0] == null) {
 			for (int i = 0; i < 4; i++) {
-				ringBars[i] = new ColorBlock(1, 1, COLOR_FOCUS);
+				ringBars[i] = new RingBar();
 			}
+		}
+	}
+
+	/** 1x1 mesh; scale is the bar size. Prevents a ColorBlock from filling its target. */
+	private static final class RingBar extends ColorBlock {
+		RingBar() {
+			super(1f, 1f, COLOR_FOCUS);
+			width = 1f;
+			height = 1f;
+			updateVertices();
+			origin.set(0, 0);
+		}
+
+		void place(float x, float y, float w, float h) {
+			this.x = x;
+			this.y = y;
+			width = 1f;
+			height = 1f;
+			updateVertices();
+			scale.set(Math.max(1f, w), Math.max(1f, h));
 		}
 	}
 
@@ -1084,8 +1104,12 @@ public class UiFocusManager {
 	}
 
 	private static Camera componentCamera(Component c) {
-		Camera cam = c.camera();
-		if (cam != null) return cam;
+		// Gizmo.camera() caches the first camera it sees. A button reparented onto
+		// a window can keep Camera.main and paint its highlight across the dungeon.
+		for (Group p = c.parent; p != null; p = p.parent) {
+			if (p.camera != null) return p.camera;
+		}
+		if (c.camera != null) return c.camera;
 		return drawCamera();
 	}
 

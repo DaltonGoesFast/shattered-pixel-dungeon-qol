@@ -82,6 +82,16 @@ public class Toolbar extends Component {
 
 	private static Toolbar instance;
 
+	/** Intentional secret-door search. Closes examine / targeting first so the cursor cannot inspect the hero instead. */
+	public void searchSecretDoors() {
+		if (Dungeon.hero == null || !Dungeon.hero.isAlive() || !Dungeon.hero.ready) return;
+		examining = false;
+		GameScene.cancelCellSelector();
+		if (Dungeon.hero.ready) {
+			Dungeon.hero.search(true);
+		}
+	}
+
 	public static Toolbar getInstance() {
 		return instance;
 	}
@@ -360,11 +370,29 @@ public class Toolbar extends Component {
 			
 			@Override
 			protected boolean onLongClick() {
-				Dungeon.hero.search(true);
+				searchSecretDoors();
 				return true;
 			}
 		});
 		btnSearch.icon( 192, 0, 16, 16 );
+
+		// No on-screen hitbox. F6 (rebindable) runs a secret search without opening examine.
+		add(new Button(){
+			@Override
+			public GameAction keyAction() {
+				return SPDAction.SEARCH;
+			}
+
+			@Override
+			protected void onClick() {
+				searchSecretDoors();
+			}
+
+			@Override
+			public boolean isFocusable() {
+				return false;
+			}
+		});
 		
 		add(btnInventory = new Tool(0, 0, 24, 26) {
 			private CurrencyIndicator ind;

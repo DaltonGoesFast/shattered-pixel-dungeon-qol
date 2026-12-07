@@ -95,6 +95,8 @@ public class PlayAlongLobbyServerTest {
 		final CountDownLatch lobbyStartLatch = new CountDownLatch(1);
 		final AtomicReference<LobbyState> latestLobby = new AtomicReference<>();
 		final AtomicReference<SessionInfo> launchedSession = new AtomicReference<>();
+		final AtomicReference<SessionInfo> changedSession = new AtomicReference<>();
+		final CountDownLatch sessionChangedLatch = new CountDownLatch(1);
 		final AtomicReference<String> joinError = new AtomicReference<>();
 
 		@Override
@@ -124,7 +126,10 @@ public class PlayAlongLobbyServerTest {
 
 		@Override public void onWorldState(WireMessage msg) {}
 		@Override public void onVisionState(WireMessage msg) {}
-		@Override public void onSessionChanged(SessionInfo session) {}
+		@Override public void onSessionChanged(SessionInfo session) {
+			changedSession.set(session);
+			sessionChangedLatch.countDown();
+		}
 		@Override public void onHostAnkhPopped(WireMessage msg) {}
 		@Override public void onHostDied(WireMessage msg) {}
 		@Override public void onPlayerDiedNotice(WireMessage msg) {}
@@ -508,5 +513,54 @@ public class PlayAlongLobbyServerTest {
 		closedClient.connectLobby(addr, "uid-late", "TooLate", "", "WARRIOR", "");
 		awaitCondition(() -> closedListener.joinError.get() != null, 4000, "closed server returns join_error");
 		assertEquals(1, closedListener.lobbyStartLatch.getCount());
+	}
+
+	@Test
+	public void openLobbyEndsLiveRunAndTellsRacers() throws Exception {
+		CountDownLatch serverStarted = new CountDownLatch(1);
+		server = new PlayAlongServer("127.0.0.1", 0, new PlayAlongServer.HostCallbacks() {
+			@Override public void onWorldStateUpdated(List<GhostState> ghosts, List<TombstoneState> tombstones, int aliveCount) {}
+			@Override public void onChatterDied(String username, int depth, String cause) {}
+			@Override public void onChatterWon(String username, long durationMs) {}
+			@Override public void onChatterBossSlain(String username, int depth, int awardedPts) {}
+			@Override public void onLobbyStateUpdated(LobbyState state) {}
+		}) {
+			@Override
+			public void onStart() {
+				super.onStart();
+				serverStarted.countDown();
+			}
+		};
+		server.start();
+		assertTrue(serverStarted.await(5, TimeUnit.SECONDS));
+		String addr = "127.0.0.1:" + server.getPort();
+
+		SessionInfo live = new SessionInfo();
+		live.active = true;
+		live.sessionId = "live-run";
+		live.hostDisplayName = "HostPlayer";
+		live.version = "";
+		server.startSession(live, null);
+
+		TestClientAdapter racer = new TestClientAdapter();
+		PlayAlongClient client = new PlayAlongClient(racer);
+		clients.add(client);
+		client.connect(addr, "uid-racer", "Racer", "", "MAGE", 1, "", live.sessionId, 1, 0, 8, false);
+		assertTrue(racer.joinAckLatch.await(5, TimeUnit.SECONDS));
+
+		LobbyPlayerState hostInit = new LobbyPlayerState();
+		hostInit.userId = PlayAlongVision.HOST_USER_ID;
+		hostInit.username = "HostPlayer";
+		hostInit.heroClass = "WARRIOR";
+		hostInit.isHost = true;
+		server.openLobby(hostInit, true, true);
+
+		assertTrue(racer.sessionChangedLatch.await(5, TimeUnit.SECONDS));
+		SessionInfo ended = racer.changedSession.get();
+		assertNotNull(ended);
+		assertFalse(ended.active);
+		assertEquals("live-run", ended.sessionId);
+		assertTrue(server.isLobbyOpen());
+		assertFalse(server.getActiveSession() != null && server.getActiveSession().active);
 	}
 }

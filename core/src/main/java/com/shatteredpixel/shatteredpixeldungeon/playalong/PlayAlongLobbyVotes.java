@@ -126,16 +126,23 @@ public final class PlayAlongLobbyVotes {
 			return res;
 		}
 
+		int hostChalFor = host == null ? 0
+				: sanitizeForMask(host.challengeForMask, allowedChallenges);
+		int hostModFor = host == null ? 0
+				: sanitizeForMask(host.modifierForMask, allowedModifiers);
+
 		for (int i = 0; i < Challenges.MASKS.length; i++) {
 			int bit = Challenges.MASKS[i];
-			if ((bit & allowedChallenges) != 0 && res.challengeFor[i] > res.challengeAgainst[i]) {
+			if ((bit & allowedChallenges) != 0
+					&& winsBallot(res.challengeFor[i], res.challengeAgainst[i], (hostChalFor & bit) != 0)) {
 				res.challenges |= bit;
 			}
 		}
 
 		for (int i = 0; i < Modifiers.MASKS.length; i++) {
 			int bit = Modifiers.MASKS[i];
-			if ((bit & allowedModifiers) != 0 && res.modifierFor[i] > res.modifierAgainst[i]) {
+			if ((bit & allowedModifiers) != 0
+					&& winsBallot(res.modifierFor[i], res.modifierAgainst[i], (hostModFor & bit) != 0)) {
 				res.modifiers |= bit;
 			}
 		}
@@ -163,6 +170,13 @@ public final class PlayAlongLobbyVotes {
 		}
 
 		return res;
+	}
+
+	/** For wins outright. A tie follows the host's For vote, and stays off if the host did not vote For. */
+	private static boolean winsBallot(int forCount, int againstCount, boolean hostVotedFor) {
+		if (forCount > againstCount) return true;
+		if (againstCount > forCount) return false;
+		return hostVotedFor;
 	}
 
 	public static boolean canAutoStart(List<LobbyPlayerState> players) {

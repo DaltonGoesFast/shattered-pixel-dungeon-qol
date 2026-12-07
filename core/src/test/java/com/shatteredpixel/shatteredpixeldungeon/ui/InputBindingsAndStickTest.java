@@ -35,6 +35,7 @@ public class InputBindingsAndStickTest {
 		LinkedHashMap<Integer, GameAction> defs = SPDAction.getDefaults();
 		assertEquals(SPDAction.TAG_LOOT, defs.get(Input.Keys.ENTER));
 		assertEquals(SPDAction.TAG_LOOT, defs.get(Input.Keys.C));
+		assertEquals(SPDAction.SEARCH, defs.get(Input.Keys.F6));
 		assertNull(defs.get(Input.Keys.M));
 		assertNull(defs.get(Input.Keys.V));
 

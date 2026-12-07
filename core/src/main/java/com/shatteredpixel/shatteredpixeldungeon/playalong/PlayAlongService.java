@@ -2004,6 +2004,7 @@ public final class PlayAlongService {
 	private static void handleHostSessionChanged(SessionInfo newSession) {
 		Game.runOnRenderThread(() -> {
 			if (sessionMigrationPromptOpen) return;
+			if (newSession != null && !newSession.active && sessionMigrationHandled) return;
 
 			boolean inPlayAlong = role == Role.CLIENT || role == Role.SPECTATOR
 					|| (GamesInProgress.isPlayAlongSlot(GamesInProgress.curSlot)
@@ -2017,12 +2018,21 @@ public final class PlayAlongService {
 				client = null;
 			}
 
-			sessionMigrationHandled = false;
-
 			if (newSession != null && newSession.active) {
+				sessionMigrationHandled = false;
 				promptSessionMigration(newSession);
 				return;
 			}
+			if (newSession != null && !newSession.active) {
+				sessionMigrationHandled = true;
+				sessionMigrationPromptOpen = false;
+				pendingTitleJoinSession = null;
+				disconnect();
+				Game.switchScene(TitleScene.class);
+				GLog.w(sessionHostLabel(newSession) + " ended the run.");
+				return;
+			}
+			sessionMigrationHandled = false;
 
 			// Close reason / join_error fallback: discover the live session via status ping.
 			PlayAlongClient.pingStatus(effectiveAddress(), info -> Game.runOnRenderThread(() -> {

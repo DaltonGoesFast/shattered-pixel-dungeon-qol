@@ -80,6 +80,7 @@ public class SPDAction extends GameAction {
 	public static final GameAction BAG_5        = new SPDAction("bag_5");
 
 	public static final GameAction EXAMINE      = new SPDAction("examine");
+	public static final GameAction SEARCH       = new SPDAction("search");
 	public static final GameAction WAIT         = new SPDAction("wait");
 	public static final GameAction REST         = new SPDAction("rest");
 
@@ -163,6 +164,7 @@ public class SPDAction extends GameAction {
 		defaultBindings.put( Input.Keys.F5,             SPDAction.BAG_5 );
 
 		defaultBindings.put( Input.Keys.E,              SPDAction.EXAMINE );
+		defaultBindings.put( Input.Keys.F6,             SPDAction.SEARCH );
 		defaultBindings.put( Input.Keys.Z,              SPDAction.REST );
 
 		defaultBindings.put( Input.Keys.Q,              SPDAction.TAG_ATTACK );

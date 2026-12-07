@@ -33,6 +33,7 @@ public class Mod_Changes {
 
 	public static void addAllChanges( ArrayList<ChangeInfo> changeInfos ){
 		addOverview(changeInfos);
+		add_v4_0_3_QoL_40(changeInfos);
 		add_v4_0_3_QoL_39(changeInfos);
 		add_v4_0_3_QoL_38(changeInfos);
 		add_v4_0_3_QoL_37(changeInfos);
@@ -112,6 +113,35 @@ public class Mod_Changes {
 		changes.addButton( new ChangeButton(Icons.get(Icons.COMPASS), "Spirit Cam",
 				"**-** Follow button sits on the left so it stays clear of the top-right menu\n" +
 				"**-** Spectators keep a sight cone around the watched player"));
+	}
+
+	private static void add_v4_0_3_QoL_40( ArrayList<ChangeInfo> changeInfos ) {
+		ChangeInfo changes = new ChangeInfo("4.0.3-QoL-40", true, "");
+		changes.hardlight(Window.TITLE_COLOR);
+		changeInfos.add(changes);
+
+		changes = new ChangeInfo(Messages.get(ChangesScene.class, "new"), false, null);
+		changes.hardlight(Window.TITLE_COLOR);
+		changeInfos.add(changes);
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.ENTER), "Play Along Pre-run Lobby",
+				"**-** Hosting opens a lobby to pick a hero and vote on mode, challenges, and pacts\n" +
+				"**-** For beats Against. A tie follows the host's For vote, and stays off otherwise\n" +
+				"**-** The host can turn voting off and set the rules alone\n" +
+				"**-** Two or more ready players start a countdown. Opening a new lobby ends the live run"));
+
+		changes = new ChangeInfo(Messages.get(ChangesScene.class, "changes"), false, null);
+		changes.hardlight(CharSprite.WARNING);
+		changeInfos.add(changes);
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.PREFS), "Keyboard Search",
+				"**-** Double-tap **E** searches for secret doors again when the examine cursor is still on the hero\n" +
+				"**-** Move the cursor first and **E** inspects that tile\n" +
+				"**-** **F6** searches without opening the cursor (Settings → Key Bindings → Search for Secrets)"));
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.PREFS), "Focus Highlight",
+				"**-** Keyboard focus is a thin outline on the control\n" +
+				"**-** It no longer grows into a yellow box on the map after opening several windows"));
 	}
 
 	private static void add_v4_0_3_QoL_39( ArrayList<ChangeInfo> changeInfos ) {

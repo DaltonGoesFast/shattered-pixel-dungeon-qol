@@ -307,7 +307,33 @@ public class PlayAlongServer extends WebSocketServer {
 
 	public void openLobby(LobbyPlayerState initialHost, boolean votingEnabled, boolean shatterAllowed) {
 		LobbyState snapshot;
+		List<WebSocket> endedRacers = null;
+		String endedJson = null;
 		synchronized (this) {
+			if (activeSession != null || !connToClient.isEmpty()) {
+				if (activeSession == null) {
+					activeSession = new SessionInfo();
+				}
+				activeSession.active = false;
+				WireMessage notice = new WireMessage();
+				notice.type = "session_changed";
+				notice.session = activeSession;
+				notice.message = "Play Along session ended";
+				endedJson = PlayAlongProtocol.GSON.toJson(notice);
+				endedRacers = new ArrayList<>(connToClient.keySet());
+				sessionExplicitlyEnded = true;
+				clientsByUserId.clear();
+				connToClient.clear();
+				tombstones.clear();
+				hostGhost = null;
+				hostVision.reset(0, 0, 0);
+				synchronized (chatQueue) {
+					chatQueue.clear();
+				}
+				dirty = false;
+				visionDirty = false;
+				lastHostTextChatMs = 0L;
+			}
 			if (!connToLobby.isEmpty()) {
 				List<WebSocket> stale = new ArrayList<>(connToLobby.keySet());
 				for (WebSocket c : stale) {
@@ -352,6 +378,17 @@ public class PlayAlongServer extends WebSocketServer {
 			hostLobbyState = host;
 			lobbyDirty = true;
 			snapshot = buildLobbyStateLocked(System.currentTimeMillis(), collectLobbyPlayersLocked());
+		}
+		if (endedJson != null && endedRacers != null) {
+			for (WebSocket conn : endedRacers) {
+				safeSend(conn, endedJson);
+				if (conn != null && conn.isOpen()) {
+					try {
+						conn.close(1000, "Play Along session ended");
+					} catch (Exception ignored) {
+					}
+				}
+			}
 		}
 		if (callbacks != null) {
 			callbacks.onLobbyStateUpdated(snapshot);

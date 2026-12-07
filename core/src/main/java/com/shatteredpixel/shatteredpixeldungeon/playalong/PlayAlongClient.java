@@ -451,6 +451,13 @@ public class PlayAlongClient {
 					lastCloseCode = code;
 					lastCloseReason = reason == null ? "" : reason;
 					if (intentionalClose) return;
+					if (reason != null && reason.contains("Play Along session ended")) {
+						intentionalClose = true;
+						SessionInfo ended = new SessionInfo();
+						ended.active = false;
+						listener.onSessionChanged(ended);
+						return;
+					}
 					if (reason != null && reason.contains("New Play Along session")) {
 						intentionalClose = true;
 						// Message may have been missed; service will status-ping for the new session.

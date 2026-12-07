@@ -316,6 +316,7 @@ public class TileCursor extends Group {
 					|| InputMode.isTabNext(event)
 					|| InputMode.isTabPrev(event)
 					|| action == SPDAction.EXAMINE
+					|| action == SPDAction.SEARCH
 					|| InputMode.isCursorModeAction(event)) {
 				return true;
 			}
@@ -343,6 +344,17 @@ public class TileCursor extends Group {
 		}
 		if (InputMode.isTabPrev(event)) {
 			cycleTarget(-1);
+			return true;
+		}
+
+		// Vanilla double-tap E searches. The cursor starts on the hero, so a second E
+		// before any move is that search, not an inspect of the hero.
+		if (action == SPDAction.SEARCH
+				|| (action == SPDAction.EXAMINE && mode == Mode.EXAMINE
+					&& !manuallyMoved && cell == Dungeon.hero.pos)) {
+			if (Toolbar.getInstance() != null) {
+				Toolbar.getInstance().searchSecretDoors();
+			}
 			return true;
 		}
 
