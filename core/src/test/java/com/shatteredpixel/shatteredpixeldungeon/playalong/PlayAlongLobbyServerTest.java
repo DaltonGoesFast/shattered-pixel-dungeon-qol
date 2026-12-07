@@ -328,4 +328,185 @@ public class PlayAlongLobbyServerTest {
 
 		assertEquals(2, server.countAliveClients());
 	}
+
+	@Test
+	public void autoStartAbortsIfPlayerUnreadiesOrJoinsOrLeaves() throws Exception {
+		CountDownLatch serverStarted = new CountDownLatch(1);
+		AtomicReference<CountDownLatch> countdownLatchRef = new AtomicReference<>(new CountDownLatch(1));
+
+		server = new PlayAlongServer("127.0.0.1", 0, new PlayAlongServer.HostCallbacks() {
+			@Override public void onWorldStateUpdated(List<GhostState> ghosts, List<TombstoneState> tombstones, int aliveCount) {}
+			@Override public void onChatterDied(String username, int depth, String cause) {}
+			@Override public void onChatterWon(String username, long durationMs) {}
+			@Override public void onChatterBossSlain(String username, int depth, int awardedPts) {}
+
+			@Override
+			public void onLobbyCountdownFinished() {
+				CountDownLatch latch = countdownLatchRef.get();
+				if (latch != null) latch.countDown();
+			}
+		}) {
+			@Override
+			public void onStart() {
+				super.onStart();
+				serverStarted.countDown();
+			}
+		};
+		server.start();
+		assertTrue("Server failed to start", serverStarted.await(5, TimeUnit.SECONDS));
+		String addr = "127.0.0.1:" + server.getPort();
+
+		LobbyPlayerState hostInit = new LobbyPlayerState();
+		hostInit.userId = PlayAlongVision.HOST_USER_ID;
+		hostInit.username = "HostPlayer";
+		hostInit.heroClass = "WARRIOR";
+		hostInit.isHost = true;
+		hostInit.ready = true;
+		server.openLobby(hostInit, true, true);
+		server.updateHostLobby("HostPlayer", "WARRIOR", true,
+				0, 0, Challenges.NO_FOOD, 0, Modifiers.HONOR, 0);
+
+		TestClientAdapter l1 = new TestClientAdapter();
+		PlayAlongClient c1 = new PlayAlongClient(l1);
+		clients.add(c1);
+		c1.connectLobby(addr, "uid-1", "PlayerOne", "", "WARRIOR", "");
+		assertTrue("Client 1 join_ack", l1.joinAckLatch.await(5, TimeUnit.SECONDS));
+
+		// Cannot auto-start while Client 1 is unready.
+		SessionInfo aborted = new SessionInfo();
+		aborted.active = true;
+		aborted.sessionId = "aborted-1";
+		aborted.seed = 111L;
+		assertFalse(server.tryBeginSessionFromLobby(aborted, true));
+		assertTrue(server.isLobbyOpen());
+
+		// Ready Client 1 -> wait for 5s countdown to fire, then unready before host launches.
+		c1.sendLobbyUpdate("WARRIOR", "PlayerOne", true);
+		assertTrue("Countdown did not fire", countdownLatchRef.get().await(8, TimeUnit.SECONDS));
+
+		c1.sendLobbyUpdate("WARRIOR", "PlayerOne", false);
+		awaitCondition(() -> {
+			LobbyPlayerState p1 = findPlayer(l1.latestLobby.get(), "uid-1");
+			return p1 != null && !p1.ready;
+		}, 4000, "Client 1 unready reflected");
+
+		assertFalse("Auto-start must abort after unready", server.tryBeginSessionFromLobby(aborted, true));
+		assertTrue(server.isLobbyOpen());
+		assertEquals(1, l1.lobbyStartLatch.getCount());
+
+		// Ready Client 1 again -> wait for countdown, then have a 3rd player join and leave.
+		CountDownLatch secondCountdown = new CountDownLatch(1);
+		countdownLatchRef.set(secondCountdown);
+		c1.sendLobbyUpdate("WARRIOR", "PlayerOne", true);
+		assertTrue("Second countdown did not fire", secondCountdown.await(8, TimeUnit.SECONDS));
+
+		TestClientAdapter l2 = new TestClientAdapter();
+		PlayAlongClient c2 = new PlayAlongClient(l2);
+		clients.add(c2);
+		c2.connectLobby(addr, "uid-2", "LateJoiner", "", "ROGUE", "");
+		assertTrue("Client 2 join_ack", l2.joinAckLatch.await(5, TimeUnit.SECONDS));
+
+		assertFalse("Auto-start must abort when new player joins", server.tryBeginSessionFromLobby(aborted, true));
+		assertTrue(server.isLobbyOpen());
+
+		// Even if Client 2 disconnects right away, departure resets fired state and requires fresh countdown.
+		c2.close();
+		awaitCondition(() -> {
+			LobbyState s = l1.latestLobby.get();
+			return s != null && s.players.size() == 2;
+		}, 4000, "Client 2 departure reflected");
+		assertFalse("Auto-start must abort after departure resets countdown", server.tryBeginSessionFromLobby(aborted, true));
+		assertTrue(server.isLobbyOpen());
+
+		// Host force-start (Start Run button) still launches even when not all are ready, resolving latest rules.
+		c1.sendLobbyUpdate("WARRIOR", "PlayerOne", false);
+		awaitCondition(() -> {
+			LobbyPlayerState p1 = findPlayer(l1.latestLobby.get(), "uid-1");
+			return p1 != null && !p1.ready;
+		}, 4000, "Client 1 unready before force start");
+
+		SessionInfo forced = new SessionInfo();
+		forced.active = true;
+		forced.sessionId = "forced-run-1";
+		forced.seed = 222L;
+		assertTrue("Host force-start must succeed", server.tryBeginSessionFromLobby(forced, false));
+		assertFalse(server.isLobbyOpen());
+		assertEquals(Challenges.NO_FOOD, forced.challenges);
+		assertEquals(Modifiers.HONOR, forced.modifiers);
+		assertTrue("Client 1 receives lobby_start", l1.lobbyStartLatch.await(4, TimeUnit.SECONDS));
+	}
+
+	@Test
+	public void lateLobbyReconnectAfterRunStartsReceivesLobbyStart() throws Exception {
+		CountDownLatch serverStarted = new CountDownLatch(1);
+		server = new PlayAlongServer("127.0.0.1", 0, new PlayAlongServer.HostCallbacks() {
+			@Override public void onWorldStateUpdated(List<GhostState> ghosts, List<TombstoneState> tombstones, int aliveCount) {}
+			@Override public void onChatterDied(String username, int depth, String cause) {}
+			@Override public void onChatterWon(String username, long durationMs) {}
+			@Override public void onChatterBossSlain(String username, int depth, int awardedPts) {}
+		}) {
+			@Override
+			public void onStart() {
+				super.onStart();
+				serverStarted.countDown();
+			}
+		};
+		server.start();
+		assertTrue("Server failed to start", serverStarted.await(5, TimeUnit.SECONDS));
+		String addr = "127.0.0.1:" + server.getPort();
+
+		LobbyPlayerState hostInit = new LobbyPlayerState();
+		hostInit.userId = PlayAlongVision.HOST_USER_ID;
+		hostInit.username = "HostPlayer";
+		hostInit.heroClass = "WARRIOR";
+		hostInit.isHost = true;
+		server.openLobby(hostInit, true, true);
+		server.updateHostLobby("HostPlayer", "WARRIOR", false,
+				PlayAlongLobbyVotes.MODE_SHATTER_BIT, 0,
+				Challenges.DARKNESS, 0,
+				Modifiers.GLASS, 0);
+
+		SessionInfo launch = new SessionInfo();
+		launch.active = true;
+		launch.inDungeon = false;
+		launch.sessionId = "active-run-sid";
+		launch.version = "";
+		launch.seed = 555666777L;
+		launch.hostClass = "WARRIOR";
+		launch.hostDisplayName = "HostPlayer";
+		assertTrue(server.tryBeginSessionFromLobby(launch, false));
+		assertFalse(server.isLobbyOpen());
+
+		// Simulate a phone reconnecting with lobby_join after the host already launched the run.
+		TestClientAdapter reconnecting = new TestClientAdapter();
+		PlayAlongClient phoneClient = new PlayAlongClient(reconnecting);
+		clients.add(phoneClient);
+		phoneClient.connectLobby(addr, "uid-phone", "PhoneUser", "", "HUNTRESS", "");
+
+		assertTrue("Late lobby_join must receive lobby_start", reconnecting.lobbyStartLatch.await(5, TimeUnit.SECONDS));
+		assertEquals(null, reconnecting.joinError.get());
+		SessionInfo received = reconnecting.launchedSession.get();
+		assertNotNull(received);
+		assertEquals(launch.sessionId, received.sessionId);
+		assertEquals(launch.seed, received.seed);
+		assertEquals(Challenges.DARKNESS, received.challenges);
+		assertEquals(Modifiers.GLASS, received.modifiers);
+		assertTrue(received.shatterEnabled);
+
+		// Phone can now immediately join the active run with standard join.
+		TestClientAdapter runListener = new TestClientAdapter();
+		PlayAlongClient runClient = new PlayAlongClient(runListener);
+		clients.add(runClient);
+		runClient.connect(addr, "uid-phone", "PhoneUser", "", "HUNTRESS", 1, "", received.sessionId, 1, 0, 5, false);
+		assertTrue("Phone joins active run", runListener.joinAckLatch.await(5, TimeUnit.SECONDS));
+
+		// When the session ends and no lobby is open, lobby_join still fails with join_error.
+		server.endSession();
+		TestClientAdapter closedListener = new TestClientAdapter();
+		PlayAlongClient closedClient = new PlayAlongClient(closedListener);
+		clients.add(closedClient);
+		closedClient.connectLobby(addr, "uid-late", "TooLate", "", "WARRIOR", "");
+		awaitCondition(() -> closedListener.joinError.get() != null, 4000, "closed server returns join_error");
+		assertEquals(1, closedListener.lobbyStartLatch.getCount());
+	}
 }

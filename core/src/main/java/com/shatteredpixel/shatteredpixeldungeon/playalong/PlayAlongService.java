@@ -626,7 +626,7 @@ public final class PlayAlongService {
 			public void onLobbyCountdownFinished() {
 				Game.runOnRenderThread(() -> {
 					if (role == Role.LOBBY_HOST) {
-						launchHostRunFromLobby();
+						launchHostRunFromLobby(true);
 					}
 				});
 			}
@@ -684,6 +684,9 @@ public final class PlayAlongService {
 		if (!DeviceCompat.isAndroid()) return;
 		if (SPDSettings.playAlongHostEnabled() && SPDSettings.playAlongRelayHost()) {
 			ensureHostServerStarted();
+		}
+		if (role == Role.LOBBY_CLIENT && client != null) {
+			client.reconnectIfNeeded(1, 0, 0);
 		}
 	}
 
@@ -1261,6 +1264,10 @@ public final class PlayAlongService {
 	}
 
 	public static boolean launchHostRunFromLobby() {
+		return launchHostRunFromLobby(false);
+	}
+
+	private static boolean launchHostRunFromLobby(boolean requireAllReady) {
 		if (role != Role.LOBBY_HOST || hostServer == null || !hostServer.isLobbyOpen()) {
 			return false;
 		}
@@ -1268,7 +1275,6 @@ public final class PlayAlongService {
 		if (slot == -1) {
 			return false;
 		}
-		PlayAlongLobbyVotes.ResolvedLobbyRules rules = hostServer.getResolvedLobbyRules();
 		SessionInfo launchInfo = new SessionInfo();
 		launchInfo.active = true;
 		launchInfo.inDungeon = false;
@@ -1276,16 +1282,15 @@ public final class PlayAlongService {
 		launchInfo.version = Game.version != null ? Game.version : "";
 		launchInfo.seed = DungeonSeed.randomSeed();
 		launchInfo.customSeedText = "";
-		launchInfo.challenges = rules.challenges;
-		launchInfo.modifiers = rules.modifiers;
-		launchInfo.shatterEnabled = rules.shatterEnabled;
 		launchInfo.hostClass = getLocalLobbyHeroClass().name();
 		launchInfo.hostDisplayName = hostDisplayNameForSession();
 		launchInfo.textChatEnabled = SPDSettings.playAlongRoomChatEnabled(isConfiguredStreamRoom());
 		launchInfo.lobbyOpen = false;
 
+		if (!hostServer.tryBeginSessionFromLobby(launchInfo, requireAllReady)) {
+			return false;
+		}
 		pendingHostLaunch = launchInfo;
-		hostServer.beginSessionFromLobby(launchInfo);
 		role = Role.HOST;
 		currentLobbyState = null;
 		lobbyStateVersion.incrementAndGet();
