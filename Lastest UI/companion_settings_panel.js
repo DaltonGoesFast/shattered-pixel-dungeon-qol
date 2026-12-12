@@ -8,7 +8,7 @@
   const SCENE_KEYS = [
     'title', 'live_water', 'chrome_boxes', 'id_overlay', 'alerts', 'tip_toasts', 'paid_notices',
     'first_words', 'bestiary', 'summon_march', 'spend_indicator', 'free_promos', 'double_points',
-    'nine_challenge_deaths',
+    'nine_challenge_deaths', 'viewer_counts', 'talents',
     'starting_soon',
     'earnings',
   ];
@@ -32,6 +32,7 @@
   ];
   const CORNERS = [['0', 'Top-left'], ['1', 'Top-right'], ['2', 'Bottom-left'], ['3', 'Bottom-right']];
   const ALIGNS = [['left', 'Left'], ['center', 'Center']];
+  const VIEWER_LAYOUTS = [['row', 'Row'], ['stack', 'Stack'], ['total', 'Total']];
 
   const TABS = [
     { id: 'status', label: 'Status' },
@@ -82,7 +83,7 @@
       { key: 'alert_chrome_scale', type: 'float', label: 'Chrome scale', min: 0.5, max: 4, step: 0.05 },
       { key: 'alert_chrome_color', type: 'color', label: 'Chrome color' },
       { key: 'alert_chrome_orientation', type: 'chrome_orientation', label: 'Chrome orientation' },
-      { key: 'alert_chrome_opacity', type: 'float', label: 'Chrome opacity', min: 0, max: 1, step: 0.05 },
+      { key: 'alert_chrome_opacity', type: 'float', label: 'Chrome opacity', min: 0, max: 1, step: 0.05, defaultValue: 1 },
       { key: 'alert_padding_h_px', type: 'int', label: 'Pad H', min: 0, max: 64 },
       { key: 'alert_padding_v_px', type: 'int', label: 'Pad V', min: 0, max: 64 },
       { key: 'alert_command_icon_size_px', type: 'int', label: 'Icon size', min: 8, max: 256 },
@@ -126,7 +127,7 @@
       { key: 'paid_notice_chrome_scale', type: 'float', label: 'Chrome scale', min: 0.5, max: 4, step: 0.05 },
       { key: 'paid_notice_chrome_color', type: 'color', label: 'Chrome color' },
       { key: 'paid_notice_chrome_orientation', type: 'chrome_orientation', label: 'Chrome orientation' },
-      { key: 'paid_notice_chrome_opacity', type: 'float', label: 'Chrome opacity', min: 0, max: 1, step: 0.05 },
+      { key: 'paid_notice_chrome_opacity', type: 'float', label: 'Chrome opacity', min: 0, max: 1, step: 0.05, defaultValue: 1 },
       { key: 'paid_notice_padding_h_px', type: 'int', label: 'Pad H' },
       { key: 'paid_notice_padding_v_px', type: 'int', label: 'Pad V' },
       { key: 'paid_notice_line_separation_px', type: 'int', label: 'Line sep' },
@@ -157,7 +158,7 @@
       { key: 'first_words_chrome_scale', type: 'float', label: 'Chrome scale', min: 0.5, max: 4, step: 0.05 },
       { key: 'first_words_chrome_color', type: 'color', label: 'Chrome color' },
       { key: 'first_words_chrome_orientation', type: 'chrome_orientation', label: 'Chrome orientation' },
-      { key: 'first_words_chrome_opacity', type: 'float', label: 'Chrome opacity', min: 0, max: 1, step: 0.05 },
+      { key: 'first_words_chrome_opacity', type: 'float', label: 'Chrome opacity', min: 0, max: 1, step: 0.05, defaultValue: 1 },
       { key: 'first_words_font_size_px', type: 'int', label: 'Font size', min: 8, max: 96 },
       { key: 'first_words_font_color', type: 'color', label: 'Font color' },
       { key: 'first_words_padding_h_px', type: 'int', label: 'Pad H', min: 0, max: 64 },
@@ -185,7 +186,7 @@
       { key: 'bestiary_chrome_scale', type: 'float', label: 'Chrome scale', min: 0.5, max: 4, step: 0.05 },
       { key: 'bestiary_chrome_color', type: 'color', label: 'Chrome color' },
       { key: 'bestiary_chrome_orientation', type: 'chrome_orientation', label: 'Chrome orientation' },
-      { key: 'bestiary_chrome_opacity', type: 'float', label: 'Chrome opacity', min: 0, max: 1, step: 0.05 },
+      { key: 'bestiary_chrome_opacity', type: 'float', label: 'Chrome opacity', min: 0, max: 1, step: 0.05, defaultValue: 1 },
       { key: 'bestiary_exp_bar_width_px', type: 'int', label: 'Exp bar width', min: 64, max: 1600 },
       { key: 'bestiary_exp_bar_height_scale', type: 'float', label: 'Exp bar height scale', min: 0.5, max: 4, step: 0.05 },
       { key: 'bestiary_use_compact_exp_bar', type: 'bool', label: 'Compact exp bar' },
@@ -251,7 +252,7 @@
       { key: 'spend_indicator_chrome_scale', type: 'float', label: 'Spend chrome scale', min: 0.5, max: 4, step: 0.05 },
       { key: 'spend_indicator_chrome_color', type: 'color', label: 'Spend chrome color' },
       { key: 'spend_indicator_chrome_orientation', type: 'chrome_orientation', label: 'Spend chrome orientation' },
-      { key: 'spend_indicator_chrome_opacity', type: 'float', label: 'Spend chrome opacity', min: 0, max: 1, step: 0.05 },
+      { key: 'spend_indicator_chrome_opacity', type: 'float', label: 'Spend chrome opacity', min: 0, max: 1, step: 0.05, defaultValue: 1 },
       { section: 'Free promos' },
       { key: 'free_promos_panel_visible', type: 'bool', label: 'Free promos visible' },
       { key: 'free_promos_corner', type: 'select', label: 'Free corner', options: CORNERS },
@@ -265,7 +266,7 @@
       { key: 'free_promos_chrome_scale', type: 'float', label: 'Free chrome scale', min: 0.5, max: 4, step: 0.05 },
       { key: 'free_promos_chrome_color', type: 'color', label: 'Free chrome color' },
       { key: 'free_promos_chrome_orientation', type: 'chrome_orientation', label: 'Free chrome orientation' },
-      { key: 'free_promos_chrome_opacity', type: 'float', label: 'Free chrome opacity', min: 0, max: 1, step: 0.05 },
+      { key: 'free_promos_chrome_opacity', type: 'float', label: 'Free chrome opacity', min: 0, max: 1, step: 0.05, defaultValue: 1 },
       { section: '2×' },
       { key: 'double_points_panel_visible', type: 'bool', label: '2× visible' },
       { key: 'double_points_corner', type: 'select', label: '2× corner', options: CORNERS },
@@ -279,7 +280,7 @@
       { key: 'double_points_chrome_scale', type: 'float', label: '2× chrome scale', min: 0.5, max: 4, step: 0.05 },
       { key: 'double_points_chrome_color', type: 'color', label: '2× chrome color' },
       { key: 'double_points_chrome_orientation', type: 'chrome_orientation', label: '2× chrome orientation' },
-      { key: 'double_points_chrome_opacity', type: 'float', label: '2× chrome opacity', min: 0, max: 1, step: 0.05 },
+      { key: 'double_points_chrome_opacity', type: 'float', label: '2× chrome opacity', min: 0, max: 1, step: 0.05, defaultValue: 1 },
       { section: '9-challenge deaths' },
       { key: 'nine_challenge_deaths_panel_visible', type: 'bool', label: '9c deaths visible' },
       { key: 'nine_challenge_deaths_corner', type: 'select', label: '9c corner', options: CORNERS },
@@ -293,7 +294,41 @@
       { key: 'nine_challenge_deaths_chrome_scale', type: 'float', label: '9c chrome scale', min: 0.5, max: 4, step: 0.05 },
       { key: 'nine_challenge_deaths_chrome_color', type: 'color', label: '9c chrome color' },
       { key: 'nine_challenge_deaths_chrome_orientation', type: 'chrome_orientation', label: '9c chrome orientation' },
-      { key: 'nine_challenge_deaths_chrome_opacity', type: 'float', label: '9c chrome opacity', min: 0, max: 1, step: 0.05 },
+      { key: 'nine_challenge_deaths_chrome_opacity', type: 'float', label: '9c chrome opacity', min: 0, max: 1, step: 0.05, defaultValue: 1 },
+      { section: 'Viewer counts' },
+      { key: 'viewer_counts_panel_visible', type: 'bool', label: 'Viewer counts visible' },
+      { key: 'viewer_counts_show_twitch', type: 'bool', label: 'Show Twitch' },
+      { key: 'viewer_counts_show_youtube', type: 'bool', label: 'Show YouTube' },
+      { key: 'viewer_counts_show_tiktok', type: 'bool', label: 'Show TikTok' },
+      { key: 'viewer_counts_layout_mode', type: 'select', label: 'Layout', options: VIEWER_LAYOUTS },
+      { key: 'viewer_counts_show_icons', type: 'bool', label: 'Show platform badges' },
+      { key: 'viewer_counts_corner', type: 'select', label: 'Viewers corner', options: CORNERS },
+      { key: 'viewer_counts_margin_x', type: 'int', label: 'Viewers margin X' },
+      { key: 'viewer_counts_margin_y', type: 'int', label: 'Viewers margin Y' },
+      { key: 'viewer_counts_padding_h_px', type: 'int', label: 'Viewers pad H', min: 0, max: 64 },
+      { key: 'viewer_counts_padding_v_px', type: 'int', label: 'Viewers pad V', min: 0, max: 64 },
+      { key: 'viewer_counts_font_size_px', type: 'int', label: 'Viewers font', min: 8, max: 64 },
+      { key: 'viewer_counts_font_color', type: 'color', label: 'Viewers color' },
+      { key: 'viewer_counts_chrome_style', type: 'chrome', label: 'Viewers chrome' },
+      { key: 'viewer_counts_chrome_scale', type: 'float', label: 'Viewers chrome scale', min: 0.5, max: 4, step: 0.05 },
+      { key: 'viewer_counts_chrome_color', type: 'color', label: 'Viewers chrome color' },
+      { key: 'viewer_counts_chrome_orientation', type: 'chrome_orientation', label: 'Viewers chrome orientation' },
+      { key: 'viewer_counts_chrome_opacity', type: 'float', label: 'Viewers chrome opacity', min: 0, max: 1, step: 0.05, defaultValue: 1 },
+      { section: 'Talents' },
+      { key: 'talents_overlay_enabled', type: 'bool', label: 'Talents visible' },
+      { key: 'talents_corner', type: 'select', label: 'Talents corner', options: CORNERS },
+      { key: 'talents_margin_x', type: 'int', label: 'Talents margin X' },
+      { key: 'talents_margin_y', type: 'int', label: 'Talents margin Y' },
+      { key: 'talents_scale', type: 'float', label: 'Talents scale', min: 0.5, max: 6, step: 0.1 },
+      { key: 'talents_h_separation', type: 'int', label: 'Talents H gap', min: 0, max: 32 },
+      { key: 'talents_v_separation', type: 'int', label: 'Talents V gap', min: 0, max: 32 },
+      { key: 'talents_padding_h_px', type: 'int', label: 'Talents pad H', min: 0, max: 64 },
+      { key: 'talents_padding_v_px', type: 'int', label: 'Talents pad V', min: 0, max: 64 },
+      { key: 'talents_chrome_style', type: 'chrome', label: 'Talents chrome' },
+      { key: 'talents_chrome_scale', type: 'float', label: 'Talents chrome scale', min: 0.5, max: 4, step: 0.05 },
+      { key: 'talents_chrome_color', type: 'color', label: 'Talents chrome color' },
+      { key: 'talents_chrome_orientation', type: 'chrome_orientation', label: 'Talents chrome orientation' },
+      { key: 'talents_chrome_opacity', type: 'float', label: 'Talents chrome opacity', min: 0, max: 1, step: 0.05, defaultValue: 1 },
       { section: 'Starting soon' },
       { key: 'starting_soon_visible', type: 'bool', label: 'Starting soon visible' },
       { key: 'starting_soon_x_px', type: 'int', label: 'Soon X' },
@@ -364,7 +399,7 @@
       { key: 'earnings_chrome_scale', type: 'float', label: 'Chrome scale', min: 0.5, max: 4, step: 0.05 },
       { key: 'earnings_chrome_color', type: 'color', label: 'Chrome color' },
       { key: 'earnings_chrome_orientation', type: 'chrome_orientation', label: 'Chrome orientation' },
-      { key: 'earnings_chrome_opacity', type: 'float', label: 'Chrome opacity', min: 0, max: 1, step: 0.05 },
+      { key: 'earnings_chrome_opacity', type: 'float', label: 'Chrome opacity', min: 0, max: 1, step: 0.05, defaultValue: 1 },
       { key: 'earnings_padding_h_px', type: 'int', label: 'Pad H', min: 0, max: 64 },
       { key: 'earnings_padding_v_px', type: 'int', label: 'Pad V', min: 0, max: 64 },
       { key: 'earnings_line_separation_px', type: 'int', label: 'Line sep', min: 0, max: 48 },
@@ -401,6 +436,8 @@
       { key: 'show_free_promos', type: 'bool', label: 'Show free promos' },
       { key: 'show_double_points', type: 'bool', label: 'Show 2×' },
       { key: 'show_nine_challenge_deaths', type: 'bool', label: 'Show 9c deaths' },
+      { key: 'show_viewer_counts', type: 'bool', label: 'Show viewer counts' },
+      { key: 'show_talents', type: 'bool', label: 'Show talents' },
       { key: 'show_starting_soon', type: 'bool', label: 'Show starting soon' },
       { key: 'show_earnings', type: 'bool', label: 'Show earnings' },
       { key: 'hide_spend_when_off', type: 'bool', label: 'Hide spend when off' },
@@ -464,6 +501,12 @@
       { key: 'nine_challenge_deaths_corner', type: 'select', label: '9c corner', options: CORNERS },
       { key: 'nine_challenge_deaths_margin_x', type: 'int', label: '9c margin X' },
       { key: 'nine_challenge_deaths_margin_y', type: 'int', label: '9c margin Y' },
+      { key: 'viewer_counts_corner', type: 'select', label: 'Viewers corner', options: CORNERS },
+      { key: 'viewer_counts_margin_x', type: 'int', label: 'Viewers margin X' },
+      { key: 'viewer_counts_margin_y', type: 'int', label: 'Viewers margin Y' },
+      { key: 'talents_corner', type: 'select', label: 'Talents corner', options: CORNERS },
+      { key: 'talents_margin_x', type: 'int', label: 'Talents margin X' },
+      { key: 'talents_margin_y', type: 'int', label: 'Talents margin Y' },
       { key: 'starting_soon_x_px', type: 'int', label: 'Soon X' },
       { key: 'starting_soon_y_px', type: 'int', label: 'Soon Y' },
       { key: 'starting_soon_scale', type: 'float', label: 'Soon scale', min: 0.25, max: 12, step: 0.05 },
@@ -681,7 +724,11 @@
     } else if (f.type === 'color') {
       el.value = colorToHex(v, '#ffffff');
     } else if (f.type === 'chrome' || f.type === 'chrome_orientation' || f.type === 'select') {
-      el.value = v != null ? String(v) : (el.options[0]?.value || '');
+      if (f.type === 'chrome' && v === '') {
+        el.value = 'blank';
+      } else {
+        el.value = v != null ? String(v) : (el.options[0]?.value || '');
+      }
     } else if (v != null && v !== '') {
       el.value = v;
     }
@@ -699,7 +746,8 @@
       if (f.max != null) val = Math.min(f.max, val);
     } else if (f.type === 'float') {
       const n = parseFloat(el.value);
-      val = Number.isFinite(n) ? n : 0;
+      const fallback = f.defaultValue != null ? f.defaultValue : 0;
+      val = Number.isFinite(n) ? n : fallback;
       if (f.min != null) val = Math.max(f.min, val);
       if (f.max != null) val = Math.min(f.max, val);
     } else if (f.type === 'color') {
@@ -926,17 +974,21 @@
   function commitChromeEditor() {
     const boxes = chromeBoxesArr();
     if (!boxes.length || _chromeIndex < 0 || _chromeIndex >= boxes.length) return;
-    const b = Object.assign(defaultChromeBox(_chromeIndex + 1), boxes[_chromeIndex]);
+    const defaults = defaultChromeBox(_chromeIndex + 1);
+    const b = Object.assign({}, defaults, boxes[_chromeIndex]);
     document.querySelectorAll('#comp_chrome_editor [data-cb-key]').forEach((el) => {
       const key = el.dataset.cbKey;
       const type = el.dataset.compType;
       if (type === 'bool') b[key] = !!el.checked;
       else if (type === 'int') {
         const n = parseInt(el.value, 10);
-        b[key] = Number.isFinite(n) ? n : 0;
+        b[key] = Number.isFinite(n) ? n : (defaults[key] != null ? defaults[key] : 0);
       } else if (type === 'float') {
         const n = parseFloat(el.value);
-        b[key] = Number.isFinite(n) ? n : 0;
+        let val = Number.isFinite(n) ? n : (defaults[key] != null ? defaults[key] : 0);
+        if (el.min !== '') val = Math.max(parseFloat(el.min), val);
+        if (el.max !== '') val = Math.min(parseFloat(el.max), val);
+        b[key] = val;
       } else if (type === 'color') b[key] = el.value;
       else b[key] = el.value;
     });

@@ -161,8 +161,9 @@ func _style_label(
 
 
 func _apply_style() -> void:
+	var sb: StyleBoxTexture = null
 	if _panel:
-		var sb: StyleBoxTexture = _SpdUi.chrome_style(
+		sb = _SpdUi.chrome_style(
 			CompanionConfig.earnings_chrome_style,
 			CompanionConfig.earnings_chrome_scale,
 			CompanionConfig.earnings_chrome_color,
@@ -185,11 +186,15 @@ func _apply_style() -> void:
 	var pad_h := clampi(CompanionConfig.earnings_padding_h_px, 0, 64)
 	var pad_v := clampi(CompanionConfig.earnings_padding_v_px, 0, 64)
 	var sep := clampi(CompanionConfig.earnings_line_separation_px, 0, 48)
+	var ml := maxi(pad_h, int(ceil(sb.texture_margin_left))) if sb else pad_h
+	var mr := maxi(pad_h, int(ceil(sb.texture_margin_right))) if sb else pad_h
+	var mt := maxi(pad_v, int(ceil(sb.texture_margin_top))) if sb else pad_v
+	var mb := maxi(pad_v, int(ceil(sb.texture_margin_bottom))) if sb else pad_v
 	if _margin:
-		_margin.add_theme_constant_override("margin_left", pad_h)
-		_margin.add_theme_constant_override("margin_right", pad_h)
-		_margin.add_theme_constant_override("margin_top", pad_v)
-		_margin.add_theme_constant_override("margin_bottom", pad_v)
+		_margin.add_theme_constant_override("margin_left", ml)
+		_margin.add_theme_constant_override("margin_right", mr)
+		_margin.add_theme_constant_override("margin_top", mt)
+		_margin.add_theme_constant_override("margin_bottom", mb)
 	if _vbox:
 		_vbox.add_theme_constant_override("separation", sep)
 	if _donors_box:

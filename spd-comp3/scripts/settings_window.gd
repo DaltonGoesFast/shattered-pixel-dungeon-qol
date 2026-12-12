@@ -1783,10 +1783,7 @@ func _build_ui() -> void:
 	_talents_chrome_orientation = _chrome_orientation_opt()
 	_talents_chrome_opacity = _chrome_opacity_spin()
 
-	_talents_pin_preview.toggled.connect(
-		func(pinned: bool) -> void:
-			CompanionConfig.set_preview_pin("talents", pinned)
-	)
+	_talents_pin_preview.toggled.connect(_on_talents_preview_pin_toggled)
 
 	_add_section_header(talents_sc, "Talents overlay")
 	_add_rows(
@@ -1808,6 +1805,15 @@ func _build_ui() -> void:
 			["Chrome orientation", _talents_chrome_orientation],
 			["Chrome opacity", _talents_chrome_opacity],
 		]
+	)
+	_connect_preview_inputs(
+		[
+			_talents_vis, _talents_corner, _talents_mx, _talents_my, _talents_scale,
+			_talents_h_sep, _talents_v_sep, _talents_pad_h, _talents_pad_v,
+			_talents_chrome_style, _talents_chrome_scale, _talents_chrome_color,
+			_talents_chrome_orientation, _talents_chrome_opacity,
+		],
+		_on_talents_preview_input_changed
 	)
 
 	# --- Monthly earnings (YouTube + Twitch goal & top 3 donors) ---
@@ -4376,6 +4382,43 @@ func _on_earnings_preview_pin_toggled(pinned: bool) -> void:
 func _on_earnings_preview_input_changed(_value: Variant) -> void:
 	if _earn_preview_pin and _earn_preview_pin.button_pressed:
 		_apply_earnings_preview_values()
+		CompanionConfig.preview_visibility_changed.emit()
+
+
+func _apply_talents_preview_values() -> void:
+	CompanionConfig.talents_overlay_enabled = _talents_vis.button_pressed
+	CompanionConfig.talents_corner = clampi(_talents_corner.selected, 0, 3)
+	CompanionConfig.talents_margin_x = int(_talents_mx.value)
+	CompanionConfig.talents_margin_y = int(_talents_my.value)
+	CompanionConfig.talents_scale = clampf(float(_talents_scale.value), 0.5, 6.0)
+	CompanionConfig.talents_h_separation = clampi(int(_talents_h_sep.value), 0, 32)
+	CompanionConfig.talents_v_separation = clampi(int(_talents_v_sep.value), 0, 32)
+	CompanionConfig.talents_padding_h_px = clampi(int(_talents_pad_h.value), 0, 64)
+	CompanionConfig.talents_padding_v_px = clampi(int(_talents_pad_v.value), 0, 64)
+	if (
+		_talents_chrome_style.selected >= 0
+		and _talents_chrome_style.selected < _SpdUiArt.CHROME_STYLE_IDS.size()
+	):
+		CompanionConfig.talents_chrome_style = (
+			_SpdUiArt.CHROME_STYLE_IDS[_talents_chrome_style.selected]
+		)
+	CompanionConfig.talents_chrome_scale = clampf(float(_talents_chrome_scale.value), 0.5, 4.0)
+	CompanionConfig.talents_chrome_color = _rgb_only(_talents_chrome_color.color)
+	CompanionConfig.talents_chrome_orientation = _selected_chrome_orientation(
+		_talents_chrome_orientation
+	)
+	CompanionConfig.talents_chrome_opacity = clampf(float(_talents_chrome_opacity.value), 0.0, 1.0)
+
+
+func _on_talents_preview_pin_toggled(pinned: bool) -> void:
+	if pinned:
+		_apply_talents_preview_values()
+	CompanionConfig.set_preview_pin("talents", pinned)
+
+
+func _on_talents_preview_input_changed(_value: Variant) -> void:
+	if _talents_pin_preview and _talents_pin_preview.button_pressed:
+		_apply_talents_preview_values()
 		CompanionConfig.preview_visibility_changed.emit()
 
 
