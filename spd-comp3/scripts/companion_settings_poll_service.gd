@@ -18,6 +18,10 @@ var _was_connected: bool = true
 var _poll_in_flight: bool = false
 var _push_in_flight: bool = false
 var _force_next_apply: bool = false
+var _poll_generation: int = 0
+var _active_poll_generation: int = 0
+var _push_generation: int = 0
+var _active_push_generation: int = 0
 
 
 func _ready() -> void:
@@ -40,12 +44,30 @@ func _ready() -> void:
 	_timer.timeout.connect(_poll)
 	CompanionConfig.settings_saved.connect(_on_settings_saved)
 	CompanionConfig.settings_loaded.connect(_on_settings_reloaded)
+	CompanionConfig.profile_loaded.connect(_on_profile_loaded)
 	_apply_poll_timer()
 	_poll()
 
 
 func _on_settings_reloaded() -> void:
 	_apply_poll_timer()
+
+
+func _on_profile_loaded(_profile_name: String) -> void:
+	_poll_generation += 1
+	_push_generation += 1
+	if _poll_in_flight:
+		_http.cancel_request()
+		_poll_in_flight = false
+		_force_next_apply = false
+	if _push_in_flight:
+		_push_http.cancel_request()
+		_push_in_flight = false
+	if last_server_revision > 0:
+		CompanionConfig.remote_settings_applied_revision = last_server_revision
+	_apply_poll_timer()
+	if CompanionConfig.remote_settings_enabled:
+		push_now()
 
 
 func _on_settings_saved() -> void:
@@ -107,9 +129,10 @@ func _post_heartbeat(poll_ok: bool = true) -> void:
 func _poll() -> void:
 	if not CompanionConfig.remote_settings_enabled:
 		return
-	if _poll_in_flight:
+	if _poll_in_flight or _push_in_flight:
 		return
 	_poll_in_flight = true
+	_active_poll_generation = _poll_generation
 	var err := _http.request(_poll_url())
 	if err != OK:
 		_poll_in_flight = false
@@ -122,6 +145,7 @@ func pull_now(force: bool = true) -> void:
 		return
 	_force_next_apply = force
 	_poll_in_flight = true
+	_active_poll_generation = _poll_generation
 	var err := _http.request(_poll_url())
 	if err != OK:
 		_poll_in_flight = false
@@ -132,6 +156,13 @@ func pull_now(force: bool = true) -> void:
 func push_now() -> void:
 	if _push_in_flight:
 		return
+	_poll_generation += 1
+	if _poll_in_flight:
+		_http.cancel_request()
+		_poll_in_flight = false
+		_force_next_apply = false
+	_push_generation += 1
+	_active_push_generation = _push_generation
 	_push_in_flight = true
 	var body := JSON.stringify(
 		{
@@ -156,7 +187,12 @@ func _on_poll_completed(
 	_headers: PackedStringArray,
 	body: PackedByteArray,
 ) -> void:
+	if _active_poll_generation != _poll_generation:
+		_force_next_apply = false
+		return
 	_poll_in_flight = false
+	if _push_in_flight and not _force_next_apply:
+		return
 	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
 		_set_connected(false)
 		return
@@ -205,6 +241,8 @@ func _on_push_completed(
 	_headers: PackedStringArray,
 	body: PackedByteArray,
 ) -> void:
+	if _active_push_generation != _push_generation:
+		return
 	_push_in_flight = false
 	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
 		_set_connected(false)

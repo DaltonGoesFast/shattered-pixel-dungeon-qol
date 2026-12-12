@@ -474,8 +474,10 @@ var _profile_load_btn: Button
 var _profile_update_btn: Button
 var _profile_rename_btn: Button
 var _profile_delete_btn: Button
-var _profile_delete_confirm: ConfirmationDialog
-var _profile_pending_delete: String = ""
+var _profile_restore_backup_btn: Button
+var _profile_confirm_dialog: ConfirmationDialog
+var _profile_pending_action: String = ""
+var _profile_pending_target: String = ""
 
 
 func _ready() -> void:
@@ -4578,7 +4580,7 @@ func _build_profiles_page() -> void:
 	note.text = (
 		"Save and load full companion config snapshots (layout, overlays, audio, OBS, connections, "
 		+ "vertical layout, and chrome boxes) as local .cfg files in user://profiles/. "
-		+ "Double-click a profile or click Load selected to apply it immediately."
+		+ "Double-click a profile or click Load selected (asks to confirm and saves a pre-load backup first)."
 	)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(note)
@@ -4633,23 +4635,27 @@ func _build_profiles_page() -> void:
 	var open_dir_btn := Button.new()
 	open_dir_btn.text = "Open profiles folder"
 	open_dir_btn.pressed.connect(_on_open_profiles_folder_pressed)
+	_profile_restore_backup_btn = Button.new()
+	_profile_restore_backup_btn.text = "Restore pre-load backup"
+	_profile_restore_backup_btn.tooltip_text = "Restore the settings automatically saved before your last profile load."
+	_profile_restore_backup_btn.pressed.connect(_on_profile_restore_backup_pressed)
 	mgmt_btns.add_child(save_btn)
 	mgmt_btns.add_child(refresh_btn)
 	mgmt_btns.add_child(open_dir_btn)
+	mgmt_btns.add_child(_profile_restore_backup_btn)
 	vb.add_child(mgmt_btns)
 
 	_profile_status_label = _section_note()
 	_profile_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(_profile_status_label)
 
-	if _profile_delete_confirm == null:
-		_profile_delete_confirm = ConfirmationDialog.new()
-		_profile_delete_confirm.title = "Delete profile"
-		_profile_delete_confirm.ok_button_text = "Delete"
-		if "force_native" in _profile_delete_confirm:
-			_profile_delete_confirm.set("force_native", true)
-		_profile_delete_confirm.confirmed.connect(_on_profile_delete_confirmed)
-		add_child(_profile_delete_confirm)
+	if _profile_confirm_dialog == null:
+		_profile_confirm_dialog = ConfirmationDialog.new()
+		if "force_native" in _profile_confirm_dialog:
+			_profile_confirm_dialog.set("force_native", true)
+		_profile_confirm_dialog.confirmed.connect(_on_profile_dialog_confirmed)
+		_profile_confirm_dialog.canceled.connect(_on_profile_dialog_canceled)
+		add_child(_profile_confirm_dialog)
 
 
 func _on_profiles_changed() -> void:
@@ -4685,11 +4691,14 @@ func _refresh_profiles_list(select_name: String = "") -> void:
 	for i in range(names.size()):
 		var pname: String = names[i]
 		var label := pname
-		if not CompanionConfig.active_profile_name.is_empty() and pname == CompanionConfig.active_profile_name:
+		if (
+			not CompanionConfig.active_profile_name.is_empty()
+			and CompanionConfig.profile_names_equal(pname, CompanionConfig.active_profile_name)
+		):
 			label = "%s (active)" % pname
 		_profiles_list.add_item(label)
 		_profiles_list.set_item_metadata(i, pname)
-		if not target_name.is_empty() and pname == target_name:
+		if not target_name.is_empty() and CompanionConfig.profile_names_equal(pname, target_name):
 			selected_idx = i
 	if selected_idx >= 0:
 		_profiles_list.select(selected_idx)
@@ -4709,6 +4718,8 @@ func _update_profile_buttons() -> void:
 		_profile_rename_btn.disabled = not has_sel
 	if _profile_delete_btn:
 		_profile_delete_btn.disabled = not has_sel
+	if _profile_restore_backup_btn:
+		_profile_restore_backup_btn.disabled = not CompanionConfig.has_pre_load_backup()
 
 
 func _on_profile_selected(_index: int) -> void:
@@ -4722,23 +4733,76 @@ func _on_profile_item_activated(_index: int) -> void:
 	_on_profile_load_pressed()
 
 
+func _ask_profile_confirm(
+	action: String,
+	target: String,
+	dialog_title: String,
+	body_text: String,
+	ok_text: String,
+) -> void:
+	_profile_pending_action = action
+	_profile_pending_target = target
+	if _profile_confirm_dialog == null:
+		return
+	_profile_confirm_dialog.title = dialog_title
+	_profile_confirm_dialog.dialog_text = body_text
+	_profile_confirm_dialog.ok_button_text = ok_text
+	_profile_confirm_dialog.popup_centered()
+
+
+func _on_profile_dialog_canceled() -> void:
+	_profile_pending_action = ""
+	_profile_pending_target = ""
+
+
+func _on_profile_dialog_confirmed() -> void:
+	var action := _profile_pending_action
+	var target := _profile_pending_target
+	_profile_pending_action = ""
+	_profile_pending_target = ""
+	match action:
+		"load":
+			_execute_profile_load(target)
+		"overwrite_new":
+			_execute_profile_save(target, false)
+		"update":
+			_execute_profile_save(target, true)
+		"delete":
+			_execute_profile_delete(target)
+		"restore_backup":
+			_execute_restore_pre_load_backup()
+
+
 func _on_profile_load_pressed() -> void:
 	var sel := _selected_profile_name()
 	if sel.is_empty():
 		if _profile_status_label:
 			_profile_status_label.text = "Select a profile to load."
 		return
+	_ask_profile_confirm(
+		"load",
+		sel,
+		"Load profile",
+		"Load profile \"%s\" and replace your current live settings?\n(A backup of your current settings will be saved first.)" % sel,
+		"Load"
+	)
+
+
+func _execute_profile_load(sel: String) -> void:
+	if sel.is_empty():
+		return
 	var err := CompanionConfig.load_profile(sel)
 	if not err.is_empty():
 		if _profile_status_label:
 			_profile_status_label.text = err
 		return
+	var loaded_name := CompanionConfig.active_profile_name if not CompanionConfig.active_profile_name.is_empty() else sel
 	_sync_from_config()
-	_refresh_profiles_list(sel)
+	_refresh_profiles_list(loaded_name)
 	if _profile_name_edit:
-		_profile_name_edit.text = sel
+		_profile_name_edit.text = loaded_name
 	if _profile_status_label:
-		_profile_status_label.text = "Loaded profile \"%s\"." % sel
+		_profile_status_label.text = "Loaded profile \"%s\" (previous setup backed up)." % loaded_name
 
 
 func _on_profile_save_new_pressed() -> void:
@@ -4748,17 +4812,38 @@ func _on_profile_save_new_pressed() -> void:
 		if _profile_status_label:
 			_profile_status_label.text = "Enter a valid profile name (letters, numbers, spaces, '-', '_')."
 		return
+	var existing := CompanionConfig.resolve_profile_name(safe)
+	if not existing.is_empty():
+		_ask_profile_confirm(
+			"overwrite_new",
+			existing,
+			"Overwrite profile",
+			"Profile \"%s\" already exists. Overwrite it with your current settings?" % existing,
+			"Overwrite"
+		)
+		return
+	_execute_profile_save(safe, false)
+
+
+func _execute_profile_save(target_name: String, is_update: bool) -> void:
+	if target_name.is_empty():
+		return
 	_on_apply_pressed()
-	var err := CompanionConfig.save_profile(safe)
+	var err := CompanionConfig.save_profile(target_name)
 	if not err.is_empty():
 		if _profile_status_label:
 			_profile_status_label.text = err
 		return
-	_refresh_profiles_list(safe)
+	var saved_name := CompanionConfig.active_profile_name if not CompanionConfig.active_profile_name.is_empty() else target_name
+	_refresh_profiles_list(saved_name)
 	if _profile_name_edit:
-		_profile_name_edit.text = safe
+		_profile_name_edit.text = saved_name
 	if _profile_status_label:
-		_profile_status_label.text = "Saved profile \"%s\"." % safe
+		_profile_status_label.text = (
+			"Updated profile \"%s\"." % saved_name
+			if is_update
+			else "Saved profile \"%s\"." % saved_name
+		)
 
 
 func _on_profile_update_pressed() -> void:
@@ -4767,15 +4852,13 @@ func _on_profile_update_pressed() -> void:
 		if _profile_status_label:
 			_profile_status_label.text = "Select a profile to update."
 		return
-	_on_apply_pressed()
-	var err := CompanionConfig.save_profile(sel)
-	if not err.is_empty():
-		if _profile_status_label:
-			_profile_status_label.text = err
-		return
-	_refresh_profiles_list(sel)
-	if _profile_status_label:
-		_profile_status_label.text = "Updated profile \"%s\"." % sel
+	_ask_profile_confirm(
+		"update",
+		sel,
+		"Update profile",
+		"Overwrite profile \"%s\" with your current settings?" % sel,
+		"Overwrite"
+	)
 
 
 func _on_profile_rename_pressed() -> void:
@@ -4804,15 +4887,16 @@ func _on_profile_delete_pressed() -> void:
 		if _profile_status_label:
 			_profile_status_label.text = "Select a profile to delete."
 		return
-	_profile_pending_delete = sel
-	if _profile_delete_confirm:
-		_profile_delete_confirm.dialog_text = "Delete profile \"%s\"? This cannot be undone." % sel
-		_profile_delete_confirm.popup_centered()
+	_ask_profile_confirm(
+		"delete",
+		sel,
+		"Delete profile",
+		"Delete profile \"%s\"? This cannot be undone." % sel,
+		"Delete"
+	)
 
 
-func _on_profile_delete_confirmed() -> void:
-	var target := _profile_pending_delete
-	_profile_pending_delete = ""
+func _execute_profile_delete(target: String) -> void:
 	if target.is_empty():
 		return
 	var err := CompanionConfig.delete_profile(target)
@@ -4823,6 +4907,35 @@ func _on_profile_delete_confirmed() -> void:
 	_refresh_profiles_list()
 	if _profile_status_label:
 		_profile_status_label.text = "Deleted profile \"%s\"." % target
+
+
+func _on_profile_restore_backup_pressed() -> void:
+	if not CompanionConfig.has_pre_load_backup():
+		if _profile_status_label:
+			_profile_status_label.text = "No pre-load backup is available."
+		_update_profile_buttons()
+		return
+	_ask_profile_confirm(
+		"restore_backup",
+		"backup",
+		"Restore pre-load backup",
+		"Restore the settings automatically backed up before your last profile load?",
+		"Restore"
+	)
+
+
+func _execute_restore_pre_load_backup() -> void:
+	var err := CompanionConfig.restore_pre_load_backup()
+	if not err.is_empty():
+		if _profile_status_label:
+			_profile_status_label.text = err
+		return
+	_sync_from_config()
+	_refresh_profiles_list(CompanionConfig.active_profile_name)
+	if _profile_name_edit:
+		_profile_name_edit.text = CompanionConfig.active_profile_name
+	if _profile_status_label:
+		_profile_status_label.text = "Restored pre-load backup."
 
 
 func _on_open_profiles_folder_pressed() -> void:
