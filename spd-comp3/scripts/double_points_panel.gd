@@ -118,7 +118,11 @@ func _apply_chrome() -> void:
 	add_theme_stylebox_override(
 		"panel",
 		_SpdUi.chrome_style(
-			CompanionConfig.double_points_chrome_style, CompanionConfig.double_points_chrome_scale
+			CompanionConfig.double_points_chrome_style,
+			CompanionConfig.double_points_chrome_scale,
+			CompanionConfig.double_points_chrome_color,
+			CompanionConfig.double_points_chrome_orientation,
+			CompanionConfig.double_points_chrome_opacity
 		)
 	)
 

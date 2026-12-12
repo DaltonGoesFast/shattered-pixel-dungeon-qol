@@ -174,6 +174,9 @@ func _apply_theme_and_layout() -> void:
 	var cfg: Node = _get_config()
 	var chrome_style: String = str(cfg.talents_chrome_style) if cfg and "talents_chrome_style" in cfg else ""
 	var chrome_scale: float = float(cfg.talents_chrome_scale) if cfg and "talents_chrome_scale" in cfg else 1.0
+	var chrome_color: Color = cfg.talents_chrome_color if cfg and "talents_chrome_color" in cfg else Color.WHITE
+	var chrome_orient: String = str(cfg.talents_chrome_orientation) if cfg and "talents_chrome_orientation" in cfg else "normal"
+	var chrome_opacity: float = float(cfg.talents_chrome_opacity) if cfg and "talents_chrome_opacity" in cfg else 1.0
 	var pad_h: int = int(cfg.talents_padding_h_px) if cfg and "talents_padding_h_px" in cfg else 4
 	var pad_v: int = int(cfg.talents_padding_v_px) if cfg and "talents_padding_v_px" in cfg else 4
 	var h_sep: int = int(cfg.talents_h_separation) if cfg and "talents_h_separation" in cfg else 2
@@ -186,7 +189,9 @@ func _apply_theme_and_layout() -> void:
 	else:
 		add_theme_stylebox_override(
 			"panel",
-			_SpdUiArt.chrome_style(chrome_style, chrome_scale)
+			_SpdUiArt.chrome_style(
+				chrome_style, chrome_scale, chrome_color, chrome_orient, chrome_opacity
+			)
 		)
 
 	# Margin padding
