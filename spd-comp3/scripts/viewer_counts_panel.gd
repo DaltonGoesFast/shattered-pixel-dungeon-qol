@@ -34,7 +34,10 @@ func _apply_style() -> void:
 		"panel",
 		_SpdUi.chrome_style(
 			CompanionConfig.viewer_counts_chrome_style,
-			CompanionConfig.viewer_counts_chrome_scale
+			CompanionConfig.viewer_counts_chrome_scale,
+			CompanionConfig.viewer_counts_chrome_color,
+			CompanionConfig.viewer_counts_chrome_orientation,
+			CompanionConfig.viewer_counts_chrome_opacity
 		)
 	)
 	var pad_h := clampi(CompanionConfig.viewer_counts_padding_h_px, 0, 64)

@@ -70,9 +70,7 @@ func _build() -> void:
 	_panel = PanelContainer.new()
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.clip_contents = true
-	_panel.add_theme_stylebox_override(
-		"panel", _SpdUi.chrome_style_window(CompanionConfig.bestiary_chrome_scale)
-	)
+	_panel.add_theme_stylebox_override("panel", _bestiary_chrome_style())
 	add_child(_panel)
 
 	var margin := MarginContainer.new()
@@ -236,7 +234,20 @@ func _apply_panel_padding() -> void:
 
 func _bestiary_chrome_style() -> StyleBoxTexture:
 	## Border thickens with chrome scale; padding comes from MarginContainer only.
-	var sb := _SpdUi.chrome_style_window(CompanionConfig.bestiary_chrome_scale)
+	var sb := _SpdUi.chrome_style(
+		CompanionConfig.bestiary_chrome_style,
+		CompanionConfig.bestiary_chrome_scale,
+		CompanionConfig.bestiary_chrome_color,
+		CompanionConfig.bestiary_chrome_orientation,
+		CompanionConfig.bestiary_chrome_opacity
+	)
+	if sb == null or sb.texture == null:
+		sb = _SpdUi.chrome_style_window(
+			CompanionConfig.bestiary_chrome_scale,
+			CompanionConfig.bestiary_chrome_color,
+			CompanionConfig.bestiary_chrome_orientation,
+			CompanionConfig.bestiary_chrome_opacity
+		)
 	sb.content_margin_left = 0
 	sb.content_margin_right = 0
 	sb.content_margin_top = 0

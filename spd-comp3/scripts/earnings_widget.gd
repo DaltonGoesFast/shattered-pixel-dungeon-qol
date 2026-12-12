@@ -163,10 +163,19 @@ func _style_label(
 func _apply_style() -> void:
 	if _panel:
 		var sb: StyleBoxTexture = _SpdUi.chrome_style(
-			CompanionConfig.earnings_chrome_style, CompanionConfig.earnings_chrome_scale
+			CompanionConfig.earnings_chrome_style,
+			CompanionConfig.earnings_chrome_scale,
+			CompanionConfig.earnings_chrome_color,
+			CompanionConfig.earnings_chrome_orientation,
+			CompanionConfig.earnings_chrome_opacity
 		)
 		if sb == null or sb.texture == null:
-			sb = _SpdUi.chrome_style_window(CompanionConfig.earnings_chrome_scale)
+			sb = _SpdUi.chrome_style_window(
+				CompanionConfig.earnings_chrome_scale,
+				CompanionConfig.earnings_chrome_color,
+				CompanionConfig.earnings_chrome_orientation,
+				CompanionConfig.earnings_chrome_opacity
+			)
 		sb.content_margin_left = 0
 		sb.content_margin_right = 0
 		sb.content_margin_top = 0

@@ -64,6 +64,9 @@ var spend_indicator_font_size_px: int = 15
 ## SPD chrome for the chat spend badge (default red button, matches WndChallenges).
 var spend_indicator_chrome_style: String = "red_button"
 var spend_indicator_chrome_scale: float = 1.0
+var spend_indicator_chrome_color: Color = Color.WHITE
+var spend_indicator_chrome_orientation: String = "normal"
+var spend_indicator_chrome_opacity: float = 1.0
 ## Seconds between WebSocket reconnect attempts after failure.
 var ws_reconnect_sec: float = 2.0
 ## Optional poll of Flask last snapshot when WS is unavailable.
@@ -153,6 +156,9 @@ var alert_text_align: String = "left"
 var alert_chrome_style: String = "toast"
 ## Thickens alert toast chrome border (nearest-neighbor), same idea as Bestiary / placeable panels.
 var alert_chrome_scale: float = 1.0
+var alert_chrome_color: Color = Color.WHITE
+var alert_chrome_orientation: String = "normal"
+var alert_chrome_opacity: float = 1.0
 ## Pixel font size for alert title and subtitle (toast text).
 var alert_title_font_size_px: int = 14
 var alert_subtitle_font_size_px: int = 11
@@ -187,6 +193,9 @@ var paid_notice_zone_height_px: int = 220
 var paid_notice_zone_bottom_margin_px: int = 0
 var paid_notice_chrome_style: String = "toast"
 var paid_notice_chrome_scale: float = 1.5
+var paid_notice_chrome_color: Color = Color.WHITE
+var paid_notice_chrome_orientation: String = "normal"
+var paid_notice_chrome_opacity: float = 1.0
 var paid_notice_kind_font_size_px: int = 16
 var paid_notice_title_font_size_px: int = 24
 var paid_notice_body_font_size_px: int = 20
@@ -223,6 +232,9 @@ var first_words_zone_height_px: int = 160
 var first_words_zone_bottom_margin_px: int = 0
 var first_words_chrome_style: String = "toast_tr"
 var first_words_chrome_scale: float = 4.0
+var first_words_chrome_color: Color = Color.WHITE
+var first_words_chrome_orientation: String = "normal"
+var first_words_chrome_opacity: float = 1.0
 var first_words_font_size_px: int = 48
 var first_words_font_color: Color = Color(1.0, 1.0, 0.27, 1.0)
 var first_words_text_shadow: bool = true
@@ -262,6 +274,9 @@ var free_promos_max_width_px: int = 320
 ## SPD chrome for the free-promos panel (default toast).
 var free_promos_chrome_style: String = "toast"
 var free_promos_chrome_scale: float = 1.0
+var free_promos_chrome_color: Color = Color.WHITE
+var free_promos_chrome_orientation: String = "normal"
+var free_promos_chrome_opacity: float = 1.0
 ## Global !doublepoints / !fard 2× overlay (GET /api/double-points-remaining).
 var double_points_panel_visible: bool = true
 var double_points_poll_sec: float = 1.0
@@ -274,6 +289,9 @@ var double_points_font_size_px: int = 14
 var double_points_font_color: Color = Color(1.0, 0.85, 0.2, 1.0)
 var double_points_chrome_style: String = "toast"
 var double_points_chrome_scale: float = 1.0
+var double_points_chrome_color: Color = Color.WHITE
+var double_points_chrome_orientation: String = "normal"
+var double_points_chrome_opacity: float = 1.0
 ## Persistent career 9-challenge death count (GET /api/nine-challenge-deaths).
 var nine_challenge_deaths_panel_visible: bool = true
 var nine_challenge_deaths_poll_sec: float = 1.0
@@ -286,6 +304,9 @@ var nine_challenge_deaths_font_size_px: int = 14
 var nine_challenge_deaths_font_color: Color = Color(1.0, 0.85, 0.2, 1.0)
 var nine_challenge_deaths_chrome_style: String = "toast"
 var nine_challenge_deaths_chrome_scale: float = 1.0
+var nine_challenge_deaths_chrome_color: Color = Color.WHITE
+var nine_challenge_deaths_chrome_orientation: String = "normal"
+var nine_challenge_deaths_chrome_opacity: float = 1.0
 ## Concurrent Twitch / YouTube / TikTok viewers. Credentials stay local and are never remote-synced.
 var viewer_counts_panel_visible: bool = true
 var viewer_counts_show_twitch: bool = true
@@ -303,6 +324,9 @@ var viewer_counts_font_size_px: int = 18
 var viewer_counts_font_color: Color = Color.WHITE
 var viewer_counts_chrome_style: String = "toast"
 var viewer_counts_chrome_scale: float = 1.0
+var viewer_counts_chrome_color: Color = Color.WHITE
+var viewer_counts_chrome_orientation: String = "normal"
+var viewer_counts_chrome_opacity: float = 1.0
 ## Starting-soon banner (soon.png + glow pulse + side flames). Off until Stream Deck / F2.
 var starting_soon_visible: bool = false
 var starting_soon_x_px: int = 722
@@ -320,6 +344,9 @@ var talents_padding_h_px: int = 4
 var talents_padding_v_px: int = 4
 var talents_chrome_style: String = ""
 var talents_chrome_scale: float = 1.0
+var talents_chrome_color: Color = Color.WHITE
+var talents_chrome_orientation: String = "normal"
+var talents_chrome_opacity: float = 1.0
 var preview_pin_talents: bool = false
 
 ## Monthly YouTube + Twitch earnings goal & Top 3 donors widget.
@@ -339,6 +366,9 @@ var earnings_zone_bottom_margin_px: int = 16
 var earnings_hud_scale: float = 1.0
 var earnings_chrome_style: String = "window"
 var earnings_chrome_scale: float = 1.0
+var earnings_chrome_color: Color = Color.WHITE
+var earnings_chrome_orientation: String = "normal"
+var earnings_chrome_opacity: float = 1.0
 var earnings_padding_h_px: int = 10
 var earnings_padding_v_px: int = 8
 var earnings_line_separation_px: int = 4
@@ -455,7 +485,11 @@ var bestiary_exp_bar_height_scale: float = 1.0
 ## Scales the whole Bestiary panel (chrome, bar, fonts, icons). Banner is separate.
 var bestiary_hud_scale: float = 1.0
 ## Thickens the grey window chrome border (nearest-neighbor). Independent of HUD scale.
+var bestiary_chrome_style: String = "window"
 var bestiary_chrome_scale: float = 1.0
+var bestiary_chrome_color: Color = Color.WHITE
+var bestiary_chrome_orientation: String = "normal"
+var bestiary_chrome_opacity: float = 1.0
 var bestiary_use_compact_exp_bar: bool = false
 var bestiary_zone_font_size_px: int = 18
 ## Header template. Placeholders: {level} {zone}
@@ -622,6 +656,25 @@ func load_settings() -> void:
 		float(cfg.get_value("network", "spend_indicator_chrome_scale", spend_indicator_chrome_scale)),
 		0.5,
 		4.0
+	)
+	spend_indicator_chrome_color = _read_rgb_color_cfg(
+		cfg, "network", "spend_indicator_chrome_color", spend_indicator_chrome_color
+	)
+	spend_indicator_chrome_orientation = _SpdUiArt.normalize_chrome_orientation(
+		str(
+			cfg.get_value(
+				"network", "spend_indicator_chrome_orientation", spend_indicator_chrome_orientation
+			)
+		)
+	)
+	spend_indicator_chrome_opacity = clampf(
+		float(
+			cfg.get_value(
+				"network", "spend_indicator_chrome_opacity", spend_indicator_chrome_opacity
+			)
+		),
+		0.0,
+		1.0
 	)
 	ws_reconnect_sec = float(cfg.get_value("network", "ws_reconnect_sec", ws_reconnect_sec))
 	http_fallback_enabled = bool(cfg.get_value("network", "http_fallback_enabled", http_fallback_enabled))
@@ -846,8 +899,20 @@ func load_settings() -> void:
 	bestiary_hud_scale = clampf(
 		float(cfg.get_value("ui", "bestiary_hud_scale", bestiary_hud_scale)), 0.5, 4.0
 	)
+	bestiary_chrome_style = _SpdUiArt.normalize_chrome_style_id(
+		str(cfg.get_value("ui", "bestiary_chrome_style", bestiary_chrome_style))
+	)
 	bestiary_chrome_scale = clampf(
 		float(cfg.get_value("ui", "bestiary_chrome_scale", bestiary_chrome_scale)), 0.5, 4.0
+	)
+	bestiary_chrome_color = _read_rgb_color_cfg(
+		cfg, "ui", "bestiary_chrome_color", bestiary_chrome_color
+	)
+	bestiary_chrome_orientation = _SpdUiArt.normalize_chrome_orientation(
+		str(cfg.get_value("ui", "bestiary_chrome_orientation", bestiary_chrome_orientation))
+	)
+	bestiary_chrome_opacity = clampf(
+		float(cfg.get_value("ui", "bestiary_chrome_opacity", bestiary_chrome_opacity)), 0.0, 1.0
 	)
 	bestiary_use_compact_exp_bar = bool(
 		cfg.get_value("ui", "bestiary_use_compact_exp_bar", bestiary_use_compact_exp_bar)
@@ -1054,6 +1119,13 @@ func load_settings() -> void:
 	alert_chrome_scale = clampf(
 		float(cfg.get_value("ui", "alert_chrome_scale", alert_chrome_scale)), 0.5, 4.0
 	)
+	alert_chrome_color = _read_rgb_color_cfg(cfg, "ui", "alert_chrome_color", alert_chrome_color)
+	alert_chrome_orientation = _SpdUiArt.normalize_chrome_orientation(
+		str(cfg.get_value("ui", "alert_chrome_orientation", alert_chrome_orientation))
+	)
+	alert_chrome_opacity = clampf(
+		float(cfg.get_value("ui", "alert_chrome_opacity", alert_chrome_opacity)), 0.0, 1.0
+	)
 	alert_title_font_size_px = int(
 		cfg.get_value("ui", "alert_title_font_size_px", alert_title_font_size_px)
 	)
@@ -1101,6 +1173,17 @@ func load_settings() -> void:
 	)
 	paid_notice_chrome_scale = clampf(
 		float(cfg.get_value("ui", "paid_notice_chrome_scale", paid_notice_chrome_scale)), 0.5, 4.0
+	)
+	paid_notice_chrome_color = _read_rgb_color_cfg(
+		cfg, "ui", "paid_notice_chrome_color", paid_notice_chrome_color
+	)
+	paid_notice_chrome_orientation = _SpdUiArt.normalize_chrome_orientation(
+		str(cfg.get_value("ui", "paid_notice_chrome_orientation", paid_notice_chrome_orientation))
+	)
+	paid_notice_chrome_opacity = clampf(
+		float(cfg.get_value("ui", "paid_notice_chrome_opacity", paid_notice_chrome_opacity)),
+		0.0,
+		1.0
 	)
 	paid_notice_kind_font_size_px = clampi(
 		int(cfg.get_value("ui", "paid_notice_kind_font_size_px", paid_notice_kind_font_size_px)),
@@ -1197,6 +1280,17 @@ func load_settings() -> void:
 	first_words_chrome_scale = clampf(
 		float(cfg.get_value("ui", "first_words_chrome_scale", first_words_chrome_scale)), 0.5, 4.0
 	)
+	first_words_chrome_color = _read_rgb_color_cfg(
+		cfg, "ui", "first_words_chrome_color", first_words_chrome_color
+	)
+	first_words_chrome_orientation = _SpdUiArt.normalize_chrome_orientation(
+		str(cfg.get_value("ui", "first_words_chrome_orientation", first_words_chrome_orientation))
+	)
+	first_words_chrome_opacity = clampf(
+		float(cfg.get_value("ui", "first_words_chrome_opacity", first_words_chrome_opacity)),
+		0.0,
+		1.0
+	)
 	first_words_font_size_px = clampi(
 		int(cfg.get_value("ui", "first_words_font_size_px", first_words_font_size_px)), 8, 96
 	)
@@ -1270,6 +1364,17 @@ func load_settings() -> void:
 	free_promos_chrome_scale = clampf(
 		float(cfg.get_value("ui", "free_promos_chrome_scale", free_promos_chrome_scale)), 0.5, 4.0
 	)
+	free_promos_chrome_color = _read_rgb_color_cfg(
+		cfg, "ui", "free_promos_chrome_color", free_promos_chrome_color
+	)
+	free_promos_chrome_orientation = _SpdUiArt.normalize_chrome_orientation(
+		str(cfg.get_value("ui", "free_promos_chrome_orientation", free_promos_chrome_orientation))
+	)
+	free_promos_chrome_opacity = clampf(
+		float(cfg.get_value("ui", "free_promos_chrome_opacity", free_promos_chrome_opacity)),
+		0.0,
+		1.0
+	)
 	talents_overlay_enabled = bool(
 		cfg.get_value("ui", "talents_overlay_enabled", talents_overlay_enabled)
 	)
@@ -1298,6 +1403,15 @@ func load_settings() -> void:
 	)
 	talents_chrome_scale = clampf(
 		float(cfg.get_value("ui", "talents_chrome_scale", talents_chrome_scale)), 0.5, 4.0
+	)
+	talents_chrome_color = _read_rgb_color_cfg(
+		cfg, "ui", "talents_chrome_color", talents_chrome_color
+	)
+	talents_chrome_orientation = _SpdUiArt.normalize_chrome_orientation(
+		str(cfg.get_value("ui", "talents_chrome_orientation", talents_chrome_orientation))
+	)
+	talents_chrome_opacity = clampf(
+		float(cfg.get_value("ui", "talents_chrome_opacity", talents_chrome_opacity)), 0.0, 1.0
 	)
 	earnings_enabled = bool(cfg.get_value("network", "earnings_enabled", earnings_enabled))
 	earnings_base_url = str(cfg.get_value("network", "earnings_base_url", earnings_base_url))
@@ -1334,6 +1448,15 @@ func load_settings() -> void:
 	)
 	earnings_chrome_scale = clampf(
 		float(cfg.get_value("ui", "earnings_chrome_scale", earnings_chrome_scale)), 0.5, 4.0
+	)
+	earnings_chrome_color = _read_rgb_color_cfg(
+		cfg, "ui", "earnings_chrome_color", earnings_chrome_color
+	)
+	earnings_chrome_orientation = _SpdUiArt.normalize_chrome_orientation(
+		str(cfg.get_value("ui", "earnings_chrome_orientation", earnings_chrome_orientation))
+	)
+	earnings_chrome_opacity = clampf(
+		float(cfg.get_value("ui", "earnings_chrome_opacity", earnings_chrome_opacity)), 0.0, 1.0
 	)
 	earnings_padding_h_px = clampi(
 		int(cfg.get_value("ui", "earnings_padding_h_px", earnings_padding_h_px)), 0, 64
@@ -1468,6 +1591,21 @@ func load_settings() -> void:
 	double_points_chrome_scale = clampf(
 		float(cfg.get_value("ui", "double_points_chrome_scale", double_points_chrome_scale)), 0.5, 4.0
 	)
+	double_points_chrome_color = _read_rgb_color_cfg(
+		cfg, "ui", "double_points_chrome_color", double_points_chrome_color
+	)
+	double_points_chrome_orientation = _SpdUiArt.normalize_chrome_orientation(
+		str(
+			cfg.get_value(
+				"ui", "double_points_chrome_orientation", double_points_chrome_orientation
+			)
+		)
+	)
+	double_points_chrome_opacity = clampf(
+		float(cfg.get_value("ui", "double_points_chrome_opacity", double_points_chrome_opacity)),
+		0.0,
+		1.0
+	)
 	nine_challenge_deaths_panel_visible = bool(
 		cfg.get_value(
 			"ui", "nine_challenge_deaths_panel_visible", nine_challenge_deaths_panel_visible
@@ -1530,6 +1668,27 @@ func load_settings() -> void:
 		0.5,
 		4.0
 	)
+	nine_challenge_deaths_chrome_color = _read_rgb_color_cfg(
+		cfg, "ui", "nine_challenge_deaths_chrome_color", nine_challenge_deaths_chrome_color
+	)
+	nine_challenge_deaths_chrome_orientation = _SpdUiArt.normalize_chrome_orientation(
+		str(
+			cfg.get_value(
+				"ui",
+				"nine_challenge_deaths_chrome_orientation",
+				nine_challenge_deaths_chrome_orientation,
+			)
+		)
+	)
+	nine_challenge_deaths_chrome_opacity = clampf(
+		float(
+			cfg.get_value(
+				"ui", "nine_challenge_deaths_chrome_opacity", nine_challenge_deaths_chrome_opacity
+			)
+		),
+		0.0,
+		1.0
+	)
 	viewer_counts_panel_visible = bool(
 		cfg.get_value("ui", "viewer_counts_panel_visible", viewer_counts_panel_visible)
 	)
@@ -1586,6 +1745,21 @@ func load_settings() -> void:
 		float(cfg.get_value("ui", "viewer_counts_chrome_scale", viewer_counts_chrome_scale)),
 		0.5,
 		4.0
+	)
+	viewer_counts_chrome_color = _read_rgb_color_cfg(
+		cfg, "ui", "viewer_counts_chrome_color", viewer_counts_chrome_color
+	)
+	viewer_counts_chrome_orientation = _SpdUiArt.normalize_chrome_orientation(
+		str(
+			cfg.get_value(
+				"ui", "viewer_counts_chrome_orientation", viewer_counts_chrome_orientation
+			)
+		)
+	)
+	viewer_counts_chrome_opacity = clampf(
+		float(cfg.get_value("ui", "viewer_counts_chrome_opacity", viewer_counts_chrome_opacity)),
+		0.0,
+		1.0
 	)
 	_load_vertical_layout(cfg)
 	_apply_render_limits()
@@ -2462,6 +2636,11 @@ func _read_color_cfg(cfg: ConfigFile, section: String, key: String, fallback: Co
 	return fallback
 
 
+func _read_rgb_color_cfg(cfg: ConfigFile, section: String, key: String, fallback: Color) -> Color:
+	var c := _read_color_cfg(cfg, section, key, fallback)
+	return Color(c.r, c.g, c.b, 1.0)
+
+
 func _read_icon_cell_color_cfg(cfg: ConfigFile) -> Color:
 	return _read_color_cfg(cfg, "ui", "icon_cell_background_color", icon_cell_background_color)
 
@@ -2594,6 +2773,9 @@ func default_chrome_box(index: int = 1) -> Dictionary:
 		"zone_height_px": 160,
 		"zone_bottom_margin_px": 0,
 		"chrome_scale": 1.0,
+		"chrome_color": Color.WHITE,
+		"chrome_orientation": "normal",
+		"chrome_opacity": 1.0,
 		"show_on_pause": false,
 		"show_on_main": true,
 		"show_on_other": true,
@@ -2628,6 +2810,10 @@ func normalize_chrome_box(raw: Variant, fallback_index: int = 1) -> Dictionary:
 		align_s = "center"
 	elif align_s != "center":
 		align_s = "left"
+	var chrome_col := _chrome_box_color(
+		d.get("chrome_color", base["chrome_color"]), base["chrome_color"]
+	)
+	chrome_col = Color(chrome_col.r, chrome_col.g, chrome_col.b, 1.0)
 	return {
 		"id": id_s,
 		"name": name_s,
@@ -2639,6 +2825,13 @@ func normalize_chrome_box(raw: Variant, fallback_index: int = 1) -> Dictionary:
 		"zone_height_px": clampi(int(d.get("zone_height_px", base["zone_height_px"])), 0, 4096),
 		"zone_bottom_margin_px": int(d.get("zone_bottom_margin_px", 0)),
 		"chrome_scale": clampf(float(d.get("chrome_scale", 1.0)), 0.5, 4.0),
+		"chrome_color": chrome_col,
+		"chrome_orientation": _SpdUiArt.normalize_chrome_orientation(
+			str(d.get("chrome_orientation", base["chrome_orientation"]))
+		),
+		"chrome_opacity": clampf(
+			float(d.get("chrome_opacity", base["chrome_opacity"])), 0.0, 1.0
+		),
 		"show_on_pause": bool(d.get("show_on_pause", false)),
 		"show_on_main": bool(
 			d.get("show_on_main", d.get("show_on_live", true))
@@ -2800,6 +2993,11 @@ func save_settings() -> void:
 	cfg.set_value("network", "spend_indicator_font_size_px", spend_indicator_font_size_px)
 	cfg.set_value("network", "spend_indicator_chrome_style", spend_indicator_chrome_style)
 	cfg.set_value("network", "spend_indicator_chrome_scale", spend_indicator_chrome_scale)
+	cfg.set_value("network", "spend_indicator_chrome_color", spend_indicator_chrome_color)
+	cfg.set_value(
+		"network", "spend_indicator_chrome_orientation", spend_indicator_chrome_orientation
+	)
+	cfg.set_value("network", "spend_indicator_chrome_opacity", spend_indicator_chrome_opacity)
 	cfg.set_value("network", "ws_reconnect_sec", ws_reconnect_sec)
 	cfg.set_value("network", "http_fallback_enabled", http_fallback_enabled)
 	cfg.set_value("network", "http_fallback_url", http_fallback_url)
@@ -2882,7 +3080,11 @@ func save_settings() -> void:
 	cfg.set_value("ui", "bestiary_exp_bar_width_px", bestiary_exp_bar_width_px)
 	cfg.set_value("ui", "bestiary_exp_bar_height_scale", bestiary_exp_bar_height_scale)
 	cfg.set_value("ui", "bestiary_hud_scale", bestiary_hud_scale)
+	cfg.set_value("ui", "bestiary_chrome_style", bestiary_chrome_style)
 	cfg.set_value("ui", "bestiary_chrome_scale", bestiary_chrome_scale)
+	cfg.set_value("ui", "bestiary_chrome_color", bestiary_chrome_color)
+	cfg.set_value("ui", "bestiary_chrome_orientation", bestiary_chrome_orientation)
+	cfg.set_value("ui", "bestiary_chrome_opacity", bestiary_chrome_opacity)
 	cfg.set_value("ui", "bestiary_use_compact_exp_bar", bestiary_use_compact_exp_bar)
 	cfg.set_value("ui", "bestiary_zone_font_size_px", bestiary_zone_font_size_px)
 	cfg.set_value("ui", "bestiary_header_format", bestiary_header_format)
@@ -2955,6 +3157,9 @@ func save_settings() -> void:
 	cfg.set_value("ui", "alert_text_align", alert_text_align)
 	cfg.set_value("ui", "alert_chrome_style", alert_chrome_style)
 	cfg.set_value("ui", "alert_chrome_scale", alert_chrome_scale)
+	cfg.set_value("ui", "alert_chrome_color", alert_chrome_color)
+	cfg.set_value("ui", "alert_chrome_orientation", alert_chrome_orientation)
+	cfg.set_value("ui", "alert_chrome_opacity", alert_chrome_opacity)
 	cfg.set_value("ui", "alert_title_font_size_px", alert_title_font_size_px)
 	cfg.set_value("ui", "alert_subtitle_font_size_px", alert_subtitle_font_size_px)
 	cfg.set_value("ui", "alert_padding_h_px", alert_padding_h_px)
@@ -2973,6 +3178,9 @@ func save_settings() -> void:
 	cfg.set_value("ui", "paid_notice_zone_bottom_margin_px", paid_notice_zone_bottom_margin_px)
 	cfg.set_value("ui", "paid_notice_chrome_style", paid_notice_chrome_style)
 	cfg.set_value("ui", "paid_notice_chrome_scale", paid_notice_chrome_scale)
+	cfg.set_value("ui", "paid_notice_chrome_color", paid_notice_chrome_color)
+	cfg.set_value("ui", "paid_notice_chrome_orientation", paid_notice_chrome_orientation)
+	cfg.set_value("ui", "paid_notice_chrome_opacity", paid_notice_chrome_opacity)
 	cfg.set_value("ui", "paid_notice_kind_font_size_px", paid_notice_kind_font_size_px)
 	cfg.set_value("ui", "paid_notice_title_font_size_px", paid_notice_title_font_size_px)
 	cfg.set_value("ui", "paid_notice_body_font_size_px", paid_notice_body_font_size_px)
@@ -3004,6 +3212,9 @@ func save_settings() -> void:
 	cfg.set_value("ui", "first_words_zone_bottom_margin_px", first_words_zone_bottom_margin_px)
 	cfg.set_value("ui", "first_words_chrome_style", first_words_chrome_style)
 	cfg.set_value("ui", "first_words_chrome_scale", first_words_chrome_scale)
+	cfg.set_value("ui", "first_words_chrome_color", first_words_chrome_color)
+	cfg.set_value("ui", "first_words_chrome_orientation", first_words_chrome_orientation)
+	cfg.set_value("ui", "first_words_chrome_opacity", first_words_chrome_opacity)
 	cfg.set_value("ui", "first_words_font_size_px", first_words_font_size_px)
 	cfg.set_value("ui", "first_words_font_color", first_words_font_color)
 	cfg.set_value("ui", "first_words_text_shadow", first_words_text_shadow)
@@ -3029,6 +3240,9 @@ func save_settings() -> void:
 	cfg.set_value("ui", "free_promos_max_width_px", free_promos_max_width_px)
 	cfg.set_value("ui", "free_promos_chrome_style", free_promos_chrome_style)
 	cfg.set_value("ui", "free_promos_chrome_scale", free_promos_chrome_scale)
+	cfg.set_value("ui", "free_promos_chrome_color", free_promos_chrome_color)
+	cfg.set_value("ui", "free_promos_chrome_orientation", free_promos_chrome_orientation)
+	cfg.set_value("ui", "free_promos_chrome_opacity", free_promos_chrome_opacity)
 	cfg.set_value("ui", "talents_overlay_enabled", talents_overlay_enabled)
 	cfg.set_value("ui", "talents_corner", talents_corner)
 	cfg.set_value("ui", "talents_margin_x", talents_margin_x)
@@ -3040,6 +3254,9 @@ func save_settings() -> void:
 	cfg.set_value("ui", "talents_padding_v_px", talents_padding_v_px)
 	cfg.set_value("ui", "talents_chrome_style", talents_chrome_style)
 	cfg.set_value("ui", "talents_chrome_scale", talents_chrome_scale)
+	cfg.set_value("ui", "talents_chrome_color", talents_chrome_color)
+	cfg.set_value("ui", "talents_chrome_orientation", talents_chrome_orientation)
+	cfg.set_value("ui", "talents_chrome_opacity", talents_chrome_opacity)
 	cfg.set_value("network", "earnings_enabled", earnings_enabled)
 	cfg.set_value("network", "earnings_base_url", earnings_base_url)
 	cfg.set_value("network", "earnings_poll_sec", earnings_poll_sec)
@@ -3056,6 +3273,9 @@ func save_settings() -> void:
 	cfg.set_value("ui", "earnings_hud_scale", earnings_hud_scale)
 	cfg.set_value("ui", "earnings_chrome_style", earnings_chrome_style)
 	cfg.set_value("ui", "earnings_chrome_scale", earnings_chrome_scale)
+	cfg.set_value("ui", "earnings_chrome_color", earnings_chrome_color)
+	cfg.set_value("ui", "earnings_chrome_orientation", earnings_chrome_orientation)
+	cfg.set_value("ui", "earnings_chrome_opacity", earnings_chrome_opacity)
 	cfg.set_value("ui", "earnings_padding_h_px", earnings_padding_h_px)
 	cfg.set_value("ui", "earnings_padding_v_px", earnings_padding_v_px)
 	cfg.set_value("ui", "earnings_line_separation_px", earnings_line_separation_px)
@@ -3097,6 +3317,9 @@ func save_settings() -> void:
 	cfg.set_value("ui", "double_points_font_color", double_points_font_color)
 	cfg.set_value("ui", "double_points_chrome_style", double_points_chrome_style)
 	cfg.set_value("ui", "double_points_chrome_scale", double_points_chrome_scale)
+	cfg.set_value("ui", "double_points_chrome_color", double_points_chrome_color)
+	cfg.set_value("ui", "double_points_chrome_orientation", double_points_chrome_orientation)
+	cfg.set_value("ui", "double_points_chrome_opacity", double_points_chrome_opacity)
 	cfg.set_value(
 		"ui", "nine_challenge_deaths_panel_visible", nine_challenge_deaths_panel_visible
 	)
@@ -3119,6 +3342,15 @@ func save_settings() -> void:
 	cfg.set_value(
 		"ui", "nine_challenge_deaths_chrome_scale", nine_challenge_deaths_chrome_scale
 	)
+	cfg.set_value(
+		"ui", "nine_challenge_deaths_chrome_color", nine_challenge_deaths_chrome_color
+	)
+	cfg.set_value(
+		"ui", "nine_challenge_deaths_chrome_orientation", nine_challenge_deaths_chrome_orientation
+	)
+	cfg.set_value(
+		"ui", "nine_challenge_deaths_chrome_opacity", nine_challenge_deaths_chrome_opacity
+	)
 	cfg.set_value("ui", "viewer_counts_panel_visible", viewer_counts_panel_visible)
 	cfg.set_value("ui", "viewer_counts_show_twitch", viewer_counts_show_twitch)
 	cfg.set_value("ui", "viewer_counts_show_youtube", viewer_counts_show_youtube)
@@ -3134,6 +3366,9 @@ func save_settings() -> void:
 	cfg.set_value("ui", "viewer_counts_font_color", viewer_counts_font_color)
 	cfg.set_value("ui", "viewer_counts_chrome_style", viewer_counts_chrome_style)
 	cfg.set_value("ui", "viewer_counts_chrome_scale", viewer_counts_chrome_scale)
+	cfg.set_value("ui", "viewer_counts_chrome_color", viewer_counts_chrome_color)
+	cfg.set_value("ui", "viewer_counts_chrome_orientation", viewer_counts_chrome_orientation)
+	cfg.set_value("ui", "viewer_counts_chrome_opacity", viewer_counts_chrome_opacity)
 	cfg.set_value("ui", "starting_soon_visible", starting_soon_visible)
 	cfg.set_value("ui", "starting_soon_x_px", starting_soon_x_px)
 	cfg.set_value("ui", "starting_soon_y_px", starting_soon_y_px)
@@ -3188,6 +3423,7 @@ const REMOTE_UI_KEYS: Array[String] = [
 	"spend_indicator_visible", "spend_indicator_corner", "spend_indicator_margin_x", "spend_indicator_margin_y",
 	"spend_indicator_padding_h_px", "spend_indicator_padding_v_px", "spend_indicator_font_size_px",
 	"spend_indicator_chrome_style", "spend_indicator_chrome_scale",
+	"spend_indicator_chrome_color", "spend_indicator_chrome_orientation", "spend_indicator_chrome_opacity",
 	"show_alerts", "show_title", "show_live_water", "show_chrome_boxes",
 	"show_pending_udp_alerts", "alert_queue_max", "alert_hold_sec", "alert_fade_in_sec", "alert_fade_out_sec",
 	"alert_hold_sec_when_free", "alert_fade_in_sec_when_free", "alert_fade_out_sec_when_free",
@@ -3201,6 +3437,7 @@ const REMOTE_UI_KEYS: Array[String] = [
 	"live_water_top_edge_feather_v_px",
 	"window_per_pixel_transparency_enabled", "horizontal_chroma_fill_enabled", "render_max_fps",
 	"alert_text_align", "alert_chrome_style", "alert_chrome_scale",
+	"alert_chrome_color", "alert_chrome_orientation", "alert_chrome_opacity",
 	"alert_title_font_size_px", "alert_subtitle_font_size_px", "alert_padding_h_px", "alert_padding_v_px",
 	"alert_command_icon_size_px", "alert_mob_idle_anim_fps",
 	"paid_notice_enabled", "paid_notice_queue_max", "paid_notice_default_ttl_sec",
@@ -3208,6 +3445,7 @@ const REMOTE_UI_KEYS: Array[String] = [
 	"paid_notice_zone_x_px", "paid_notice_zone_y_px", "paid_notice_zone_width_px",
 	"paid_notice_zone_height_px", "paid_notice_zone_bottom_margin_px",
 	"paid_notice_chrome_style", "paid_notice_chrome_scale",
+	"paid_notice_chrome_color", "paid_notice_chrome_orientation", "paid_notice_chrome_opacity",
 	"paid_notice_kind_font_size_px", "paid_notice_title_font_size_px", "paid_notice_body_font_size_px",
 	"paid_notice_kind_font_color", "paid_notice_title_font_color", "paid_notice_body_font_color",
 	"paid_notice_text_shadow", "paid_notice_padding_h_px", "paid_notice_padding_v_px",
@@ -3220,6 +3458,7 @@ const REMOTE_UI_KEYS: Array[String] = [
 	"first_words_zone_x_px", "first_words_zone_y_px", "first_words_zone_width_px",
 	"first_words_zone_height_px", "first_words_zone_bottom_margin_px",
 	"first_words_chrome_style", "first_words_chrome_scale",
+	"first_words_chrome_color", "first_words_chrome_orientation", "first_words_chrome_opacity",
 	"first_words_font_size_px", "first_words_font_color", "first_words_text_shadow",
 	"first_words_padding_h_px", "first_words_padding_v_px", "first_words_text_align",
 	"first_words_pop_scale",
@@ -3231,15 +3470,19 @@ const REMOTE_UI_KEYS: Array[String] = [
 	"viewer_counts_corner", "viewer_counts_margin_x", "viewer_counts_margin_y",
 	"viewer_counts_padding_h_px", "viewer_counts_padding_v_px", "viewer_counts_font_size_px",
 	"viewer_counts_font_color", "viewer_counts_chrome_style", "viewer_counts_chrome_scale",
+	"viewer_counts_chrome_color", "viewer_counts_chrome_orientation", "viewer_counts_chrome_opacity",
 	"free_promos_padding_h_px", "free_promos_padding_v_px", "free_promos_font_size_px",
 	"free_promos_max_width_px", "free_promos_chrome_style", "free_promos_chrome_scale",
+	"free_promos_chrome_color", "free_promos_chrome_orientation", "free_promos_chrome_opacity",
 	"talents_overlay_enabled", "talents_corner", "talents_margin_x", "talents_margin_y",
 	"talents_scale", "talents_h_separation", "talents_v_separation", "talents_padding_h_px", "talents_padding_v_px", "talents_chrome_style", "talents_chrome_scale",
+	"talents_chrome_color", "talents_chrome_orientation", "talents_chrome_opacity",
 	"earnings_goal_cents", "earnings_track_youtube", "earnings_track_twitch",
 	"earnings_header_text", "earnings_subtitle_text",
 	"earnings_zone_x_px", "earnings_zone_y_px", "earnings_zone_width_px",
 	"earnings_zone_height_px", "earnings_zone_bottom_margin_px", "earnings_hud_scale",
 	"earnings_chrome_style", "earnings_chrome_scale",
+	"earnings_chrome_color", "earnings_chrome_orientation", "earnings_chrome_opacity",
 	"earnings_padding_h_px", "earnings_padding_v_px", "earnings_line_separation_px",
 	"earnings_text_align", "earnings_text_shadow",
 	"earnings_show_progress_bar", "earnings_show_goal_text", "earnings_goal_text_over_bar",
@@ -3256,11 +3499,13 @@ const REMOTE_UI_KEYS: Array[String] = [
 	"double_points_panel_visible", "double_points_corner", "double_points_margin_x", "double_points_margin_y",
 	"double_points_padding_h_px", "double_points_padding_v_px", "double_points_font_size_px",
 	"double_points_font_color", "double_points_chrome_style", "double_points_chrome_scale",
+	"double_points_chrome_color", "double_points_chrome_orientation", "double_points_chrome_opacity",
 	"nine_challenge_deaths_panel_visible", "nine_challenge_deaths_corner",
 	"nine_challenge_deaths_margin_x", "nine_challenge_deaths_margin_y",
 	"nine_challenge_deaths_padding_h_px", "nine_challenge_deaths_padding_v_px",
 	"nine_challenge_deaths_font_size_px", "nine_challenge_deaths_font_color",
 	"nine_challenge_deaths_chrome_style", "nine_challenge_deaths_chrome_scale",
+	"nine_challenge_deaths_chrome_color", "nine_challenge_deaths_chrome_orientation", "nine_challenge_deaths_chrome_opacity",
 	"starting_soon_visible", "starting_soon_x_px", "starting_soon_y_px", "starting_soon_scale",
 	"summon_march_duration_sec", "summon_march_max_concurrent",
 	"summon_march_lane_y_fraction", "summon_march_lane_y_min_fraction", "summon_march_lane_y_max_fraction",
@@ -3278,7 +3523,8 @@ const REMOTE_UI_KEYS: Array[String] = [
 	"bestiary_show_sprint_chip", "bestiary_show_heat_chip", "bestiary_show_hall",
 	"bestiary_zone_x_px", "bestiary_zone_y_px", "bestiary_zone_width_px", "bestiary_zone_height_px",
 	"bestiary_zone_bottom_margin_px", "bestiary_panel_pad_px", "bestiary_exp_bar_width_px",
-	"bestiary_exp_bar_height_scale", "bestiary_hud_scale", "bestiary_chrome_scale",
+	"bestiary_exp_bar_height_scale", "bestiary_hud_scale", "bestiary_chrome_style", "bestiary_chrome_scale",
+	"bestiary_chrome_color", "bestiary_chrome_orientation", "bestiary_chrome_opacity",
 	"bestiary_use_compact_exp_bar", "bestiary_zone_font_size_px", "bestiary_header_format",
 	"bestiary_chip_font_size_px", "bestiary_chip_name_max_chars", "bestiary_hall_name_max_chars",
 	"bestiary_truncate_names", "bestiary_show_xp_text", "bestiary_xp_text_over_bar",
@@ -3311,6 +3557,7 @@ func _chrome_boxes_to_remote(boxes: Array) -> Array:
 	var n := mini(boxes.size(), CHROME_BOXES_MAX)
 	for i in range(n):
 		var box := normalize_chrome_box(boxes[i], i + 1).duplicate(true)
+		box["chrome_color"] = _remote_encode_value(box.get("chrome_color", Color.WHITE))
 		box["header_font_color"] = _remote_encode_value(box.get("header_font_color", Color.WHITE))
 		box["body_font_color"] = _remote_encode_value(box.get("body_font_color", Color.WHITE))
 		out.append(box)
@@ -3399,15 +3646,26 @@ func apply_remote_dict(payload: Dictionary) -> int:
 			var cur: Variant = get(key)
 			var incoming: Variant = ui[key]
 			if cur is Color:
-				set(key, _remote_decode_color(incoming, cur as Color))
+				var c := _remote_decode_color(incoming, cur as Color)
+				if key.ends_with("_chrome_color"):
+					c = Color(c.r, c.g, c.b, 1.0)
+				set(key, c)
 			elif typeof(cur) == TYPE_BOOL:
 				set(key, bool(incoming))
 			elif typeof(cur) == TYPE_INT:
 				set(key, int(incoming))
 			elif typeof(cur) == TYPE_FLOAT:
-				set(key, float(incoming))
+				var f := float(incoming)
+				if key.ends_with("_chrome_opacity"):
+					f = clampf(f, 0.0, 1.0)
+				set(key, f)
 			elif typeof(cur) == TYPE_STRING:
-				set(key, str(incoming))
+				var s := str(incoming)
+				if key.ends_with("_chrome_orientation"):
+					s = _SpdUiArt.normalize_chrome_orientation(s)
+				elif key.ends_with("_chrome_style") and not (key == "talents_chrome_style" and s.strip_edges().is_empty()):
+					s = _SpdUiArt.normalize_chrome_style_id(s)
+				set(key, s)
 			else:
 				set(key, incoming)
 			touched += 1

@@ -148,9 +148,14 @@ func _apply_alert_chrome() -> void:
 		return
 	var style_id := str(CompanionConfig.alert_chrome_style)
 	var chrome_scale := clampf(CompanionConfig.alert_chrome_scale, 0.5, 4.0)
-	var sb: StyleBoxTexture = _SpdUi.chrome_style(style_id, chrome_scale)
+	var chrome_color: Color = CompanionConfig.alert_chrome_color
+	var chrome_orient := str(CompanionConfig.alert_chrome_orientation)
+	var chrome_opacity := clampf(CompanionConfig.alert_chrome_opacity, 0.0, 1.0)
+	var sb: StyleBoxTexture = _SpdUi.chrome_style(
+		style_id, chrome_scale, chrome_color, chrome_orient, chrome_opacity
+	)
 	if sb == null or sb.texture == null:
-		sb = _SpdUi.chrome_style_toast(chrome_scale)
+		sb = _SpdUi.chrome_style_toast(chrome_scale, chrome_color, chrome_orient, chrome_opacity)
 	_panel.add_theme_stylebox_override("panel", sb)
 
 

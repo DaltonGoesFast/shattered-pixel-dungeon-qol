@@ -47,7 +47,10 @@ func _apply_chrome() -> void:
 		"panel",
 		_SpdUi.chrome_style(
 			CompanionConfig.spend_indicator_chrome_style,
-			CompanionConfig.spend_indicator_chrome_scale
+			CompanionConfig.spend_indicator_chrome_scale,
+			CompanionConfig.spend_indicator_chrome_color,
+			CompanionConfig.spend_indicator_chrome_orientation,
+			CompanionConfig.spend_indicator_chrome_opacity
 		)
 	)
 

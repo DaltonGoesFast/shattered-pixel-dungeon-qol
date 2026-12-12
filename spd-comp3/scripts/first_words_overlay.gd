@@ -79,10 +79,19 @@ func _on_config_changed() -> void:
 
 func _apply_chrome() -> void:
 	var style: StyleBoxTexture = _SpdUi.chrome_style(
-		CompanionConfig.first_words_chrome_style, CompanionConfig.first_words_chrome_scale
+		CompanionConfig.first_words_chrome_style,
+		CompanionConfig.first_words_chrome_scale,
+		CompanionConfig.first_words_chrome_color,
+		CompanionConfig.first_words_chrome_orientation,
+		CompanionConfig.first_words_chrome_opacity
 	)
 	if style == null or style.texture == null:
-		style = _SpdUi.chrome_style_toast(CompanionConfig.first_words_chrome_scale)
+		style = _SpdUi.chrome_style_toast(
+			CompanionConfig.first_words_chrome_scale,
+			CompanionConfig.first_words_chrome_color,
+			CompanionConfig.first_words_chrome_orientation,
+			CompanionConfig.first_words_chrome_opacity
+		)
 	_panel.add_theme_stylebox_override("panel", style)
 
 

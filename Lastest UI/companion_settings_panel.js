@@ -20,6 +20,16 @@
     ['scroll', 'Scroll'], ['tab_set', 'Tab set'], ['tab_selected', 'Tab selected'],
     ['tab_unselected', 'Tab unselected'], ['blank', 'Blank'],
   ];
+  const CHROME_ORIENTATIONS = [
+    ['normal', 'Normal (0°)'],
+    ['flip_h', 'Flip horizontal'],
+    ['flip_v', 'Flip vertical'],
+    ['rot_90', 'Rotate 90° CW'],
+    ['rot_180', 'Rotate 180°'],
+    ['rot_270', 'Rotate 270° CW'],
+    ['flip_h_rot_90', 'Flip H + 90° CW'],
+    ['flip_v_rot_90', 'Flip V + 90° CW'],
+  ];
   const CORNERS = [['0', 'Top-left'], ['1', 'Top-right'], ['2', 'Bottom-left'], ['3', 'Bottom-right']];
   const ALIGNS = [['left', 'Left'], ['center', 'Center']];
 
@@ -70,6 +80,9 @@
       { key: 'alert_subtitle_font_size_px', type: 'int', label: 'Subtitle font', min: 8, max: 96 },
       { key: 'alert_chrome_style', type: 'chrome', label: 'Chrome style' },
       { key: 'alert_chrome_scale', type: 'float', label: 'Chrome scale', min: 0.5, max: 4, step: 0.05 },
+      { key: 'alert_chrome_color', type: 'color', label: 'Chrome color' },
+      { key: 'alert_chrome_orientation', type: 'chrome_orientation', label: 'Chrome orientation' },
+      { key: 'alert_chrome_opacity', type: 'float', label: 'Chrome opacity', min: 0, max: 1, step: 0.05 },
       { key: 'alert_padding_h_px', type: 'int', label: 'Pad H', min: 0, max: 64 },
       { key: 'alert_padding_v_px', type: 'int', label: 'Pad V', min: 0, max: 64 },
       { key: 'alert_command_icon_size_px', type: 'int', label: 'Icon size', min: 8, max: 256 },
@@ -111,6 +124,9 @@
       { section: 'Chrome' },
       { key: 'paid_notice_chrome_style', type: 'chrome', label: 'Chrome style' },
       { key: 'paid_notice_chrome_scale', type: 'float', label: 'Chrome scale', min: 0.5, max: 4, step: 0.05 },
+      { key: 'paid_notice_chrome_color', type: 'color', label: 'Chrome color' },
+      { key: 'paid_notice_chrome_orientation', type: 'chrome_orientation', label: 'Chrome orientation' },
+      { key: 'paid_notice_chrome_opacity', type: 'float', label: 'Chrome opacity', min: 0, max: 1, step: 0.05 },
       { key: 'paid_notice_padding_h_px', type: 'int', label: 'Pad H' },
       { key: 'paid_notice_padding_v_px', type: 'int', label: 'Pad V' },
       { key: 'paid_notice_line_separation_px', type: 'int', label: 'Line sep' },
@@ -139,6 +155,9 @@
       { section: 'Look' },
       { key: 'first_words_chrome_style', type: 'chrome', label: 'Chrome style' },
       { key: 'first_words_chrome_scale', type: 'float', label: 'Chrome scale', min: 0.5, max: 4, step: 0.05 },
+      { key: 'first_words_chrome_color', type: 'color', label: 'Chrome color' },
+      { key: 'first_words_chrome_orientation', type: 'chrome_orientation', label: 'Chrome orientation' },
+      { key: 'first_words_chrome_opacity', type: 'float', label: 'Chrome opacity', min: 0, max: 1, step: 0.05 },
       { key: 'first_words_font_size_px', type: 'int', label: 'Font size', min: 8, max: 96 },
       { key: 'first_words_font_color', type: 'color', label: 'Font color' },
       { key: 'first_words_padding_h_px', type: 'int', label: 'Pad H', min: 0, max: 64 },
@@ -162,7 +181,11 @@
       { key: 'bestiary_panel_pad_px', type: 'int', label: 'Panel pad', min: 0, max: 64 },
       { section: 'Scale' },
       { key: 'bestiary_hud_scale', type: 'float', label: 'HUD scale', min: 0.5, max: 4, step: 0.05 },
+      { key: 'bestiary_chrome_style', type: 'chrome', label: 'Chrome style' },
       { key: 'bestiary_chrome_scale', type: 'float', label: 'Chrome scale', min: 0.5, max: 4, step: 0.05 },
+      { key: 'bestiary_chrome_color', type: 'color', label: 'Chrome color' },
+      { key: 'bestiary_chrome_orientation', type: 'chrome_orientation', label: 'Chrome orientation' },
+      { key: 'bestiary_chrome_opacity', type: 'float', label: 'Chrome opacity', min: 0, max: 1, step: 0.05 },
       { key: 'bestiary_exp_bar_width_px', type: 'int', label: 'Exp bar width', min: 64, max: 1600 },
       { key: 'bestiary_exp_bar_height_scale', type: 'float', label: 'Exp bar height scale', min: 0.5, max: 4, step: 0.05 },
       { key: 'bestiary_use_compact_exp_bar', type: 'bool', label: 'Compact exp bar' },
@@ -226,6 +249,9 @@
       { key: 'spend_indicator_font_size_px', type: 'int', label: 'Spend font', min: 8, max: 48 },
       { key: 'spend_indicator_chrome_style', type: 'chrome', label: 'Spend chrome' },
       { key: 'spend_indicator_chrome_scale', type: 'float', label: 'Spend chrome scale', min: 0.5, max: 4, step: 0.05 },
+      { key: 'spend_indicator_chrome_color', type: 'color', label: 'Spend chrome color' },
+      { key: 'spend_indicator_chrome_orientation', type: 'chrome_orientation', label: 'Spend chrome orientation' },
+      { key: 'spend_indicator_chrome_opacity', type: 'float', label: 'Spend chrome opacity', min: 0, max: 1, step: 0.05 },
       { section: 'Free promos' },
       { key: 'free_promos_panel_visible', type: 'bool', label: 'Free promos visible' },
       { key: 'free_promos_corner', type: 'select', label: 'Free corner', options: CORNERS },
@@ -237,6 +263,9 @@
       { key: 'free_promos_max_width_px', type: 'int', label: 'Free max width', min: 160, max: 1600 },
       { key: 'free_promos_chrome_style', type: 'chrome', label: 'Free chrome' },
       { key: 'free_promos_chrome_scale', type: 'float', label: 'Free chrome scale', min: 0.5, max: 4, step: 0.05 },
+      { key: 'free_promos_chrome_color', type: 'color', label: 'Free chrome color' },
+      { key: 'free_promos_chrome_orientation', type: 'chrome_orientation', label: 'Free chrome orientation' },
+      { key: 'free_promos_chrome_opacity', type: 'float', label: 'Free chrome opacity', min: 0, max: 1, step: 0.05 },
       { section: '2×' },
       { key: 'double_points_panel_visible', type: 'bool', label: '2× visible' },
       { key: 'double_points_corner', type: 'select', label: '2× corner', options: CORNERS },
@@ -248,6 +277,9 @@
       { key: 'double_points_font_color', type: 'color', label: '2× color' },
       { key: 'double_points_chrome_style', type: 'chrome', label: '2× chrome' },
       { key: 'double_points_chrome_scale', type: 'float', label: '2× chrome scale', min: 0.5, max: 4, step: 0.05 },
+      { key: 'double_points_chrome_color', type: 'color', label: '2× chrome color' },
+      { key: 'double_points_chrome_orientation', type: 'chrome_orientation', label: '2× chrome orientation' },
+      { key: 'double_points_chrome_opacity', type: 'float', label: '2× chrome opacity', min: 0, max: 1, step: 0.05 },
       { section: '9-challenge deaths' },
       { key: 'nine_challenge_deaths_panel_visible', type: 'bool', label: '9c deaths visible' },
       { key: 'nine_challenge_deaths_corner', type: 'select', label: '9c corner', options: CORNERS },
@@ -259,6 +291,9 @@
       { key: 'nine_challenge_deaths_font_color', type: 'color', label: '9c color' },
       { key: 'nine_challenge_deaths_chrome_style', type: 'chrome', label: '9c chrome' },
       { key: 'nine_challenge_deaths_chrome_scale', type: 'float', label: '9c chrome scale', min: 0.5, max: 4, step: 0.05 },
+      { key: 'nine_challenge_deaths_chrome_color', type: 'color', label: '9c chrome color' },
+      { key: 'nine_challenge_deaths_chrome_orientation', type: 'chrome_orientation', label: '9c chrome orientation' },
+      { key: 'nine_challenge_deaths_chrome_opacity', type: 'float', label: '9c chrome opacity', min: 0, max: 1, step: 0.05 },
       { section: 'Starting soon' },
       { key: 'starting_soon_visible', type: 'bool', label: 'Starting soon visible' },
       { key: 'starting_soon_x_px', type: 'int', label: 'Soon X' },
@@ -327,6 +362,9 @@
       { key: 'earnings_hud_scale', type: 'float', label: 'HUD scale', min: 0.5, max: 4, step: 0.05 },
       { key: 'earnings_chrome_style', type: 'chrome', label: 'Chrome style' },
       { key: 'earnings_chrome_scale', type: 'float', label: 'Chrome scale', min: 0.5, max: 4, step: 0.05 },
+      { key: 'earnings_chrome_color', type: 'color', label: 'Chrome color' },
+      { key: 'earnings_chrome_orientation', type: 'chrome_orientation', label: 'Chrome orientation' },
+      { key: 'earnings_chrome_opacity', type: 'float', label: 'Chrome opacity', min: 0, max: 1, step: 0.05 },
       { key: 'earnings_padding_h_px', type: 'int', label: 'Pad H', min: 0, max: 64 },
       { key: 'earnings_padding_v_px', type: 'int', label: 'Pad V', min: 0, max: 64 },
       { key: 'earnings_line_separation_px', type: 'int', label: 'Line sep', min: 0, max: 48 },
@@ -556,10 +594,12 @@
       input = document.createElement('input');
       input.type = 'checkbox';
       input.id = id;
-    } else if (f.type === 'chrome' || f.type === 'select') {
+    } else if (f.type === 'chrome' || f.type === 'chrome_orientation' || f.type === 'select') {
       input = document.createElement('select');
       input.id = id;
-      const opts = f.type === 'chrome' ? CHROME_STYLES : (f.options || []);
+      const opts = f.type === 'chrome'
+        ? CHROME_STYLES
+        : (f.type === 'chrome_orientation' ? CHROME_ORIENTATIONS : (f.options || []));
       opts.forEach(([val, label]) => {
         const o = document.createElement('option');
         o.value = val;
@@ -640,7 +680,7 @@
       el.checked = !!v;
     } else if (f.type === 'color') {
       el.value = colorToHex(v, '#ffffff');
-    } else if (f.type === 'chrome' || f.type === 'select') {
+    } else if (f.type === 'chrome' || f.type === 'chrome_orientation' || f.type === 'select') {
       el.value = v != null ? String(v) : (el.options[0]?.value || '');
     } else if (v != null && v !== '') {
       el.value = v;
@@ -727,6 +767,9 @@
       zone_height_px: 180,
       zone_bottom_margin_px: 0,
       chrome_scale: 1,
+      chrome_color: '#ffffff',
+      chrome_orientation: 'normal',
+      chrome_opacity: 1,
       show_on_pause: false,
       show_on_main: true,
       show_on_other: true,
@@ -836,7 +879,10 @@
       ['zone_width_px', 'int', 'Zone W'],
       ['zone_height_px', 'int', 'Zone H'],
       ['zone_bottom_margin_px', 'int', 'Bottom margin'],
-      ['chrome_scale', 'float', 'Chrome scale'],
+      ['chrome_scale', 'float', 'Chrome scale', { min: 0.5, max: 4, step: 0.05 }],
+      ['chrome_color', 'color', 'Chrome color'],
+      ['chrome_orientation', 'chrome_orientation', 'Chrome orientation'],
+      ['chrome_opacity', 'float', 'Chrome opacity', { min: 0, max: 1, step: 0.05 }],
       ['show_on_pause', 'bool', 'Show on pause'],
       ['show_on_main', 'bool', 'Show on main'],
       ['show_on_other', 'bool', 'Show on other'],
@@ -852,15 +898,16 @@
       ['padding_v_px', 'int', 'Pad V'],
       ['line_separation_px', 'int', 'Line sep'],
     ];
-    fields.forEach(([key, type, label]) => {
+    fields.forEach(([key, type, label, opts]) => {
+      const extra = opts || {};
       const fake = {
         path: 'chrome.' + key,
         type,
         label,
         options: type === 'select' ? ALIGNS : undefined,
-        min: type === 'float' ? 0.5 : undefined,
-        max: type === 'float' ? 4 : undefined,
-        step: type === 'float' ? 0.05 : undefined,
+        min: extra.min != null ? extra.min : (type === 'float' ? 0.5 : undefined),
+        max: extra.max != null ? extra.max : (type === 'float' ? 4 : undefined),
+        step: extra.step != null ? extra.step : (type === 'float' ? 0.05 : undefined),
       };
       const row = renderField(fake);
       const inp = row.querySelector('input,select');
@@ -870,7 +917,7 @@
       inp.dataset.compType = type;
       if (type === 'bool') inp.checked = !!b[key];
       else if (type === 'color') inp.value = colorToHex(b[key], '#ffffff');
-      else if (type === 'chrome' || type === 'select') inp.value = String(b[key] ?? '');
+      else if (type === 'chrome' || type === 'chrome_orientation' || type === 'select') inp.value = String(b[key] ?? '');
       else inp.value = b[key] != null ? b[key] : '';
       editor.appendChild(row);
     });
@@ -884,9 +931,13 @@
       const key = el.dataset.cbKey;
       const type = el.dataset.compType;
       if (type === 'bool') b[key] = !!el.checked;
-      else if (type === 'int') b[key] = parseInt(el.value, 10) || 0;
-      else if (type === 'float') b[key] = parseFloat(el.value) || 0;
-      else if (type === 'color') b[key] = el.value;
+      else if (type === 'int') {
+        const n = parseInt(el.value, 10);
+        b[key] = Number.isFinite(n) ? n : 0;
+      } else if (type === 'float') {
+        const n = parseFloat(el.value);
+        b[key] = Number.isFinite(n) ? n : 0;
+      } else if (type === 'color') b[key] = el.value;
       else b[key] = el.value;
     });
     boxes[_chromeIndex] = b;

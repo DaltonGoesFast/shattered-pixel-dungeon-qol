@@ -104,7 +104,10 @@ func _apply_chrome() -> void:
 		"panel",
 		_SpdUi.chrome_style(
 			CompanionConfig.nine_challenge_deaths_chrome_style,
-			CompanionConfig.nine_challenge_deaths_chrome_scale
+			CompanionConfig.nine_challenge_deaths_chrome_scale,
+			CompanionConfig.nine_challenge_deaths_chrome_color,
+			CompanionConfig.nine_challenge_deaths_chrome_orientation,
+			CompanionConfig.nine_challenge_deaths_chrome_opacity
 		)
 	)
 

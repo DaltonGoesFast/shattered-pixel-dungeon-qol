@@ -25,6 +25,9 @@ var _spend_pad_h: SpinBox
 var _spend_pad_v: SpinBox
 var _spend_chrome_style: OptionButton
 var _spend_chrome_scale: SpinBox
+var _spend_chrome_color: ColorPickerButton
+var _spend_chrome_orientation: OptionButton
+var _spend_chrome_opacity: SpinBox
 var _free_url: LineEdit
 var _free_poll: SpinBox
 var _free_vis: CheckBox
@@ -37,6 +40,9 @@ var _free_fs: SpinBox
 var _free_mw: SpinBox
 var _free_chrome_style: OptionButton
 var _free_chrome_scale: SpinBox
+var _free_chrome_color: ColorPickerButton
+var _free_chrome_orientation: OptionButton
+var _free_chrome_opacity: SpinBox
 var _dp_vis: CheckBox
 var _dp_poll: SpinBox
 var _dp_corner: OptionButton
@@ -48,6 +54,9 @@ var _dp_fs: SpinBox
 var _dp_color: ColorPickerButton
 var _dp_chrome_style: OptionButton
 var _dp_chrome_scale: SpinBox
+var _dp_chrome_color: ColorPickerButton
+var _dp_chrome_orientation: OptionButton
+var _dp_chrome_opacity: SpinBox
 var _nine_vis: CheckBox
 var _nine_poll: SpinBox
 var _nine_corner: OptionButton
@@ -59,6 +68,9 @@ var _nine_fs: SpinBox
 var _nine_color: ColorPickerButton
 var _nine_chrome_style: OptionButton
 var _nine_chrome_scale: SpinBox
+var _nine_chrome_color: ColorPickerButton
+var _nine_chrome_orientation: OptionButton
+var _nine_chrome_opacity: SpinBox
 var _soon_vis: CheckBox
 var _soon_x: SpinBox
 var _soon_y: SpinBox
@@ -78,6 +90,9 @@ var _vc_fs: SpinBox
 var _vc_color: ColorPickerButton
 var _vc_chrome_style: OptionButton
 var _vc_chrome_scale: SpinBox
+var _vc_chrome_color: ColorPickerButton
+var _vc_chrome_orientation: OptionButton
+var _vc_chrome_opacity: SpinBox
 var _vc_tw_poll: SpinBox
 var _vc_tw_id: LineEdit
 var _vc_tw_secret: LineEdit
@@ -140,7 +155,11 @@ var _best_pad: SpinBox
 var _best_bar_w: SpinBox
 var _best_bar_hs: SpinBox
 var _best_hud_scale: SpinBox
+var _best_chrome_style: OptionButton
 var _best_chrome_scale: SpinBox
+var _best_chrome_color: ColorPickerButton
+var _best_chrome_orientation: OptionButton
+var _best_chrome_opacity: SpinBox
 var _best_compact: CheckBox
 var _best_zone_fs: SpinBox
 var _best_header_fmt: LineEdit
@@ -216,6 +235,9 @@ var _alert_pad_v: SpinBox
 var _alert_icon_sz: SpinBox
 var _alert_chrome_style: OptionButton
 var _alert_chrome_scale: SpinBox
+var _alert_chrome_color: ColorPickerButton
+var _alert_chrome_orientation: OptionButton
+var _alert_chrome_opacity: SpinBox
 var _mob_idle_fps: SpinBox
 var _custom_alerts_on: CheckBox
 var _custom_alerts_interval: SpinBox
@@ -240,6 +262,9 @@ var _paid_zh: SpinBox
 var _paid_zbm: SpinBox
 var _paid_chrome_style: OptionButton
 var _paid_chrome_scale: SpinBox
+var _paid_chrome_color: ColorPickerButton
+var _paid_chrome_orientation: OptionButton
+var _paid_chrome_opacity: SpinBox
 var _paid_kind_fs: SpinBox
 var _paid_title_fs: SpinBox
 var _paid_body_fs: SpinBox
@@ -271,6 +296,9 @@ var _first_words_zh: SpinBox
 var _first_words_zbm: SpinBox
 var _first_words_chrome_style: OptionButton
 var _first_words_chrome_scale: SpinBox
+var _first_words_chrome_color: ColorPickerButton
+var _first_words_chrome_orientation: OptionButton
+var _first_words_chrome_opacity: SpinBox
 var _first_words_font_size: SpinBox
 var _first_words_font_color: ColorPickerButton
 var _first_words_shadow: CheckBox
@@ -399,6 +427,9 @@ var _talents_pad_h: SpinBox
 var _talents_pad_v: SpinBox
 var _talents_chrome_style: OptionButton
 var _talents_chrome_scale: SpinBox
+var _talents_chrome_color: ColorPickerButton
+var _talents_chrome_orientation: OptionButton
+var _talents_chrome_opacity: SpinBox
 var _vert_show_talents: CheckBox
 var _vtalents_corner: OptionButton
 var _vtalents_mx: SpinBox
@@ -447,6 +478,9 @@ var _earn_zbm: SpinBox
 var _earn_hud_scale: SpinBox
 var _earn_chrome_style: OptionButton
 var _earn_chrome_scale: SpinBox
+var _earn_chrome_color: ColorPickerButton
+var _earn_chrome_orientation: OptionButton
+var _earn_chrome_opacity: SpinBox
 var _earn_pad_h: SpinBox
 var _earn_pad_v: SpinBox
 var _earn_sep: SpinBox
@@ -635,6 +669,9 @@ func _build_ui() -> void:
 	_spend_pad_v = _spin_i(0, 64)
 	_spend_chrome_style = _opt(PackedStringArray(_SpdUiArt.CHROME_STYLE_LABELS))
 	_spend_chrome_scale = _spin_f(0.5, 4.0, 0.05)
+	_spend_chrome_color = _chrome_color_picker()
+	_spend_chrome_orientation = _chrome_orientation_opt()
+	_spend_chrome_opacity = _chrome_opacity_spin()
 	_add_section_header(spend_sc, "Indicator")
 	_add_rows(
 		spend_sc,
@@ -654,6 +691,9 @@ func _build_ui() -> void:
 			["Padding vertical (px)", _spend_pad_v],
 			["Chrome style", _spend_chrome_style],
 			["Chrome scale (border)", _spend_chrome_scale],
+			["Chrome color", _spend_chrome_color],
+			["Chrome orientation", _spend_chrome_orientation],
+			["Chrome opacity", _spend_chrome_opacity],
 		]
 	)
 
@@ -673,6 +713,9 @@ func _build_ui() -> void:
 	_free_mw = _spin_i(160, 1600)
 	_free_chrome_style = _opt(PackedStringArray(_SpdUiArt.CHROME_STYLE_LABELS))
 	_free_chrome_scale = _spin_f(0.5, 4.0, 0.05)
+	_free_chrome_color = _chrome_color_picker()
+	_free_chrome_orientation = _chrome_orientation_opt()
+	_free_chrome_opacity = _chrome_opacity_spin()
 	_add_section_header(free_sc, "Polling")
 	_add_rows(
 		free_sc,
@@ -695,6 +738,9 @@ func _build_ui() -> void:
 			["Max panel width (px)", _free_mw],
 			["Chrome style", _free_chrome_style],
 			["Chrome scale (border)", _free_chrome_scale],
+			["Chrome color", _free_chrome_color],
+			["Chrome orientation", _free_chrome_orientation],
+			["Chrome opacity", _free_chrome_opacity],
 		]
 	)
 	_dp_vis = CheckBox.new()
@@ -708,6 +754,9 @@ func _build_ui() -> void:
 	_dp_color = _color_picker()
 	_dp_chrome_style = _opt(PackedStringArray(_SpdUiArt.CHROME_STYLE_LABELS))
 	_dp_chrome_scale = _spin_f(0.5, 4.0, 0.05)
+	_dp_chrome_color = _chrome_color_picker()
+	_dp_chrome_orientation = _chrome_orientation_opt()
+	_dp_chrome_opacity = _chrome_opacity_spin()
 	_add_section_header(free_sc, "Global 2x points (!doublepoints / !fard)")
 	_add_rows(
 		free_sc,
@@ -723,6 +772,9 @@ func _build_ui() -> void:
 			["Font color", _dp_color],
 			["Chrome style", _dp_chrome_style],
 			["Chrome scale (border)", _dp_chrome_scale],
+			["Chrome color", _dp_chrome_color],
+			["Chrome orientation", _dp_chrome_orientation],
+			["Chrome opacity", _dp_chrome_opacity],
 		]
 	)
 	_nine_vis = CheckBox.new()
@@ -736,6 +788,9 @@ func _build_ui() -> void:
 	_nine_color = _color_picker()
 	_nine_chrome_style = _opt(PackedStringArray(_SpdUiArt.CHROME_STYLE_LABELS))
 	_nine_chrome_scale = _spin_f(0.5, 4.0, 0.05)
+	_nine_chrome_color = _chrome_color_picker()
+	_nine_chrome_orientation = _chrome_orientation_opt()
+	_nine_chrome_opacity = _chrome_opacity_spin()
 	_add_section_header(free_sc, "9-challenge deaths")
 	_add_rows(
 		free_sc,
@@ -751,6 +806,9 @@ func _build_ui() -> void:
 			["Font color", _nine_color],
 			["Chrome style", _nine_chrome_style],
 			["Chrome scale (border)", _nine_chrome_scale],
+			["Chrome color", _nine_chrome_color],
+			["Chrome orientation", _nine_chrome_orientation],
+			["Chrome opacity", _nine_chrome_opacity],
 		]
 	)
 
@@ -796,6 +854,9 @@ func _build_ui() -> void:
 	_vc_color = _color_picker()
 	_vc_chrome_style = _opt(PackedStringArray(_SpdUiArt.CHROME_STYLE_LABELS))
 	_vc_chrome_scale = _spin_f(0.5, 4.0, 0.05)
+	_vc_chrome_color = _chrome_color_picker()
+	_vc_chrome_orientation = _chrome_orientation_opt()
+	_vc_chrome_opacity = _chrome_opacity_spin()
 	_vc_tw_poll = _spin_f(5.0, 300.0, 1.0)
 	_vc_tw_id = _line()
 	_vc_tw_secret = _line()
@@ -836,6 +897,9 @@ func _build_ui() -> void:
 			["Font color", _vc_color],
 			["Chrome style", _vc_chrome_style],
 			["Chrome scale (border)", _vc_chrome_scale],
+			["Chrome color", _vc_chrome_color],
+			["Chrome orientation", _vc_chrome_orientation],
+			["Chrome opacity", _vc_chrome_opacity],
 		]
 	)
 	_add_section_header(vc_sc, "Twitch Helix")
@@ -1017,7 +1081,11 @@ func _build_ui() -> void:
 	_best_bar_w = _spin_i(64, 1600)
 	_best_bar_hs = _spin_f(0.5, 4.0, 0.1)
 	_best_hud_scale = _spin_f(0.5, 4.0, 0.05)
+	_best_chrome_style = _opt(PackedStringArray(_SpdUiArt.CHROME_STYLE_LABELS))
 	_best_chrome_scale = _spin_f(0.5, 4.0, 0.05)
+	_best_chrome_color = _chrome_color_picker()
+	_best_chrome_orientation = _chrome_orientation_opt()
+	_best_chrome_opacity = _chrome_opacity_spin()
 	_best_compact = CheckBox.new()
 	_best_zone_fs = _spin_i(8, 96)
 	_best_header_fmt = _line()
@@ -1067,7 +1135,11 @@ func _build_ui() -> void:
 			["Bottom margin from canvas edge (px)", _best_zbm],
 			["Panel inner padding (px)", _best_pad],
 			["HUD overall scale", _best_hud_scale],
-			["Grey box chrome scale (border only)", _best_chrome_scale],
+			["Chrome style", _best_chrome_style],
+			["Chrome scale (border only)", _best_chrome_scale],
+			["Chrome color", _best_chrome_color],
+			["Chrome orientation", _best_chrome_orientation],
+			["Chrome opacity", _best_chrome_opacity],
 		]
 	)
 	_add_section_header(best_sc, "Exp bar")
@@ -1261,6 +1333,9 @@ func _build_ui() -> void:
 	_paid_zbm = _spin_i(0, 400)
 	_paid_chrome_style = _opt(PackedStringArray(_SpdUiArt.CHROME_STYLE_LABELS))
 	_paid_chrome_scale = _spin_f(0.5, 4.0, 0.05)
+	_paid_chrome_color = _chrome_color_picker()
+	_paid_chrome_orientation = _chrome_orientation_opt()
+	_paid_chrome_opacity = _chrome_opacity_spin()
 	_paid_kind_fs = _spin_i(8, 96)
 	_paid_title_fs = _spin_i(8, 96)
 	_paid_body_fs = _spin_i(8, 96)
@@ -1307,6 +1382,9 @@ func _build_ui() -> void:
 			["Bottom margin if height is auto", _paid_zbm],
 			["Chrome style", _paid_chrome_style],
 			["Chrome scale (border)", _paid_chrome_scale],
+			["Chrome color", _paid_chrome_color],
+			["Chrome orientation", _paid_chrome_orientation],
+			["Chrome opacity", _paid_chrome_opacity],
 			["Padding horizontal (px)", _paid_pad_h],
 			["Padding vertical (px)", _paid_pad_v],
 			["Line separation (px)", _paid_sep],
@@ -1358,7 +1436,8 @@ func _build_ui() -> void:
 	_connect_preview_inputs(
 		[
 			_paid_zx, _paid_zy, _paid_zw, _paid_zh, _paid_zbm,
-			_paid_chrome_style, _paid_chrome_scale, _paid_kind_fs, _paid_title_fs,
+			_paid_chrome_style, _paid_chrome_scale, _paid_chrome_color,
+			_paid_chrome_orientation, _paid_chrome_opacity, _paid_kind_fs, _paid_title_fs,
 			_paid_body_fs, _paid_kind_color, _paid_title_color, _paid_body_color,
 			_paid_shadow, _paid_pad_h, _paid_pad_v, _paid_sep, _paid_align,
 		],
@@ -1386,6 +1465,9 @@ func _build_ui() -> void:
 	_first_words_zbm = _spin_i(0, 400)
 	_first_words_chrome_style = _opt(PackedStringArray(_SpdUiArt.CHROME_STYLE_LABELS))
 	_first_words_chrome_scale = _spin_f(0.5, 4.0, 0.05)
+	_first_words_chrome_color = _chrome_color_picker()
+	_first_words_chrome_orientation = _chrome_orientation_opt()
+	_first_words_chrome_opacity = _chrome_opacity_spin()
 	_first_words_font_size = _spin_i(8, 96)
 	_first_words_font_color = _color_picker()
 	_first_words_shadow = CheckBox.new()
@@ -1424,6 +1506,9 @@ func _build_ui() -> void:
 			["Bottom margin if height is auto", _first_words_zbm],
 			["Chrome style", _first_words_chrome_style],
 			["Chrome scale (border)", _first_words_chrome_scale],
+			["Chrome color", _first_words_chrome_color],
+			["Chrome orientation", _first_words_chrome_orientation],
+			["Chrome opacity", _first_words_chrome_opacity],
 			["Padding horizontal (px)", _first_words_pad_h],
 			["Padding vertical (px)", _first_words_pad_v],
 			["Text align", _first_words_align],
@@ -1461,8 +1546,9 @@ func _build_ui() -> void:
 		[
 			_first_words_zx, _first_words_zy, _first_words_zw, _first_words_zh,
 			_first_words_zbm, _first_words_chrome_style, _first_words_chrome_scale,
-			_first_words_font_size, _first_words_font_color, _first_words_shadow,
-			_first_words_pad_h, _first_words_pad_v, _first_words_align,
+			_first_words_chrome_color, _first_words_chrome_orientation,
+			_first_words_chrome_opacity, _first_words_font_size, _first_words_font_color,
+			_first_words_shadow, _first_words_pad_h, _first_words_pad_v, _first_words_align,
 		],
 		_on_first_words_preview_input_changed
 	)
@@ -1511,6 +1597,9 @@ func _build_ui() -> void:
 	_ata = _opt(["left", "center"])
 	_alert_chrome_style = _opt(PackedStringArray(_SpdUiArt.CHROME_STYLE_LABELS))
 	_alert_chrome_scale = _spin_f(0.5, 4.0, 0.05)
+	_alert_chrome_color = _chrome_color_picker()
+	_alert_chrome_orientation = _chrome_orientation_opt()
+	_alert_chrome_opacity = _chrome_opacity_spin()
 	_alert_title_fs = _spin_i(6, 72)
 	_alert_subtitle_fs = _spin_i(6, 72)
 	_alert_pad_h = _spin_i(0, 64)
@@ -1534,6 +1623,9 @@ func _build_ui() -> void:
 		[
 			["Chrome style", _alert_chrome_style],
 			["Chrome scale (border)", _alert_chrome_scale],
+			["Chrome color", _alert_chrome_color],
+			["Chrome orientation", _alert_chrome_orientation],
+			["Chrome opacity", _alert_chrome_opacity],
 			["Title/subtitle align", _ata],
 			["Title font size (px)", _alert_title_fs],
 			["Subtitle font size (px)", _alert_subtitle_fs],
@@ -1619,7 +1711,8 @@ func _build_ui() -> void:
 	(al_sc.get_node("InnerVBox") as VBoxContainer).add_child(preview_note)
 	var alert_preview_inputs: Array[Control] = [
 		_az_x, _az_y, _az_w, _az_h, _az_bm, _ata, _alert_chrome_style,
-		_alert_chrome_scale, _alert_title_fs, _alert_subtitle_fs, _alert_pad_h,
+		_alert_chrome_scale, _alert_chrome_color, _alert_chrome_orientation,
+		_alert_chrome_opacity, _alert_title_fs, _alert_subtitle_fs, _alert_pad_h,
 		_alert_pad_v, _alert_icon_sz, _mob_idle_fps,
 	]
 	_connect_preview_inputs(alert_preview_inputs, _on_alert_preview_input_changed)
@@ -1686,6 +1779,9 @@ func _build_ui() -> void:
 	_talents_pad_v = _spin_i(0, 64)
 	_talents_chrome_style = _opt(PackedStringArray(_SpdUiArt.CHROME_STYLE_LABELS))
 	_talents_chrome_scale = _spin_f(0.5, 4.0, 0.05)
+	_talents_chrome_color = _chrome_color_picker()
+	_talents_chrome_orientation = _chrome_orientation_opt()
+	_talents_chrome_opacity = _chrome_opacity_spin()
 
 	_talents_pin_preview.toggled.connect(
 		func(pinned: bool) -> void:
@@ -1708,6 +1804,9 @@ func _build_ui() -> void:
 			["Padding vertical (px)", _talents_pad_v],
 			["Chrome background style", _talents_chrome_style],
 			["Chrome scale (border)", _talents_chrome_scale],
+			["Chrome color", _talents_chrome_color],
+			["Chrome orientation", _talents_chrome_orientation],
+			["Chrome opacity", _talents_chrome_opacity],
 		]
 	)
 
@@ -1754,6 +1853,9 @@ func _build_ui() -> void:
 	_earn_hud_scale = _spin_f(0.5, 4.0, 0.05)
 	_earn_chrome_style = _opt(PackedStringArray(_SpdUiArt.CHROME_STYLE_LABELS))
 	_earn_chrome_scale = _spin_f(0.5, 4.0, 0.05)
+	_earn_chrome_color = _chrome_color_picker()
+	_earn_chrome_orientation = _chrome_orientation_opt()
+	_earn_chrome_opacity = _chrome_opacity_spin()
 	_earn_pad_h = _spin_i(0, 64)
 	_earn_pad_v = _spin_i(0, 64)
 	_earn_sep = _spin_i(0, 48)
@@ -1872,6 +1974,9 @@ func _build_ui() -> void:
 			["Overall scale", _earn_hud_scale],
 			["Chrome style", _earn_chrome_style],
 			["Chrome scale (border)", _earn_chrome_scale],
+			["Chrome color", _earn_chrome_color],
+			["Chrome orientation", _earn_chrome_orientation],
+			["Chrome opacity", _earn_chrome_opacity],
 			["Padding horizontal (px)", _earn_pad_h],
 			["Padding vertical (px)", _earn_pad_v],
 			["Line separation (px)", _earn_sep],
@@ -1914,7 +2019,8 @@ func _build_ui() -> void:
 			_earn_goal_over, _earn_show_breakdown, _earn_show_donors, _earn_show_amounts,
 			_earn_show_icons, _earn_hide_empty, _earn_name_max,
 			_earn_zx, _earn_zy, _earn_zw, _earn_zh, _earn_zbm, _earn_hud_scale,
-			_earn_chrome_style, _earn_chrome_scale, _earn_pad_h, _earn_pad_v,
+			_earn_chrome_style, _earn_chrome_scale, _earn_chrome_color,
+			_earn_chrome_orientation, _earn_chrome_opacity, _earn_pad_h, _earn_pad_v,
 			_earn_sep, _earn_align, _earn_bar_h, _earn_spd_bar,
 			_earn_bar_fill_col, _earn_bar_track_col, _earn_header_fs, _earn_header_col,
 			_earn_sub_fs, _earn_sub_col, _earn_goal_fs, _earn_goal_col,
@@ -2543,11 +2649,33 @@ func _opt(items: PackedStringArray) -> OptionButton:
 	return o
 
 
-func _color_picker() -> ColorPickerButton:
+func _color_picker(allow_alpha: bool = true) -> ColorPickerButton:
 	var cp := ColorPickerButton.new()
-	cp.edit_alpha = true
+	cp.edit_alpha = allow_alpha
 	cp.custom_minimum_size = Vector2(140, 28)
 	return cp
+
+
+func _chrome_color_picker() -> ColorPickerButton:
+	return _color_picker(false)
+
+
+func _chrome_orientation_opt() -> OptionButton:
+	return _opt(PackedStringArray(_SpdUiArt.CHROME_ORIENTATION_LABELS))
+
+
+func _chrome_opacity_spin() -> SpinBox:
+	return _spin_f(0.0, 1.0, 0.05)
+
+
+func _rgb_only(c: Color) -> Color:
+	return Color(c.r, c.g, c.b, 1.0)
+
+
+func _selected_chrome_orientation(ob: OptionButton) -> String:
+	if ob and ob.selected >= 0 and ob.selected < _SpdUiArt.CHROME_ORIENTATION_IDS.size():
+		return _SpdUiArt.CHROME_ORIENTATION_IDS[ob.selected]
+	return "normal"
 
 
 func _find_path_label() -> Label:
@@ -2585,6 +2713,11 @@ func _sync_from_config() -> void:
 		_SpdUiArt.chrome_style_id_index(CompanionConfig.spend_indicator_chrome_style)
 	)
 	_spend_chrome_scale.value = CompanionConfig.spend_indicator_chrome_scale
+	_spend_chrome_color.color = _rgb_only(CompanionConfig.spend_indicator_chrome_color)
+	_spend_chrome_orientation.select(
+		_SpdUiArt.chrome_orientation_index(CompanionConfig.spend_indicator_chrome_orientation)
+	)
+	_spend_chrome_opacity.value = CompanionConfig.spend_indicator_chrome_opacity
 	_free_url.text = CompanionConfig.free_promos_http_url
 	_free_poll.value = CompanionConfig.free_promos_poll_sec
 	_free_vis.button_pressed = CompanionConfig.free_promos_panel_visible
@@ -2599,6 +2732,11 @@ func _sync_from_config() -> void:
 		_SpdUiArt.chrome_style_id_index(CompanionConfig.free_promos_chrome_style)
 	)
 	_free_chrome_scale.value = CompanionConfig.free_promos_chrome_scale
+	_free_chrome_color.color = _rgb_only(CompanionConfig.free_promos_chrome_color)
+	_free_chrome_orientation.select(
+		_SpdUiArt.chrome_orientation_index(CompanionConfig.free_promos_chrome_orientation)
+	)
+	_free_chrome_opacity.value = CompanionConfig.free_promos_chrome_opacity
 	_talents_vis.button_pressed = CompanionConfig.talents_overlay_enabled
 	_talents_pin_preview.button_pressed = CompanionConfig.preview_pin_talents
 	_talents_corner.select(clampi(CompanionConfig.talents_corner, 0, 3))
@@ -2613,6 +2751,11 @@ func _sync_from_config() -> void:
 		_SpdUiArt.chrome_style_id_index(CompanionConfig.talents_chrome_style)
 	)
 	_talents_chrome_scale.value = CompanionConfig.talents_chrome_scale
+	_talents_chrome_color.color = _rgb_only(CompanionConfig.talents_chrome_color)
+	_talents_chrome_orientation.select(
+		_SpdUiArt.chrome_orientation_index(CompanionConfig.talents_chrome_orientation)
+	)
+	_talents_chrome_opacity.value = CompanionConfig.talents_chrome_opacity
 	_dp_vis.button_pressed = CompanionConfig.double_points_panel_visible
 	_dp_poll.value = CompanionConfig.double_points_poll_sec
 	_dp_corner.select(clampi(CompanionConfig.double_points_corner, 0, 3))
@@ -2626,6 +2769,11 @@ func _sync_from_config() -> void:
 		_SpdUiArt.chrome_style_id_index(CompanionConfig.double_points_chrome_style)
 	)
 	_dp_chrome_scale.value = CompanionConfig.double_points_chrome_scale
+	_dp_chrome_color.color = _rgb_only(CompanionConfig.double_points_chrome_color)
+	_dp_chrome_orientation.select(
+		_SpdUiArt.chrome_orientation_index(CompanionConfig.double_points_chrome_orientation)
+	)
+	_dp_chrome_opacity.value = CompanionConfig.double_points_chrome_opacity
 	_nine_vis.button_pressed = CompanionConfig.nine_challenge_deaths_panel_visible
 	_nine_poll.value = CompanionConfig.nine_challenge_deaths_poll_sec
 	_nine_corner.select(clampi(CompanionConfig.nine_challenge_deaths_corner, 0, 3))
@@ -2639,6 +2787,13 @@ func _sync_from_config() -> void:
 		_SpdUiArt.chrome_style_id_index(CompanionConfig.nine_challenge_deaths_chrome_style)
 	)
 	_nine_chrome_scale.value = CompanionConfig.nine_challenge_deaths_chrome_scale
+	_nine_chrome_color.color = _rgb_only(CompanionConfig.nine_challenge_deaths_chrome_color)
+	_nine_chrome_orientation.select(
+		_SpdUiArt.chrome_orientation_index(
+			CompanionConfig.nine_challenge_deaths_chrome_orientation
+		)
+	)
+	_nine_chrome_opacity.value = CompanionConfig.nine_challenge_deaths_chrome_opacity
 	_soon_vis.button_pressed = CompanionConfig.starting_soon_visible
 	_soon_x.value = CompanionConfig.starting_soon_x_px
 	_soon_y.value = CompanionConfig.starting_soon_y_px
@@ -2660,6 +2815,11 @@ func _sync_from_config() -> void:
 		_SpdUiArt.chrome_style_id_index(CompanionConfig.viewer_counts_chrome_style)
 	)
 	_vc_chrome_scale.value = CompanionConfig.viewer_counts_chrome_scale
+	_vc_chrome_color.color = _rgb_only(CompanionConfig.viewer_counts_chrome_color)
+	_vc_chrome_orientation.select(
+		_SpdUiArt.chrome_orientation_index(CompanionConfig.viewer_counts_chrome_orientation)
+	)
+	_vc_chrome_opacity.value = CompanionConfig.viewer_counts_chrome_opacity
 	_vc_tw_poll.value = CompanionConfig.viewer_counts_twitch_poll_sec
 	_vc_tw_id.text = CompanionConfig.viewer_counts_twitch_client_id
 	_vc_tw_secret.text = CompanionConfig.viewer_counts_twitch_client_secret
@@ -2720,7 +2880,15 @@ func _sync_from_config() -> void:
 	_best_zbm.value = CompanionConfig.bestiary_zone_bottom_margin_px
 	_best_pad.value = CompanionConfig.bestiary_panel_pad_px
 	_best_hud_scale.value = CompanionConfig.bestiary_hud_scale
+	_best_chrome_style.select(
+		_SpdUiArt.chrome_style_id_index(CompanionConfig.bestiary_chrome_style)
+	)
 	_best_chrome_scale.value = CompanionConfig.bestiary_chrome_scale
+	_best_chrome_color.color = _rgb_only(CompanionConfig.bestiary_chrome_color)
+	_best_chrome_orientation.select(
+		_SpdUiArt.chrome_orientation_index(CompanionConfig.bestiary_chrome_orientation)
+	)
+	_best_chrome_opacity.value = CompanionConfig.bestiary_chrome_opacity
 	_best_bar_w.value = CompanionConfig.bestiary_exp_bar_width_px
 	_best_bar_hs.value = CompanionConfig.bestiary_exp_bar_height_scale
 	_best_compact.button_pressed = CompanionConfig.bestiary_use_compact_exp_bar
@@ -2794,6 +2962,11 @@ func _sync_from_config() -> void:
 		_SpdUiArt.chrome_style_id_index(CompanionConfig.alert_chrome_style)
 	)
 	_alert_chrome_scale.value = CompanionConfig.alert_chrome_scale
+	_alert_chrome_color.color = _rgb_only(CompanionConfig.alert_chrome_color)
+	_alert_chrome_orientation.select(
+		_SpdUiArt.chrome_orientation_index(CompanionConfig.alert_chrome_orientation)
+	)
+	_alert_chrome_opacity.value = CompanionConfig.alert_chrome_opacity
 	_alert_title_fs.value = CompanionConfig.alert_title_font_size_px
 	_alert_subtitle_fs.value = CompanionConfig.alert_subtitle_font_size_px
 	_alert_pad_h.value = CompanionConfig.alert_padding_h_px
@@ -2824,6 +2997,11 @@ func _sync_from_config() -> void:
 		_SpdUiArt.chrome_style_id_index(CompanionConfig.paid_notice_chrome_style)
 	)
 	_paid_chrome_scale.value = CompanionConfig.paid_notice_chrome_scale
+	_paid_chrome_color.color = _rgb_only(CompanionConfig.paid_notice_chrome_color)
+	_paid_chrome_orientation.select(
+		_SpdUiArt.chrome_orientation_index(CompanionConfig.paid_notice_chrome_orientation)
+	)
+	_paid_chrome_opacity.value = CompanionConfig.paid_notice_chrome_opacity
 	_paid_kind_fs.value = CompanionConfig.paid_notice_kind_font_size_px
 	_paid_title_fs.value = CompanionConfig.paid_notice_title_font_size_px
 	_paid_body_fs.value = CompanionConfig.paid_notice_body_font_size_px
@@ -2856,6 +3034,11 @@ func _sync_from_config() -> void:
 		_SpdUiArt.chrome_style_id_index(CompanionConfig.first_words_chrome_style)
 	)
 	_first_words_chrome_scale.value = CompanionConfig.first_words_chrome_scale
+	_first_words_chrome_color.color = _rgb_only(CompanionConfig.first_words_chrome_color)
+	_first_words_chrome_orientation.select(
+		_SpdUiArt.chrome_orientation_index(CompanionConfig.first_words_chrome_orientation)
+	)
+	_first_words_chrome_opacity.value = CompanionConfig.first_words_chrome_opacity
 	_first_words_font_size.value = CompanionConfig.first_words_font_size_px
 	_first_words_font_color.color = CompanionConfig.first_words_font_color
 	_first_words_shadow.button_pressed = CompanionConfig.first_words_text_shadow
@@ -2914,6 +3097,11 @@ func _sync_from_config() -> void:
 		_SpdUiArt.chrome_style_id_index(CompanionConfig.earnings_chrome_style)
 	)
 	_earn_chrome_scale.value = CompanionConfig.earnings_chrome_scale
+	_earn_chrome_color.color = _rgb_only(CompanionConfig.earnings_chrome_color)
+	_earn_chrome_orientation.select(
+		_SpdUiArt.chrome_orientation_index(CompanionConfig.earnings_chrome_orientation)
+	)
+	_earn_chrome_opacity.value = CompanionConfig.earnings_chrome_opacity
 	_earn_pad_h.value = CompanionConfig.earnings_padding_h_px
 	_earn_pad_v.value = CompanionConfig.earnings_padding_v_px
 	_earn_sep.value = CompanionConfig.earnings_line_separation_px
@@ -3203,6 +3391,13 @@ func _on_apply_pressed() -> void:
 	CompanionConfig.spend_indicator_chrome_scale = clampf(
 		float(_spend_chrome_scale.value), 0.5, 4.0
 	)
+	CompanionConfig.spend_indicator_chrome_color = _rgb_only(_spend_chrome_color.color)
+	CompanionConfig.spend_indicator_chrome_orientation = _selected_chrome_orientation(
+		_spend_chrome_orientation
+	)
+	CompanionConfig.spend_indicator_chrome_opacity = clampf(
+		float(_spend_chrome_opacity.value), 0.0, 1.0
+	)
 	CompanionConfig.free_promos_http_url = _free_url.text.strip_edges()
 	CompanionConfig.free_promos_poll_sec = maxf(0.5, float(_free_poll.value))
 	CompanionConfig.free_promos_panel_visible = _free_vis.button_pressed
@@ -3221,6 +3416,13 @@ func _on_apply_pressed() -> void:
 			_SpdUiArt.CHROME_STYLE_IDS[_free_chrome_style.selected]
 		)
 	CompanionConfig.free_promos_chrome_scale = clampf(float(_free_chrome_scale.value), 0.5, 4.0)
+	CompanionConfig.free_promos_chrome_color = _rgb_only(_free_chrome_color.color)
+	CompanionConfig.free_promos_chrome_orientation = _selected_chrome_orientation(
+		_free_chrome_orientation
+	)
+	CompanionConfig.free_promos_chrome_opacity = clampf(
+		float(_free_chrome_opacity.value), 0.0, 1.0
+	)
 	CompanionConfig.talents_overlay_enabled = _talents_vis.button_pressed
 	CompanionConfig.set_preview_pin("talents", _talents_pin_preview.button_pressed)
 	CompanionConfig.talents_corner = clampi(_talents_corner.selected, 0, 3)
@@ -3241,6 +3443,13 @@ func _on_apply_pressed() -> void:
 	CompanionConfig.talents_chrome_scale = clampf(
 		float(_talents_chrome_scale.value), 0.5, 4.0
 	)
+	CompanionConfig.talents_chrome_color = _rgb_only(_talents_chrome_color.color)
+	CompanionConfig.talents_chrome_orientation = _selected_chrome_orientation(
+		_talents_chrome_orientation
+	)
+	CompanionConfig.talents_chrome_opacity = clampf(
+		float(_talents_chrome_opacity.value), 0.0, 1.0
+	)
 	CompanionConfig.double_points_panel_visible = _dp_vis.button_pressed
 	CompanionConfig.double_points_poll_sec = maxf(0.5, float(_dp_poll.value))
 	CompanionConfig.double_points_corner = clampi(_dp_corner.selected, 0, 3)
@@ -3255,6 +3464,13 @@ func _on_apply_pressed() -> void:
 			_SpdUiArt.CHROME_STYLE_IDS[_dp_chrome_style.selected]
 		)
 	CompanionConfig.double_points_chrome_scale = clampf(float(_dp_chrome_scale.value), 0.5, 4.0)
+	CompanionConfig.double_points_chrome_color = _rgb_only(_dp_chrome_color.color)
+	CompanionConfig.double_points_chrome_orientation = _selected_chrome_orientation(
+		_dp_chrome_orientation
+	)
+	CompanionConfig.double_points_chrome_opacity = clampf(
+		float(_dp_chrome_opacity.value), 0.0, 1.0
+	)
 	CompanionConfig.nine_challenge_deaths_panel_visible = _nine_vis.button_pressed
 	CompanionConfig.nine_challenge_deaths_poll_sec = maxf(0.5, float(_nine_poll.value))
 	CompanionConfig.nine_challenge_deaths_corner = clampi(_nine_corner.selected, 0, 3)
@@ -3273,6 +3489,13 @@ func _on_apply_pressed() -> void:
 		)
 	CompanionConfig.nine_challenge_deaths_chrome_scale = clampf(
 		float(_nine_chrome_scale.value), 0.5, 4.0
+	)
+	CompanionConfig.nine_challenge_deaths_chrome_color = _rgb_only(_nine_chrome_color.color)
+	CompanionConfig.nine_challenge_deaths_chrome_orientation = _selected_chrome_orientation(
+		_nine_chrome_orientation
+	)
+	CompanionConfig.nine_challenge_deaths_chrome_opacity = clampf(
+		float(_nine_chrome_opacity.value), 0.0, 1.0
 	)
 	CompanionConfig.starting_soon_visible = _soon_vis.button_pressed
 	CompanionConfig.starting_soon_x_px = int(_soon_x.value)
@@ -3300,6 +3523,13 @@ func _on_apply_pressed() -> void:
 		)
 	CompanionConfig.viewer_counts_chrome_scale = clampf(
 		float(_vc_chrome_scale.value), 0.5, 4.0
+	)
+	CompanionConfig.viewer_counts_chrome_color = _rgb_only(_vc_chrome_color.color)
+	CompanionConfig.viewer_counts_chrome_orientation = _selected_chrome_orientation(
+		_vc_chrome_orientation
+	)
+	CompanionConfig.viewer_counts_chrome_opacity = clampf(
+		float(_vc_chrome_opacity.value), 0.0, 1.0
 	)
 	CompanionConfig.viewer_counts_twitch_poll_sec = maxf(5.0, float(_vc_tw_poll.value))
 	CompanionConfig.viewer_counts_twitch_client_id = _vc_tw_id.text.strip_edges()
@@ -3368,7 +3598,19 @@ func _on_apply_pressed() -> void:
 	CompanionConfig.bestiary_zone_bottom_margin_px = int(_best_zbm.value)
 	CompanionConfig.bestiary_panel_pad_px = clampi(int(_best_pad.value), 0, 64)
 	CompanionConfig.bestiary_hud_scale = clampf(float(_best_hud_scale.value), 0.5, 4.0)
+	if (
+		_best_chrome_style.selected >= 0
+		and _best_chrome_style.selected < _SpdUiArt.CHROME_STYLE_IDS.size()
+	):
+		CompanionConfig.bestiary_chrome_style = _SpdUiArt.CHROME_STYLE_IDS[_best_chrome_style.selected]
 	CompanionConfig.bestiary_chrome_scale = clampf(float(_best_chrome_scale.value), 0.5, 4.0)
+	CompanionConfig.bestiary_chrome_color = _rgb_only(_best_chrome_color.color)
+	CompanionConfig.bestiary_chrome_orientation = _selected_chrome_orientation(
+		_best_chrome_orientation
+	)
+	CompanionConfig.bestiary_chrome_opacity = clampf(
+		float(_best_chrome_opacity.value), 0.0, 1.0
+	)
 	CompanionConfig.bestiary_exp_bar_width_px = clampi(int(_best_bar_w.value), 64, 1600)
 	CompanionConfig.bestiary_exp_bar_height_scale = clampf(float(_best_bar_hs.value), 0.5, 4.0)
 	CompanionConfig.bestiary_use_compact_exp_bar = _best_compact.button_pressed
@@ -3454,6 +3696,11 @@ func _on_apply_pressed() -> void:
 	):
 		CompanionConfig.alert_chrome_style = _SpdUiArt.CHROME_STYLE_IDS[_alert_chrome_style.selected]
 	CompanionConfig.alert_chrome_scale = clampf(float(_alert_chrome_scale.value), 0.5, 4.0)
+	CompanionConfig.alert_chrome_color = _rgb_only(_alert_chrome_color.color)
+	CompanionConfig.alert_chrome_orientation = _selected_chrome_orientation(
+		_alert_chrome_orientation
+	)
+	CompanionConfig.alert_chrome_opacity = clampf(float(_alert_chrome_opacity.value), 0.0, 1.0)
 	CompanionConfig.alert_title_font_size_px = int(_alert_title_fs.value)
 	CompanionConfig.alert_subtitle_font_size_px = int(_alert_subtitle_fs.value)
 	CompanionConfig.alert_padding_h_px = clampi(int(_alert_pad_h.value), 0, 64)
@@ -3485,6 +3732,13 @@ func _on_apply_pressed() -> void:
 			_SpdUiArt.CHROME_STYLE_IDS[_paid_chrome_style.selected]
 		)
 	CompanionConfig.paid_notice_chrome_scale = clampf(float(_paid_chrome_scale.value), 0.5, 4.0)
+	CompanionConfig.paid_notice_chrome_color = _rgb_only(_paid_chrome_color.color)
+	CompanionConfig.paid_notice_chrome_orientation = _selected_chrome_orientation(
+		_paid_chrome_orientation
+	)
+	CompanionConfig.paid_notice_chrome_opacity = clampf(
+		float(_paid_chrome_opacity.value), 0.0, 1.0
+	)
 	CompanionConfig.paid_notice_kind_font_size_px = clampi(int(_paid_kind_fs.value), 8, 96)
 	CompanionConfig.paid_notice_title_font_size_px = clampi(int(_paid_title_fs.value), 8, 96)
 	CompanionConfig.paid_notice_body_font_size_px = clampi(int(_paid_body_fs.value), 8, 96)
@@ -3524,6 +3778,13 @@ func _on_apply_pressed() -> void:
 		)
 	CompanionConfig.first_words_chrome_scale = clampf(
 		float(_first_words_chrome_scale.value), 0.5, 4.0
+	)
+	CompanionConfig.first_words_chrome_color = _rgb_only(_first_words_chrome_color.color)
+	CompanionConfig.first_words_chrome_orientation = _selected_chrome_orientation(
+		_first_words_chrome_orientation
+	)
+	CompanionConfig.first_words_chrome_opacity = clampf(
+		float(_first_words_chrome_opacity.value), 0.0, 1.0
 	)
 	CompanionConfig.first_words_font_size_px = clampi(int(_first_words_font_size.value), 8, 96)
 	CompanionConfig.first_words_font_color = _first_words_font_color.color
@@ -3595,6 +3856,13 @@ func _on_apply_pressed() -> void:
 	):
 		CompanionConfig.earnings_chrome_style = _SpdUiArt.CHROME_STYLE_IDS[_earn_chrome_style.selected]
 	CompanionConfig.earnings_chrome_scale = clampf(float(_earn_chrome_scale.value), 0.5, 4.0)
+	CompanionConfig.earnings_chrome_color = _rgb_only(_earn_chrome_color.color)
+	CompanionConfig.earnings_chrome_orientation = _selected_chrome_orientation(
+		_earn_chrome_orientation
+	)
+	CompanionConfig.earnings_chrome_opacity = clampf(
+		float(_earn_chrome_opacity.value), 0.0, 1.0
+	)
 	CompanionConfig.earnings_padding_h_px = clampi(int(_earn_pad_h.value), 0, 64)
 	CompanionConfig.earnings_padding_v_px = clampi(int(_earn_pad_v.value), 0, 64)
 	CompanionConfig.earnings_line_separation_px = clampi(int(_earn_sep.value), 0, 48)
@@ -3726,6 +3994,11 @@ func _apply_alert_preview_values() -> void:
 	):
 		CompanionConfig.alert_chrome_style = _SpdUiArt.CHROME_STYLE_IDS[_alert_chrome_style.selected]
 	CompanionConfig.alert_chrome_scale = clampf(float(_alert_chrome_scale.value), 0.5, 4.0)
+	CompanionConfig.alert_chrome_color = _rgb_only(_alert_chrome_color.color)
+	CompanionConfig.alert_chrome_orientation = _selected_chrome_orientation(
+		_alert_chrome_orientation
+	)
+	CompanionConfig.alert_chrome_opacity = clampf(float(_alert_chrome_opacity.value), 0.0, 1.0)
 	CompanionConfig.alert_title_font_size_px = int(_alert_title_fs.value)
 	CompanionConfig.alert_subtitle_font_size_px = int(_alert_subtitle_fs.value)
 	CompanionConfig.alert_padding_h_px = clampi(int(_alert_pad_h.value), 0, 64)
@@ -3751,6 +4024,13 @@ func _apply_paid_preview_values() -> void:
 			_SpdUiArt.CHROME_STYLE_IDS[_paid_chrome_style.selected]
 		)
 	CompanionConfig.paid_notice_chrome_scale = clampf(float(_paid_chrome_scale.value), 0.5, 4.0)
+	CompanionConfig.paid_notice_chrome_color = _rgb_only(_paid_chrome_color.color)
+	CompanionConfig.paid_notice_chrome_orientation = _selected_chrome_orientation(
+		_paid_chrome_orientation
+	)
+	CompanionConfig.paid_notice_chrome_opacity = clampf(
+		float(_paid_chrome_opacity.value), 0.0, 1.0
+	)
 	CompanionConfig.paid_notice_kind_font_size_px = clampi(int(_paid_kind_fs.value), 8, 96)
 	CompanionConfig.paid_notice_title_font_size_px = clampi(int(_paid_title_fs.value), 8, 96)
 	CompanionConfig.paid_notice_body_font_size_px = clampi(int(_paid_body_fs.value), 8, 96)
@@ -3783,6 +4063,13 @@ func _apply_first_words_preview_values() -> void:
 		)
 	CompanionConfig.first_words_chrome_scale = clampf(
 		float(_first_words_chrome_scale.value), 0.5, 4.0
+	)
+	CompanionConfig.first_words_chrome_color = _rgb_only(_first_words_chrome_color.color)
+	CompanionConfig.first_words_chrome_orientation = _selected_chrome_orientation(
+		_first_words_chrome_orientation
+	)
+	CompanionConfig.first_words_chrome_opacity = clampf(
+		float(_first_words_chrome_opacity.value), 0.0, 1.0
 	)
 	CompanionConfig.first_words_font_size_px = clampi(int(_first_words_font_size.value), 8, 96)
 	CompanionConfig.first_words_font_color = _first_words_font_color.color
@@ -4054,6 +4341,13 @@ func _apply_earnings_preview_values() -> void:
 	):
 		CompanionConfig.earnings_chrome_style = _SpdUiArt.CHROME_STYLE_IDS[_earn_chrome_style.selected]
 	CompanionConfig.earnings_chrome_scale = clampf(float(_earn_chrome_scale.value), 0.5, 4.0)
+	CompanionConfig.earnings_chrome_color = _rgb_only(_earn_chrome_color.color)
+	CompanionConfig.earnings_chrome_orientation = _selected_chrome_orientation(
+		_earn_chrome_orientation
+	)
+	CompanionConfig.earnings_chrome_opacity = clampf(
+		float(_earn_chrome_opacity.value), 0.0, 1.0
+	)
 	CompanionConfig.earnings_padding_h_px = clampi(int(_earn_pad_h.value), 0, 64)
 	CompanionConfig.earnings_padding_v_px = clampi(int(_earn_pad_v.value), 0, 64)
 	CompanionConfig.earnings_line_separation_px = clampi(int(_earn_sep.value), 0, 48)
@@ -4296,6 +4590,9 @@ func _chrome_box_from_editor(ed: Dictionary, fallback_n: int) -> Dictionary:
 	var zh: SpinBox = ed.get("zh") as SpinBox
 	var zbm: SpinBox = ed.get("zbm") as SpinBox
 	var chrome_sc: SpinBox = ed.get("chrome_scale") as SpinBox
+	var chrome_col: ColorPickerButton = ed.get("chrome_color") as ColorPickerButton
+	var chrome_ori: OptionButton = ed.get("chrome_orientation") as OptionButton
+	var chrome_opa: SpinBox = ed.get("chrome_opacity") as SpinBox
 	var on_pause: CheckBox = ed.get("show_on_pause") as CheckBox
 	var on_main: CheckBox = ed.get("show_on_main") as CheckBox
 	var on_other: CheckBox = ed.get("show_on_other") as CheckBox
@@ -4325,6 +4622,9 @@ func _chrome_box_from_editor(ed: Dictionary, fallback_n: int) -> Dictionary:
 		"zone_height_px": int(zh.value) if zh else 160,
 		"zone_bottom_margin_px": int(zbm.value) if zbm else 0,
 		"chrome_scale": float(chrome_sc.value) if chrome_sc else 1.0,
+		"chrome_color": _rgb_only(chrome_col.color) if chrome_col else Color.WHITE,
+		"chrome_orientation": _selected_chrome_orientation(chrome_ori),
+		"chrome_opacity": float(chrome_opa.value) if chrome_opa else 1.0,
 		"show_on_pause": on_pause.button_pressed if on_pause else false,
 		"show_on_main": on_main.button_pressed if on_main else true,
 		"show_on_other": on_other.button_pressed if on_other else true,
@@ -4397,6 +4697,9 @@ func _rebuild_chrome_editor_only() -> void:
 	var zh := _spin_i(0, 1080)
 	var zbm := _spin_i(0, 400)
 	var chrome_scale := _spin_f(0.5, 4.0, 0.05)
+	var chrome_color := _chrome_color_picker()
+	var chrome_orientation := _chrome_orientation_opt()
+	var chrome_opacity := _chrome_opacity_spin()
 	var on_pause := CheckBox.new()
 	var on_main := CheckBox.new()
 	var on_other := CheckBox.new()
@@ -4406,6 +4709,11 @@ func _rebuild_chrome_editor_only() -> void:
 	zh.value = int(entry.get("zone_height_px", 160))
 	zbm.value = int(entry.get("zone_bottom_margin_px", 0))
 	chrome_scale.value = float(entry.get("chrome_scale", 1.0))
+	chrome_color.color = _rgb_only(entry.get("chrome_color", Color.WHITE) as Color)
+	chrome_orientation.select(
+		_SpdUiArt.chrome_orientation_index(str(entry.get("chrome_orientation", "normal")))
+	)
+	chrome_opacity.value = float(entry.get("chrome_opacity", 1.0))
 	on_pause.button_pressed = bool(entry.get("show_on_pause", false))
 	on_main.button_pressed = bool(entry.get("show_on_main", entry.get("show_on_live", true)))
 	on_other.button_pressed = bool(entry.get("show_on_other", entry.get("show_on_live", true)))
@@ -4457,6 +4765,9 @@ func _rebuild_chrome_editor_only() -> void:
 		["Zone height (0=auto)", zh],
 		["Bottom margin if height is auto", zbm],
 		["Chrome scale (border)", chrome_scale],
+		["Chrome color", chrome_color],
+		["Chrome orientation", chrome_orientation],
+		["Chrome opacity", chrome_opacity],
 		["Show on LIVE - PAUSE", on_pause],
 		["Show on LIVE - MAIN", on_main],
 		["Show on other scenes", on_other],
@@ -4494,6 +4805,9 @@ func _rebuild_chrome_editor_only() -> void:
 			"zh": zh,
 			"zbm": zbm,
 			"chrome_scale": chrome_scale,
+			"chrome_color": chrome_color,
+			"chrome_orientation": chrome_orientation,
+			"chrome_opacity": chrome_opacity,
 			"show_on_pause": on_pause,
 			"show_on_main": on_main,
 			"show_on_other": on_other,
