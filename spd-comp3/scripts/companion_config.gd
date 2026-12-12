@@ -3,6 +3,10 @@ extends Node
 const SETTINGS_PATH := "user://companion_settings.cfg"
 ## Bundled with the project/export. When [member defaults_revision] here is newer than user://, user settings are overwritten.
 const SHIPPED_DEFAULTS_PATH := "res://defaults/companion_settings.cfg"
+## Directory where user-saved config profiles live.
+const PROFILES_DIR := "user://profiles"
+const PROFILE_EXT := ".cfg"
+const PROFILE_NAME_MAX_LEN := 64
 const _SpdUiArt := preload("res://scripts/spd_ui_art.gd")
 
 ## Fired after settings are written to disk (e.g. from the settings UI or manual save).
@@ -11,10 +15,14 @@ signal settings_saved
 signal settings_loaded
 ## Fired when a session-only toast layout preview is pinned or cleared.
 signal preview_visibility_changed
+## Fired when profiles in [constant PROFILES_DIR] are created, renamed, or deleted.
+signal profiles_changed
 
 var _notify_listeners: bool = false
 ## Matches [code]meta/defaults_revision[/code] in the active cfg. Bumped when saving export defaults.
 var defaults_revision: int = 0
+## Name of the last saved or loaded config profile (informational only; empty when none).
+var active_profile_name: String = ""
 
 ## Seconds between OBS WebSocket reconnect attempts when disconnected.
 var obs_reconnect_sec: float = 3.0
@@ -547,7 +555,15 @@ func load_settings() -> void:
 			user_ok = true
 	if not user_ok:
 		return
-	defaults_revision = int(cfg.get_value("meta", "defaults_revision", defaults_revision))
+	_apply_config_file(cfg, false)
+	_apply_render_limits()
+	settings_loaded.emit()
+
+
+func _apply_config_file(cfg: ConfigFile, preserve_defaults_revision: bool = false) -> void:
+	if not preserve_defaults_revision:
+		defaults_revision = int(cfg.get_value("meta", "defaults_revision", defaults_revision))
+		active_profile_name = str(cfg.get_value("meta", "active_profile_name", active_profile_name))
 	show_alerts = bool(cfg.get_value("ui", "show_alerts", show_alerts))
 	show_title = bool(cfg.get_value("ui", "show_title", show_title))
 	show_live_water = bool(cfg.get_value("ui", "show_live_water", show_live_water))
@@ -1588,8 +1604,6 @@ func load_settings() -> void:
 		4.0
 	)
 	_load_vertical_layout(cfg)
-	_apply_render_limits()
-	settings_loaded.emit()
 
 
 func live_water_gradient_for(for_control: Control) -> Vector2:
@@ -2768,9 +2782,10 @@ func _read_chrome_boxes_cfg(cfg: ConfigFile, section: String = "ui") -> Array:
 	return out
 
 
-func save_settings() -> void:
+func _build_config_file() -> ConfigFile:
 	var cfg := ConfigFile.new()
 	cfg.set_value("meta", "defaults_revision", defaults_revision)
+	cfg.set_value("meta", "active_profile_name", active_profile_name)
 	cfg.set_value("network", "game_ws_host", game_ws_host)
 	cfg.set_value("network", "game_ws_port", game_ws_port)
 	cfg.set_value("network", "streamerbot_udp_port", streamerbot_udp_port)
@@ -3139,6 +3154,11 @@ func save_settings() -> void:
 	cfg.set_value("ui", "starting_soon_y_px", starting_soon_y_px)
 	cfg.set_value("ui", "starting_soon_scale", starting_soon_scale)
 	_save_vertical_layout(cfg)
+	return cfg
+
+
+func save_settings() -> void:
+	var cfg := _build_config_file()
 	_apply_render_limits()
 	var err := cfg.save(SETTINGS_PATH)
 	if err == OK and _notify_listeners:
@@ -3434,3 +3454,170 @@ func apply_remote_dict(payload: Dictionary) -> int:
 			vertical_layout.chrome_boxes = _serialize_chrome_boxes_list(vd["chrome_boxes"])
 		touched += 1
 	return touched
+
+
+## Sanitize a profile name for safe local filenames ([A-Za-z0-9 _-], capped at 64 chars).
+func sanitize_profile_name(raw: String) -> String:
+	var trimmed := raw.strip_edges()
+	if trimmed.is_empty():
+		return ""
+	var out := ""
+	for i in range(trimmed.length()):
+		var ch := trimmed.substr(i, 1)
+		var code := trimmed.unicode_at(i)
+		var is_alpha := (code >= 65 and code <= 90) or (code >= 97 and code <= 122)
+		var is_digit := code >= 48 and code <= 57
+		if is_alpha or is_digit or ch == " " or ch == "_" or ch == "-":
+			out += ch
+		else:
+			out += "_"
+	out = out.strip_edges()
+	while out.ends_with("."):
+		out = out.left(out.length() - 1).strip_edges()
+	while out.begins_with("."):
+		out = out.substr(1).strip_edges()
+	if out.length() > PROFILE_NAME_MAX_LEN:
+		out = out.left(PROFILE_NAME_MAX_LEN).strip_edges()
+	if out.is_empty():
+		return ""
+	var upper := out.to_upper()
+	if upper in [
+		"CON", "PRN", "AUX", "NUL",
+		"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+	]:
+		return ""
+	return out
+
+
+func profile_path(profile_name: String) -> String:
+	var safe := sanitize_profile_name(profile_name)
+	if safe.is_empty():
+		return ""
+	return "%s/%s%s" % [PROFILES_DIR, safe, PROFILE_EXT]
+
+
+func ensure_profiles_dir() -> Error:
+	var abs_dir := ProjectSettings.globalize_path(PROFILES_DIR)
+	if abs_dir.is_empty():
+		return ERR_INVALID_PARAMETER
+	if DirAccess.dir_exists_absolute(abs_dir):
+		return OK
+	var err := DirAccess.make_dir_recursive_absolute(abs_dir)
+	if err == OK or DirAccess.dir_exists_absolute(abs_dir):
+		return OK
+	return err
+
+
+func list_profiles() -> PackedStringArray:
+	var names: Array[String] = []
+	var dir := DirAccess.open(PROFILES_DIR)
+	if dir == null:
+		return PackedStringArray()
+	dir.list_dir_begin()
+	var fn := dir.get_next()
+	while not fn.is_empty():
+		if not dir.current_is_dir():
+			if fn.to_lower().ends_with(PROFILE_EXT):
+				var base := fn.left(fn.length() - PROFILE_EXT.length())
+				if not base.is_empty():
+					names.append(base)
+		fn = dir.get_next()
+	dir.list_dir_end()
+	names.sort_custom(func(a: String, b: String) -> bool: return a.nocasecmp_to(b) < 0)
+	return PackedStringArray(names)
+
+
+func profile_exists(profile_name: String) -> bool:
+	var path := profile_path(profile_name)
+	if path.is_empty():
+		return false
+	return FileAccess.file_exists(path)
+
+
+## Save current settings as a named profile under [constant PROFILES_DIR]. Returns "" on success.
+func save_profile(profile_name: String) -> String:
+	var safe := sanitize_profile_name(profile_name)
+	if safe.is_empty():
+		return "Enter a valid profile name (letters, numbers, spaces, '-', '_')."
+	var mk_err := ensure_profiles_dir()
+	if mk_err != OK:
+		return "Could not create profiles folder (%s)." % error_string(mk_err)
+	var path := "%s/%s%s" % [PROFILES_DIR, safe, PROFILE_EXT]
+	var cfg := _build_config_file()
+	cfg.set_value("meta", "profile_name", safe)
+	cfg.set_value("meta", "active_profile_name", safe)
+	cfg.set_value("meta", "saved_at_unix", int(Time.get_unix_time_from_system()))
+	var err := cfg.save(path)
+	if err != OK:
+		return "Could not save profile \"%s\" (%s)." % [safe, error_string(err)]
+	active_profile_name = safe
+	save_settings_quiet()
+	profiles_changed.emit()
+	return ""
+
+
+## Load a named profile into active config and persist to [constant SETTINGS_PATH]. Returns "" on success.
+func load_profile(profile_name: String) -> String:
+	var safe := sanitize_profile_name(profile_name)
+	if safe.is_empty():
+		return "Invalid profile name."
+	var path := "%s/%s%s" % [PROFILES_DIR, safe, PROFILE_EXT]
+	if not FileAccess.file_exists(path):
+		return "Profile \"%s\" was not found." % safe
+	var cfg := ConfigFile.new()
+	var err := cfg.load(path)
+	if err != OK:
+		return "Could not read profile \"%s\" (%s)." % [safe, error_string(err)]
+	# Preserve defaults_revision so loading an older profile does not trigger shipped-defaults overwrite on next launch.
+	_apply_config_file(cfg, true)
+	active_profile_name = safe
+	save_settings()
+	return ""
+
+
+## Rename an existing profile. Returns "" on success.
+func rename_profile(old_name: String, new_name: String) -> String:
+	var old_safe := sanitize_profile_name(old_name)
+	var new_safe := sanitize_profile_name(new_name)
+	if old_safe.is_empty() or not profile_exists(old_safe):
+		return "Select an existing profile to rename."
+	if new_safe.is_empty():
+		return "Enter a valid new profile name (letters, numbers, spaces, '-', '_')."
+	if old_safe == new_safe:
+		return "New profile name is the same as the current name."
+	if old_safe.to_lower() != new_safe.to_lower() and profile_exists(new_safe):
+		return "A profile named \"%s\" already exists." % new_safe
+	var abs_old := ProjectSettings.globalize_path(profile_path(old_safe))
+	var abs_new := ProjectSettings.globalize_path(profile_path(new_safe))
+	var err := DirAccess.rename_absolute(abs_old, abs_new)
+	if err != OK:
+		return "Could not rename profile (%s)." % error_string(err)
+	var cfg := ConfigFile.new()
+	if cfg.load(profile_path(new_safe)) == OK:
+		cfg.set_value("meta", "profile_name", new_safe)
+		cfg.save(profile_path(new_safe))
+	if active_profile_name == old_safe:
+		active_profile_name = new_safe
+		save_settings_quiet()
+	profiles_changed.emit()
+	return ""
+
+
+## Delete an existing profile file. Returns "" on success.
+func delete_profile(profile_name: String) -> String:
+	var safe := sanitize_profile_name(profile_name)
+	if safe.is_empty():
+		return "Invalid profile name."
+	var path := profile_path(safe)
+	if not FileAccess.file_exists(path):
+		return "Profile \"%s\" was not found." % safe
+	var abs_path := ProjectSettings.globalize_path(path)
+	var err := DirAccess.remove_absolute(abs_path)
+	if err != OK:
+		return "Could not delete profile \"%s\" (%s)." % [safe, error_string(err)]
+	if active_profile_name == safe:
+		active_profile_name = ""
+		save_settings_quiet()
+	profiles_changed.emit()
+	return ""

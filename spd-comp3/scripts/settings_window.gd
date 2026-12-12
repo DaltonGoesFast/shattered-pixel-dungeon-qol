@@ -466,6 +466,17 @@ var _earn_donors_col: ColorPickerButton
 var _earn_shadow: CheckBox
 var _earn_preview_pin: CheckBox
 
+var _profiles_list: ItemList
+var _profile_name_edit: LineEdit
+var _profile_active_label: Label
+var _profile_status_label: Label
+var _profile_load_btn: Button
+var _profile_update_btn: Button
+var _profile_rename_btn: Button
+var _profile_delete_btn: Button
+var _profile_delete_confirm: ConfirmationDialog
+var _profile_pending_delete: String = ""
+
 
 func _ready() -> void:
 	title = "SPD Companion — settings"
@@ -484,6 +495,8 @@ func _ready() -> void:
 		CompanionSettingsPollService.pushed.connect(func(_r: int) -> void: _refresh_remote_status())
 	if EarningsState != null and not EarningsState.state_changed.is_connected(_refresh_earnings_status):
 		EarningsState.state_changed.connect(_refresh_earnings_status)
+	if not CompanionConfig.profiles_changed.is_connected(_on_profiles_changed):
+		CompanionConfig.profiles_changed.connect(_on_profiles_changed)
 	_refresh_earnings_status()
 
 
@@ -553,6 +566,8 @@ func _build_ui() -> void:
 	_page_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(_page_host)
 	_pages.clear()
+
+	_build_profiles_page()
 
 	# --- Connection: live links to game + companion transport ---
 	var conn_sc := _make_scroll_vbox()
@@ -2941,6 +2956,7 @@ func _sync_from_config() -> void:
 
 	_sync_scene_gates_from_config()
 	_sync_vertical_from_config()
+	_refresh_profiles_list()
 
 	var path_l := _find_path_label()
 	if path_l:
@@ -4550,3 +4566,270 @@ func _on_delete_chrome_box(ed_index: int) -> void:
 	_rebuild_chrome_tabs()
 	if _ui_panels_nav_index >= 0:
 		_show_settings_page(_ui_panels_nav_index)
+
+
+func _build_profiles_page() -> void:
+	var profiles_sc := _make_scroll_vbox() as ScrollContainer
+	_add_settings_page("Profiles", profiles_sc)
+	var vb := profiles_sc.get_node("InnerVBox") as VBoxContainer
+
+	_add_section_header(profiles_sc, "Config profiles")
+	var note := _section_note()
+	note.text = (
+		"Save and load full companion config snapshots (layout, overlays, audio, OBS, connections, "
+		+ "vertical layout, and chrome boxes) as local .cfg files in user://profiles/. "
+		+ "Double-click a profile or click Load selected to apply it immediately."
+	)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(note)
+
+	_profile_active_label = Label.new()
+	vb.add_child(_profile_active_label)
+
+	_profiles_list = ItemList.new()
+	_profiles_list.custom_minimum_size = Vector2(0, 220)
+	_profiles_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_profiles_list.select_mode = ItemList.SELECT_SINGLE
+	_profiles_list.item_selected.connect(_on_profile_selected)
+	_profiles_list.item_activated.connect(_on_profile_item_activated)
+	vb.add_child(_profiles_list)
+
+	var sel_btns := HBoxContainer.new()
+	sel_btns.add_theme_constant_override("separation", 8)
+	_profile_load_btn = Button.new()
+	_profile_load_btn.text = "Load selected"
+	_profile_load_btn.pressed.connect(_on_profile_load_pressed)
+	_profile_update_btn = Button.new()
+	_profile_update_btn.text = "Update selected"
+	_profile_update_btn.tooltip_text = "Apply current F2 edits and overwrite the selected profile."
+	_profile_update_btn.pressed.connect(_on_profile_update_pressed)
+	_profile_rename_btn = Button.new()
+	_profile_rename_btn.text = "Rename selected"
+	_profile_rename_btn.tooltip_text = "Rename the selected profile to the name entered below."
+	_profile_rename_btn.pressed.connect(_on_profile_rename_pressed)
+	_profile_delete_btn = Button.new()
+	_profile_delete_btn.text = "Delete selected"
+	_profile_delete_btn.pressed.connect(_on_profile_delete_pressed)
+	sel_btns.add_child(_profile_load_btn)
+	sel_btns.add_child(_profile_update_btn)
+	sel_btns.add_child(_profile_rename_btn)
+	sel_btns.add_child(_profile_delete_btn)
+	vb.add_child(sel_btns)
+
+	_add_section_header(profiles_sc, "Save or manage")
+	_profile_name_edit = _line()
+	_profile_name_edit.placeholder_text = "e.g. main, muted, vertical-only"
+	vb.add_child(_form_row("Profile name", _profile_name_edit))
+
+	var mgmt_btns := HBoxContainer.new()
+	mgmt_btns.add_theme_constant_override("separation", 8)
+	var save_btn := Button.new()
+	save_btn.text = "Save current as profile"
+	save_btn.tooltip_text = "Apply current F2 edits and save them under the profile name above."
+	save_btn.pressed.connect(_on_profile_save_new_pressed)
+	var refresh_btn := Button.new()
+	refresh_btn.text = "Refresh"
+	refresh_btn.pressed.connect(func() -> void: _refresh_profiles_list())
+	var open_dir_btn := Button.new()
+	open_dir_btn.text = "Open profiles folder"
+	open_dir_btn.pressed.connect(_on_open_profiles_folder_pressed)
+	mgmt_btns.add_child(save_btn)
+	mgmt_btns.add_child(refresh_btn)
+	mgmt_btns.add_child(open_dir_btn)
+	vb.add_child(mgmt_btns)
+
+	_profile_status_label = _section_note()
+	_profile_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(_profile_status_label)
+
+	if _profile_delete_confirm == null:
+		_profile_delete_confirm = ConfirmationDialog.new()
+		_profile_delete_confirm.title = "Delete profile"
+		_profile_delete_confirm.ok_button_text = "Delete"
+		if "force_native" in _profile_delete_confirm:
+			_profile_delete_confirm.set("force_native", true)
+		_profile_delete_confirm.confirmed.connect(_on_profile_delete_confirmed)
+		add_child(_profile_delete_confirm)
+
+
+func _on_profiles_changed() -> void:
+	_refresh_profiles_list()
+
+
+func _selected_profile_name() -> String:
+	if _profiles_list == null:
+		return ""
+	var sel := _profiles_list.get_selected_items()
+	if sel.is_empty():
+		return ""
+	var idx: int = sel[0]
+	if idx < 0 or idx >= _profiles_list.item_count:
+		return ""
+	var meta: Variant = _profiles_list.get_item_metadata(idx)
+	if typeof(meta) == TYPE_STRING and not str(meta).is_empty():
+		return str(meta)
+	return _profiles_list.get_item_text(idx)
+
+
+func _refresh_profiles_list(select_name: String = "") -> void:
+	if _profiles_list == null:
+		return
+	var target_name := select_name
+	if target_name.is_empty():
+		target_name = _selected_profile_name()
+	if target_name.is_empty():
+		target_name = CompanionConfig.active_profile_name
+	var names: PackedStringArray = CompanionConfig.list_profiles()
+	_profiles_list.clear()
+	var selected_idx := -1
+	for i in range(names.size()):
+		var pname: String = names[i]
+		var label := pname
+		if not CompanionConfig.active_profile_name.is_empty() and pname == CompanionConfig.active_profile_name:
+			label = "%s (active)" % pname
+		_profiles_list.add_item(label)
+		_profiles_list.set_item_metadata(i, pname)
+		if not target_name.is_empty() and pname == target_name:
+			selected_idx = i
+	if selected_idx >= 0:
+		_profiles_list.select(selected_idx)
+	if _profile_active_label:
+		var active_txt := CompanionConfig.active_profile_name if not CompanionConfig.active_profile_name.is_empty() else "(none)"
+		_profile_active_label.text = "Active profile: %s" % active_txt
+	_update_profile_buttons()
+
+
+func _update_profile_buttons() -> void:
+	var has_sel := not _selected_profile_name().is_empty()
+	if _profile_load_btn:
+		_profile_load_btn.disabled = not has_sel
+	if _profile_update_btn:
+		_profile_update_btn.disabled = not has_sel
+	if _profile_rename_btn:
+		_profile_rename_btn.disabled = not has_sel
+	if _profile_delete_btn:
+		_profile_delete_btn.disabled = not has_sel
+
+
+func _on_profile_selected(_index: int) -> void:
+	var sel := _selected_profile_name()
+	if _profile_name_edit and not sel.is_empty():
+		_profile_name_edit.text = sel
+	_update_profile_buttons()
+
+
+func _on_profile_item_activated(_index: int) -> void:
+	_on_profile_load_pressed()
+
+
+func _on_profile_load_pressed() -> void:
+	var sel := _selected_profile_name()
+	if sel.is_empty():
+		if _profile_status_label:
+			_profile_status_label.text = "Select a profile to load."
+		return
+	var err := CompanionConfig.load_profile(sel)
+	if not err.is_empty():
+		if _profile_status_label:
+			_profile_status_label.text = err
+		return
+	_sync_from_config()
+	_refresh_profiles_list(sel)
+	if _profile_name_edit:
+		_profile_name_edit.text = sel
+	if _profile_status_label:
+		_profile_status_label.text = "Loaded profile \"%s\"." % sel
+
+
+func _on_profile_save_new_pressed() -> void:
+	var raw_name := _profile_name_edit.text if _profile_name_edit else ""
+	var safe := CompanionConfig.sanitize_profile_name(raw_name)
+	if safe.is_empty():
+		if _profile_status_label:
+			_profile_status_label.text = "Enter a valid profile name (letters, numbers, spaces, '-', '_')."
+		return
+	_on_apply_pressed()
+	var err := CompanionConfig.save_profile(safe)
+	if not err.is_empty():
+		if _profile_status_label:
+			_profile_status_label.text = err
+		return
+	_refresh_profiles_list(safe)
+	if _profile_name_edit:
+		_profile_name_edit.text = safe
+	if _profile_status_label:
+		_profile_status_label.text = "Saved profile \"%s\"." % safe
+
+
+func _on_profile_update_pressed() -> void:
+	var sel := _selected_profile_name()
+	if sel.is_empty():
+		if _profile_status_label:
+			_profile_status_label.text = "Select a profile to update."
+		return
+	_on_apply_pressed()
+	var err := CompanionConfig.save_profile(sel)
+	if not err.is_empty():
+		if _profile_status_label:
+			_profile_status_label.text = err
+		return
+	_refresh_profiles_list(sel)
+	if _profile_status_label:
+		_profile_status_label.text = "Updated profile \"%s\"." % sel
+
+
+func _on_profile_rename_pressed() -> void:
+	var sel := _selected_profile_name()
+	if sel.is_empty():
+		if _profile_status_label:
+			_profile_status_label.text = "Select a profile to rename."
+		return
+	var new_raw := _profile_name_edit.text if _profile_name_edit else ""
+	var err := CompanionConfig.rename_profile(sel, new_raw)
+	if not err.is_empty():
+		if _profile_status_label:
+			_profile_status_label.text = err
+		return
+	var new_safe := CompanionConfig.sanitize_profile_name(new_raw)
+	_refresh_profiles_list(new_safe)
+	if _profile_name_edit:
+		_profile_name_edit.text = new_safe
+	if _profile_status_label:
+		_profile_status_label.text = "Renamed \"%s\" to \"%s\"." % [sel, new_safe]
+
+
+func _on_profile_delete_pressed() -> void:
+	var sel := _selected_profile_name()
+	if sel.is_empty():
+		if _profile_status_label:
+			_profile_status_label.text = "Select a profile to delete."
+		return
+	_profile_pending_delete = sel
+	if _profile_delete_confirm:
+		_profile_delete_confirm.dialog_text = "Delete profile \"%s\"? This cannot be undone." % sel
+		_profile_delete_confirm.popup_centered()
+
+
+func _on_profile_delete_confirmed() -> void:
+	var target := _profile_pending_delete
+	_profile_pending_delete = ""
+	if target.is_empty():
+		return
+	var err := CompanionConfig.delete_profile(target)
+	if not err.is_empty():
+		if _profile_status_label:
+			_profile_status_label.text = err
+		return
+	_refresh_profiles_list()
+	if _profile_status_label:
+		_profile_status_label.text = "Deleted profile \"%s\"." % target
+
+
+func _on_open_profiles_folder_pressed() -> void:
+	var err := CompanionConfig.ensure_profiles_dir()
+	if err != OK:
+		if _profile_status_label:
+			_profile_status_label.text = "Could not open profiles folder (%s)." % error_string(err)
+		return
+	var abs_dir := ProjectSettings.globalize_path(CompanionConfig.PROFILES_DIR)
+	OS.shell_open(abs_dir)
