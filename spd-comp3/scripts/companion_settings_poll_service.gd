@@ -66,7 +66,7 @@ func _on_profile_loaded(_profile_name: String) -> void:
 	if last_server_revision > 0:
 		CompanionConfig.remote_settings_applied_revision = last_server_revision
 	_apply_poll_timer()
-	if CompanionConfig.remote_settings_enabled:
+	if CompanionConfig.remote_settings_push_on_save and CompanionConfig.remote_settings_enabled:
 		push_now()
 
 

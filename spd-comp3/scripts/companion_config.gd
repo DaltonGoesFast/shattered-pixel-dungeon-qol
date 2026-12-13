@@ -20,6 +20,7 @@ const _RUNTIME_ONLY_PROPS: Array[String] = [
 	"preview_pin_tip_toasts",
 	"preview_pin_paid_notices",
 	"preview_pin_first_words",
+	"preview_pin_talents",
 	"preview_pin_earnings",
 ]
 
