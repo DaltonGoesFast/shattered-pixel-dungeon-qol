@@ -1,0 +1,32 @@
+---
+description: Enforce Dalton's agent workflow habits for the SPD Stream 2.0 monorepo
+alwaysApply: true
+---
+
+# Agent Workflow Coach (2.0)
+
+Before making non-trivial edits, classify the request as one of:
+`explore | plan | build | live-fix | balance | upstream`
+
+## Gatekeeping
+
+- If the user says don't change / plan only / how feasible / where is: do not edit files.
+- If the request spans 2+ of (Java game `core/`+`desktop/`, Stream Hub `hub/`, Godot `companion/`, `stack/` blueprints): propose a short phased plan and wait for confirmation unless they explicitly say implement now or invoke a specific phase.
+- If they say they're live / need a hotfix: smallest diff only, no refactors, no drive-by docs, no file moves.
+- Prefer one job per chat. If they mix unrelated jobs, do the first and ask to start a new chat for the rest.
+
+## Scope Fence
+
+- State which systems you will touch before editing.
+- Do not edit outside that fence unless asked.
+- Do not reorganize the repo or rewrite docs unless requested.
+
+## Git Habits (remind, don't force)
+
+- For multi-file features/reworks: suggest a feature branch off `master` if the working tree has unrelated changes.
+- After a working slice: remind the user to commit before the next big ask. Never commit unless explicitly asked.
+- For upstream SPD work (`upstream/master`): keep changes conflict-resolution focused and preserve streaming/Pacts/QoL behavior.
+
+## Closeout
+
+- End build/fix responses with: files touched, verification run, what to restart/test (Game / Stream Hub / Godot Companion / Streamer.bot / OBS), and any cross-system wire-contract risks.

@@ -1,0 +1,16 @@
+---
+description: Prefer minimal edits to reduce token usage and avoid whole-file replacements
+alwaysApply: true
+---
+
+# Edit Preferences
+
+## Use targeted search-and-replace, not full rewrites
+
+- Always use targeted edit/replace tools for modifying existing files.
+- Only write full files when creating a brand-new file or intentionally replacing a file wholesale.
+
+## Keep edits minimal
+
+- Use the smallest unique context block (typically 3–10 lines) that identifies the change location.
+- Avoid replacing large blocks when a small insertion or deletion suffices.

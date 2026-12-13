@@ -1,161 +1,70 @@
-# Built application files
-*.apk
-*.aab
+# ==============================================================================
+# SPD Stream Ecosystem 2.0 — .gitignore
+# ==============================================================================
 
-# Files for the Dalvik VM
-*.dex
+# --- Runtime & Portable Rig (NEVER commit live state, DBs, secrets, or binaries) ---
+runtime/
 
-# Java class files
-*.class
-
-# Gradle build files
-.gradle/
-build/
-release/
-core/bin/
-
-# JVM crash dumps
-hs_err_pid*.log
-replay_pid*.log
-
-# Local configuration file (sdk path, etc)
-local.properties
-
-# Android release signing (never commit)
+# --- Secrets & Local Credentials (NEVER commit) ---
+*.env
+!*.env.example
+**/secrets.env
+**/secrets.local.json
 android/keystore.properties
 android/*.jks
 android/*.keystore
 *.jks
+*.keystore
 
-# Local snapshot trees (can break git on Windows path length)
-backup-working-*/
-backup-before-*/
-
-#intellij project files
+# --- Java / Gradle / Android / SPD ---
+*.apk
+*.aab
+*.dex
+*.class
+.gradle/
+build/
+release/
+core/bin/
+local.properties
+hs_err_pid*.log
+replay_pid*.log
 *.iml
-*.idea
+*.idea/
 
-# Cursor IDE
-.cursor/
+# --- Python (Stream Hub & VOD tools) ---
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.coverage
+htmlcov/
 
-# OS junk
+# --- Godot Companion (companion/) — commit project + assets; ignore cache & exports ---
+companion/.godot/
+companion/build/
+companion/.mono/
+companion/**/*.exe
+companion/**/*.pck
+companion/**/*.tmp
+
+# --- IDE / Editor (keep tracked .cursor/rules/ and .agents/rules/) ---
+.cursor/*
+!.cursor/rules/
+
+# --- OS, Scratch, & Editor Junk ---
 .DS_Store
 Thumbs.db
 desktop.ini
 *.lnk
-
-# Scratch / local-only assets
-temp_banners.png
-temp_*.png
-*.reapeaks
-
-# Local API secrets (never commit)
-**/secrets.local.json
-Lastest UI/secrets.local.json
-
-# Lastest UI generated/runtime
-Lastest UI/telemetry_logs/
-__pycache__/
-*.pyc
-Lastest UI/**/My-Nice-Script_*.cmd
-Lastest UI/game_summary.txt
-Lastest UI/game_summary.json
-Lastest UI/last_seed.txt
-Lastest UI/viewer_points.txt
-Lastest UI/viewer_points.txt.lock
-Lastest UI/viewer_points_undo.txt
-Lastest UI/viewer_points_undo_meta.json
-Lastest UI/companion_settings_remote.json
-Lastest UI/companion_settings_previous.json
-Lastest UI/companion_settings_heartbeat.json
-Lastest UI/companion_paid_notice_udp.json
-Lastest UI/hero_inspection.txt
-Lastest UI/config.txt
-Lastest UI/config.json
-Lastest UI/double_points_end.txt
-Lastest UI/double_points_countdown.txt
-Lastest UI/spawn_result.txt
-Lastest UI/donation_result.txt
-Lastest UI/superchat_debug.txt
-Lastest UI/superchat_debug.log
-Lastest UI/spend_disabled.txt
-Lastest UI/streamer_chat_score.json
-Lastest UI/streamer_chat_score.txt
-Lastest UI/nine_challenge_deaths.json
-Lastest UI/monthly_earnings.json
-Lastest UI/streamer_debug_result.txt
-Lastest UI/__pycache__/
-Lastest UI/*.log
-Lastest UI/*.zip
-Lastest UI/old_*.txt
-Lastest UI/streamdeck_free_duration.txt
-Lastest UI/assigned_role.txt
-Lastest UI/assigned_role.txt.bak
-Lastest UI/helper_hurter_counter.txt
-Lastest UI/switch_side_last.txt
-Lastest UI/switch_success_cooldown.json
-Lastest UI/session_state.json
-Lastest UI/linked_clients.json
-Lastest UI/free_until.json
-Lastest UI/spend_actions.jsonl
-Lastest UI/chat_command_audit.jsonl
-Lastest UI/chat_command_body.json
-Lastest UI/chat_command_body_*.json
-Lastest UI/summon_march_queue.jsonl
-Lastest UI/summon_session_counts.json
-Lastest UI/top_summoner.txt
-Lastest UI/heat_leader.txt
-Lastest UI/bestiary_state.json
-Lastest UI/death_cost_state.json
-Lastest UI/death_cost_display.txt
-Lastest UI/hero_name_pot.json
-Lastest UI/hero_name_winners.json
-Lastest UI/hero_name_pending.json
-Lastest UI/hero_name_poll_state.json
-Lastest UI/hero_name_winner.txt
-Lastest UI/hero_name_poll_result_body.json
-Lastest UI/hero_name_poll_result_body_*.json
-Lastest UI/hero_name_apply_body.json
-Lastest UI/streamdeck_cost_free_last_error.txt
-Lastest UI/totalsummons.txt
-Lastest UI/totalfard.txt
-Lastest UI/spend_command.lock
-Lastest UI/spawn_result_last.txt
-Lastest UI/points_balance_result.txt
-Lastest UI/passive_earn_batch.json
-Lastest UI/*_body.json
-Lastest UI/viewer_points.txt.bak*
-Lastest UI/*.bak
-Lastest UI/*.bak-*
-Lastest UI/viewerpoints/
-Lastest UI/junk/
-Lastest UI/streamerbot/README-backup.md
-
-# Paint.NET / editor working copies (keep .png assets)
 *.pdn
-
-# Godot companion (spd-comp3/) — commit project + assets; ignore editor cache & exports
-spd-comp3/.godot/
-spd-comp3/build/
-spd-comp3/**/*.exe
-spd-comp3/**/*.pck
-spd-comp3/**/*.tmp
-spd-comp3/.mono/
-
-# Lastest UI backups
-Lastest UI/backup/
-Lastest UI/backup_20251201/
-
-# Gameplay training export dumps (Documents path is outside repo; ignore local copies too)
+*.reapeaks
+temp_*.png
+backup-working-*/
+backup-before-*/
 training_exports/
-
-# Copied game save data (if present)
-Lastest UI/Shattered Pixel Dungeon/
-
-# Local-only docs notes
-docs/points-command-ideas.md
-
-# Machine-local tooling (not project source)
-Streamerbot POST REWORK/
-Streamerbot POST REWORK.7z
-OBS Exports/

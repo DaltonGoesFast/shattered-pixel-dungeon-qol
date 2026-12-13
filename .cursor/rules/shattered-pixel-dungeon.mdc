@@ -1,0 +1,28 @@
+---
+description: Shattered Pixel Dungeon Java mod project conventions
+globs: "**/*.java"
+alwaysApply: false
+---
+
+# Shattered Pixel Dungeon Mod (Java)
+
+## Project Structure
+
+- `core/` — Main game logic, assets, messages, Play Along, streaming command handlers
+- `SPD-classes/` — Upstream libGDX/SPD base classes (avoid editing to keep `upstream` merges clean)
+- `desktop/` — Desktop launcher, `StreamingServer.java` (`:5001`), `StreamingBootstrapper.java`
+- `android/` — Android build
+
+## Key Files for Common Changes
+
+- **Settings**: `SPDSettings.java` (keys + get/set), `WndSettings.java` (UI), `windows.properties` (strings)
+- **UI components**: `core/.../ui/`
+- **Actors/mobs**: `core/.../actors/`
+- **Streaming WS**: `desktop/.../StreamingServer.java` and `core/.../desktop/StreamingCommandHandler.java`
+
+## Conventions
+
+- Follow existing SPD style: package `com.shatteredpixel.shatteredpixeldungeon.*`
+- Add new settings via `SPDSettings` + `WndSettings` + `windows.properties`
+- Use `Messages.get()` for user-facing text; add keys to `*.properties` in `core/src/main/assets/messages/`
+- Every Game WS command handled by `StreamingServer.java` must honor and echo `request_id` per `docs/WIRE_CONTRACT.md`
