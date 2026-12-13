@@ -305,10 +305,19 @@ func _apply_chrome() -> void:
 	if _panel == null:
 		return
 	var sb: StyleBoxTexture = _SpdUi.chrome_style(
-		CompanionConfig.alert_chrome_style, CompanionConfig.alert_chrome_scale
+		CompanionConfig.alert_chrome_style,
+		CompanionConfig.alert_chrome_scale,
+		CompanionConfig.alert_chrome_color,
+		CompanionConfig.alert_chrome_orientation,
+		CompanionConfig.alert_chrome_opacity
 	)
 	if sb == null or sb.texture == null:
-		sb = _SpdUi.chrome_style_toast(CompanionConfig.alert_chrome_scale)
+		sb = _SpdUi.chrome_style_toast(
+			CompanionConfig.alert_chrome_scale,
+			CompanionConfig.alert_chrome_color,
+			CompanionConfig.alert_chrome_orientation,
+			CompanionConfig.alert_chrome_opacity
+		)
 	_panel.add_theme_stylebox_override("panel", sb)
 
 

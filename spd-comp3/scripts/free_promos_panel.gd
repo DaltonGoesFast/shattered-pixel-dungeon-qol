@@ -89,7 +89,11 @@ func _apply_chrome() -> void:
 	add_theme_stylebox_override(
 		"panel",
 		_SpdUi.chrome_style(
-			CompanionConfig.free_promos_chrome_style, CompanionConfig.free_promos_chrome_scale
+			CompanionConfig.free_promos_chrome_style,
+			CompanionConfig.free_promos_chrome_scale,
+			CompanionConfig.free_promos_chrome_color,
+			CompanionConfig.free_promos_chrome_orientation,
+			CompanionConfig.free_promos_chrome_opacity
 		)
 	)
 

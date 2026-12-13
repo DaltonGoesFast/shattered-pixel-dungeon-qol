@@ -22,6 +22,7 @@ var _banner_label: Label
 var _banner_tween: Tween
 
 var _last_payload: Dictionary = {}
+var _panel_inset_h_px: int = 0
 
 
 func _ready() -> void:
@@ -70,14 +71,13 @@ func _build() -> void:
 	_panel = PanelContainer.new()
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.clip_contents = true
-	_panel.add_theme_stylebox_override(
-		"panel", _SpdUi.chrome_style_window(CompanionConfig.bestiary_chrome_scale)
-	)
+	var chrome_sb := _bestiary_chrome_style()
+	_panel.add_theme_stylebox_override("panel", chrome_sb)
 	add_child(_panel)
 
 	var margin := MarginContainer.new()
 	_panel_margin = margin
-	_apply_panel_padding()
+	_apply_panel_padding(chrome_sb)
 	_panel.add_child(margin)
 
 	var vbox := VBoxContainer.new()
@@ -223,20 +223,38 @@ func _panel_layout_width() -> float:
 	return maxf(48.0, zone_w / hud_s)
 
 
-func _apply_panel_padding() -> void:
+func _apply_panel_padding(chrome_sb: StyleBoxTexture = null) -> void:
 	var pad := clampi(CompanionConfig.bestiary_panel_pad_px, 0, 64)
+	var ml := maxi(pad, int(ceil(chrome_sb.texture_margin_left))) if chrome_sb else pad
+	var mr := maxi(pad, int(ceil(chrome_sb.texture_margin_right))) if chrome_sb else pad
+	var mt := maxi(pad, int(ceil(chrome_sb.texture_margin_top))) if chrome_sb else pad
+	var mb := maxi(pad, int(ceil(chrome_sb.texture_margin_bottom))) if chrome_sb else pad
+	_panel_inset_h_px = ml + mr
 	if _panel_margin:
-		_panel_margin.add_theme_constant_override("margin_left", pad)
-		_panel_margin.add_theme_constant_override("margin_right", pad)
-		_panel_margin.add_theme_constant_override("margin_top", pad)
-		_panel_margin.add_theme_constant_override("margin_bottom", pad)
+		_panel_margin.add_theme_constant_override("margin_left", ml)
+		_panel_margin.add_theme_constant_override("margin_right", mr)
+		_panel_margin.add_theme_constant_override("margin_top", mt)
+		_panel_margin.add_theme_constant_override("margin_bottom", mb)
 	if _main_vbox:
 		_main_vbox.add_theme_constant_override("separation", 2 if pad <= 4 else 4)
 
 
 func _bestiary_chrome_style() -> StyleBoxTexture:
 	## Border thickens with chrome scale; padding comes from MarginContainer only.
-	var sb := _SpdUi.chrome_style_window(CompanionConfig.bestiary_chrome_scale)
+	var sb := _SpdUi.chrome_style(
+		CompanionConfig.bestiary_chrome_style,
+		CompanionConfig.bestiary_chrome_scale,
+		CompanionConfig.bestiary_chrome_color,
+		CompanionConfig.bestiary_chrome_orientation,
+		CompanionConfig.bestiary_chrome_opacity
+	)
+	if sb == null or sb.texture == null:
+		sb = _SpdUi.chrome_style_window(
+			CompanionConfig.bestiary_chrome_scale,
+			CompanionConfig.bestiary_chrome_color,
+			CompanionConfig.bestiary_chrome_orientation,
+			CompanionConfig.bestiary_chrome_opacity
+		)
 	sb.content_margin_left = 0
 	sb.content_margin_right = 0
 	sb.content_margin_top = 0
@@ -289,7 +307,8 @@ func _sync_bar_holder_min_size() -> void:
 	if _bar_holder == null:
 		return
 	var draw_sz := _bar_draw_size(0.0)
-	var inner_w := maxf(draw_sz.x, _content_width() - 24.0)
+	var inset := maxf(24.0, float(_panel_inset_h_px) + 8.0)
+	var inner_w := maxf(draw_sz.x, _content_width() - inset)
 	var h := draw_sz.y
 	if CompanionConfig.bestiary_xp_text_over_bar and CompanionConfig.bestiary_show_xp_text:
 		h = maxf(h, float(_xp_text_font_size() + 6))
@@ -322,7 +341,8 @@ func _layout_exp_bar(_unused: Variant = null) -> void:
 		return
 	var holder_w := _bar_holder.size.x
 	if holder_w < 1.0:
-		holder_w = maxf(64.0, _content_width() - 24.0)
+		var inset := maxf(24.0, float(_panel_inset_h_px) + 8.0)
+		holder_w = maxf(64.0, _content_width() - inset)
 	var draw_sz := _bar_draw_size(holder_w)
 	var bar_w := draw_sz.x
 	var bar_h := draw_sz.y
@@ -430,14 +450,16 @@ func _apply_layout() -> void:
 	CompanionConfig.apply_bestiary_zone_layout(self, canvas)
 	var hud_s := clampf(CompanionConfig.bestiary_hud_scale, 0.5, 4.0)
 	var panel_w := _panel_layout_width()
-	_apply_panel_padding()
+	var chrome_sb: StyleBoxTexture = null
 	if _panel:
 		# Width tracks zone; scale grows visual size. Height hugs content (then zone refit).
 		_panel.custom_minimum_size = Vector2(panel_w, 0)
 		_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		_panel.scale = Vector2(hud_s, hud_s)
-		_panel.add_theme_stylebox_override("panel", _bestiary_chrome_style())
+		chrome_sb = _bestiary_chrome_style()
+		_panel.add_theme_stylebox_override("panel", chrome_sb)
+	_apply_panel_padding(chrome_sb)
 	_sync_bar_holder_min_size()
 	_refresh_fonts()
 	_apply_xp_text_placement()
@@ -582,7 +604,8 @@ func _rebuild_hall(payload: Dictionary) -> void:
 	var hfs := _hall_font_size()
 	var icon_side := maxi(14, hfs)
 	var panel_w := _content_width()
-	var slot_budget := maxf(48.0, (panel_w - 24.0) / 5.0)
+	var inset := maxf(24.0, float(_panel_inset_h_px) + 8.0)
+	var slot_budget := maxf(48.0, (panel_w - inset) / 5.0)
 	var i := 0
 	for entry in entries:
 		if typeof(entry) != TYPE_DICTIONARY:

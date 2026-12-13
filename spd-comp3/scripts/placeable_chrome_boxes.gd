@@ -152,7 +152,11 @@ func _style_label(
 
 func _style_for_entry(d: Dictionary) -> StyleBoxTexture:
 	return _SpdUi.chrome_style(
-		str(d.get("style", "window")), float(d.get("chrome_scale", 1.0))
+		str(d.get("style", "window")),
+		float(d.get("chrome_scale", 1.0)),
+		d.get("chrome_color", Color.WHITE) as Color,
+		str(d.get("chrome_orientation", "normal")),
+		float(d.get("chrome_opacity", 1.0))
 	)
 
 
