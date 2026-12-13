@@ -1398,9 +1398,14 @@ func load_settings() -> void:
 	talents_padding_v_px = clampi(
 		int(cfg.get_value("ui", "talents_padding_v_px", talents_padding_v_px)), 0, 64
 	)
-	talents_chrome_style = _SpdUiArt.normalize_chrome_style_id(
-		str(cfg.get_value("ui", "talents_chrome_style", talents_chrome_style))
-	)
+	var raw_talents_chrome := str(
+		cfg.get_value("ui", "talents_chrome_style", talents_chrome_style)
+	).strip_edges()
+	# Empty means no frame. Normalizing it would turn the default into a grey window.
+	if raw_talents_chrome.is_empty():
+		talents_chrome_style = ""
+	else:
+		talents_chrome_style = _SpdUiArt.normalize_chrome_style_id(raw_talents_chrome)
 	talents_chrome_scale = clampf(
 		float(cfg.get_value("ui", "talents_chrome_scale", talents_chrome_scale)), 0.5, 4.0
 	)

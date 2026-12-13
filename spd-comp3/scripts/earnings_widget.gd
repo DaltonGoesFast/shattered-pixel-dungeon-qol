@@ -25,6 +25,8 @@ var _breakdown_label: Label
 var _donors_box: VBoxContainer
 
 var _current_fraction: float = 0.0
+## Horizontal chrome+padding inset used to keep the progress bar inside the frame.
+var _chrome_inset_h_px: int = 0
 
 
 func _ready() -> void:
@@ -188,6 +190,7 @@ func _apply_style() -> void:
 	var sep := clampi(CompanionConfig.earnings_line_separation_px, 0, 48)
 	var ml := maxi(pad_h, int(ceil(sb.texture_margin_left))) if sb else pad_h
 	var mr := maxi(pad_h, int(ceil(sb.texture_margin_right))) if sb else pad_h
+	_chrome_inset_h_px = ml + mr
 	var mt := maxi(pad_v, int(ceil(sb.texture_margin_top))) if sb else pad_v
 	var mb := maxi(pad_v, int(ceil(sb.texture_margin_bottom))) if sb else pad_v
 	if _margin:
@@ -466,6 +469,13 @@ func _add_platform_icon(row: HBoxContainer, platform: String, font_px: int) -> v
 	row.add_child(icon)
 
 
+func _bar_inner_width() -> float:
+	var inset := float(_chrome_inset_h_px)
+	if inset <= 0.0:
+		inset = float(clampi(CompanionConfig.earnings_padding_h_px, 0, 64) * 2)
+	return maxf(48.0, _panel_layout_width() - inset - 16.0)
+
+
 func _panel_layout_width() -> float:
 	var L := CompanionConfig.layout_data_for(self)
 	var zone_w := float(maxi(L.earnings_zone_width_px, 64))
@@ -480,7 +490,7 @@ func _sync_bar_holder_min_size() -> void:
 	var h := bar_h
 	if CompanionConfig.earnings_goal_text_over_bar and CompanionConfig.earnings_show_goal_text:
 		h = maxf(h, float(_snap_font_size(CompanionConfig.earnings_goal_font_size_px) + 6))
-	var inner_w := maxf(48.0, _panel_layout_width() - float(clampi(CompanionConfig.earnings_padding_h_px, 0, 64) * 2) - 16.0)
+	var inner_w := _bar_inner_width()
 	_bar_holder.custom_minimum_size = Vector2(inner_w, h)
 
 
@@ -489,7 +499,7 @@ func _layout_progress_bar(_unused: Variant = null) -> void:
 		return
 	var holder_w := _bar_holder.size.x
 	if holder_w < 2.0:
-		holder_w = maxf(48.0, _panel_layout_width() - float(clampi(CompanionConfig.earnings_padding_h_px, 0, 64) * 2) - 16.0)
+		holder_w = _bar_inner_width()
 	var bar_h := float(clampi(CompanionConfig.earnings_bar_height_px, 4, 64))
 	var holder_h := maxf(bar_h, _bar_holder.size.y)
 	if CompanionConfig.earnings_goal_text_over_bar and CompanionConfig.earnings_show_goal_text:

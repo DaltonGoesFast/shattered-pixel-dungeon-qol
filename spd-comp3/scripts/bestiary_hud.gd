@@ -604,7 +604,8 @@ func _rebuild_hall(payload: Dictionary) -> void:
 	var hfs := _hall_font_size()
 	var icon_side := maxi(14, hfs)
 	var panel_w := _content_width()
-	var slot_budget := maxf(48.0, (panel_w - 24.0) / 5.0)
+	var inset := maxf(24.0, float(_panel_inset_h_px) + 8.0)
+	var slot_budget := maxf(48.0, (panel_w - inset) / 5.0)
 	var i := 0
 	for entry in entries:
 		if typeof(entry) != TYPE_DICTIONARY:

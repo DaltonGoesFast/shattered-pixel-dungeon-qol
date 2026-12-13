@@ -2684,6 +2684,27 @@ func _selected_chrome_orientation(ob: OptionButton) -> String:
 	return "normal"
 
 
+## Empty talents chrome is frameless. The style list has no empty entry, so show Blank.
+func _talents_chrome_dropdown_index(style_id: String) -> int:
+	if style_id.strip_edges().is_empty():
+		return _SpdUiArt.chrome_style_id_index("blank")
+	return _SpdUiArt.chrome_style_id_index(style_id)
+
+
+## Keep a stored empty talents style empty while the dropdown is still on Blank.
+func _selected_talents_chrome_style() -> String:
+	if (
+		_talents_chrome_style == null
+		or _talents_chrome_style.selected < 0
+		or _talents_chrome_style.selected >= _SpdUiArt.CHROME_STYLE_IDS.size()
+	):
+		return CompanionConfig.talents_chrome_style
+	var style_id: String = _SpdUiArt.CHROME_STYLE_IDS[_talents_chrome_style.selected]
+	if style_id == "blank" and CompanionConfig.talents_chrome_style.strip_edges().is_empty():
+		return ""
+	return style_id
+
+
 func _find_path_label() -> Label:
 	var m: MarginContainer = get_node_or_null("MarginRoot") as MarginContainer
 	if m == null:
@@ -2754,7 +2775,7 @@ func _sync_from_config() -> void:
 	_talents_pad_h.value = CompanionConfig.talents_padding_h_px
 	_talents_pad_v.value = CompanionConfig.talents_padding_v_px
 	_talents_chrome_style.select(
-		_SpdUiArt.chrome_style_id_index(CompanionConfig.talents_chrome_style)
+		_talents_chrome_dropdown_index(CompanionConfig.talents_chrome_style)
 	)
 	_talents_chrome_scale.value = CompanionConfig.talents_chrome_scale
 	_talents_chrome_color.color = _rgb_only(CompanionConfig.talents_chrome_color)
@@ -3439,13 +3460,7 @@ func _on_apply_pressed() -> void:
 	CompanionConfig.talents_v_separation = clampi(int(_talents_v_sep.value), 0, 32)
 	CompanionConfig.talents_padding_h_px = clampi(int(_talents_pad_h.value), 0, 64)
 	CompanionConfig.talents_padding_v_px = clampi(int(_talents_pad_v.value), 0, 64)
-	if (
-		_talents_chrome_style.selected >= 0
-		and _talents_chrome_style.selected < _SpdUiArt.CHROME_STYLE_IDS.size()
-	):
-		CompanionConfig.talents_chrome_style = (
-			_SpdUiArt.CHROME_STYLE_IDS[_talents_chrome_style.selected]
-		)
+	CompanionConfig.talents_chrome_style = _selected_talents_chrome_style()
 	CompanionConfig.talents_chrome_scale = clampf(
 		float(_talents_chrome_scale.value), 0.5, 4.0
 	)
@@ -4395,13 +4410,7 @@ func _apply_talents_preview_values() -> void:
 	CompanionConfig.talents_v_separation = clampi(int(_talents_v_sep.value), 0, 32)
 	CompanionConfig.talents_padding_h_px = clampi(int(_talents_pad_h.value), 0, 64)
 	CompanionConfig.talents_padding_v_px = clampi(int(_talents_pad_v.value), 0, 64)
-	if (
-		_talents_chrome_style.selected >= 0
-		and _talents_chrome_style.selected < _SpdUiArt.CHROME_STYLE_IDS.size()
-	):
-		CompanionConfig.talents_chrome_style = (
-			_SpdUiArt.CHROME_STYLE_IDS[_talents_chrome_style.selected]
-		)
+	CompanionConfig.talents_chrome_style = _selected_talents_chrome_style()
 	CompanionConfig.talents_chrome_scale = clampf(float(_talents_chrome_scale.value), 0.5, 4.0)
 	CompanionConfig.talents_chrome_color = _rgb_only(_talents_chrome_color.color)
 	CompanionConfig.talents_chrome_orientation = _selected_chrome_orientation(

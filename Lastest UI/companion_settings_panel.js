@@ -12,6 +12,20 @@
     'starting_soon',
     'earnings',
   ];
+  // Match UiLayoutData.default_scene_show(). Missing keys must not all flip on.
+  const SCENE_GATE_DEFAULTS = {
+    title: { pause: true, main: false, other: false },
+    live_water: { pause: false, main: true, other: true },
+    id_overlay: { pause: false, main: true, other: true },
+    bestiary: { pause: false, main: true, other: true },
+    talents: { pause: false, main: true, other: true },
+  };
+  const SCENE_GATE_ALL_ON = { pause: true, main: true, other: true };
+
+  function defaultSceneGate(key) {
+    const src = SCENE_GATE_DEFAULTS[key] || SCENE_GATE_ALL_ON;
+    return { pause: src.pause, main: src.main, other: src.other };
+  }
   const CHROME_STYLES = [
     ['window', 'Window (grey)'], ['window_silver', 'Window (silver)'], ['toast', 'Toast'],
     ['toast_tr', 'Toast (transparent)'], ['toast_tr_heavy', 'Toast (transparent heavy)'],
@@ -725,7 +739,8 @@
       el.value = colorToHex(v, '#ffffff');
     } else if (f.type === 'chrome' || f.type === 'chrome_orientation' || f.type === 'select') {
       if (f.type === 'chrome' && v === '') {
-        el.value = 'blank';
+        // Only talents uses an empty style for "no frame". Other panels mean window.
+        el.value = f.path === 'ui.talents_chrome_style' ? 'blank' : 'window';
       } else {
         el.value = v != null ? String(v) : (el.options[0]?.value || '');
       }
@@ -764,7 +779,7 @@
     host.innerHTML = '';
     const ss = sceneShow && typeof sceneShow === 'object' ? sceneShow : {};
     SCENE_KEYS.forEach((key) => {
-      const e = ss[key] || { pause: true, main: true, other: true };
+      const e = ss[key] || defaultSceneGate(key);
       const row = document.createElement('div');
       row.className = 'row companion-gate-row';
       row.dataset.sgKey = key;
