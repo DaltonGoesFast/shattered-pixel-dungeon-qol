@@ -1,4 +1,7 @@
-# Run Pacts (Modifiers)
+# Run Pacts (Modifiers) — Design Spec
+
+> [!NOTE]
+> **Design / Archival Spec:** This document is the internal design specification for the Java mod's Run Pacts (`Modifiers`). For player-facing Pact summaries and QoL toggles, see [mod-changes.md](mod-changes.md). For 2.0 streaming architecture, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 **This doc is the design spec, not a ship log.** Per-pact badges answer “are the rules decided?” They do **not** mean the pact is in the game.
 

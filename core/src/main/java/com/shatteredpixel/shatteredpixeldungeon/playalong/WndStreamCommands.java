@@ -107,7 +107,7 @@ import java.util.Map;
 
 /**
  * Interactive Stream Command Deck + Play Along Roster window.
- * Works from Title Screen, solo runs, Play Along runs, and Spirit Cam whenever Dalton is live.
+ * Works from Title Screen, solo runs, Play Along runs, and Spirit Cam whenever the stream host is live.
  */
 public class WndStreamCommands extends WndTabbed {
 
@@ -116,7 +116,7 @@ public class WndStreamCommands extends WndTabbed {
 	public static final int TAB_HELP = 2;
 	public static final int TAB_COMMUNITY = 3;
 	public static final int TAB_ROSTER = 4;
-	/** Shatter deck: first tab (non-dalton rooms only). */
+	/** Shatter deck: first tab (community rooms only). */
 	public static final int TAB_SHATTER = 0;
 
 	public static final int MODE_STREAM = 0;
@@ -243,9 +243,9 @@ public class WndStreamCommands extends WndTabbed {
 	private int currentTab;
 	private int winHeight;
 	private float listTop;
-	/** Community / non-dalton sessions: roster list only, no stream deck tabs. */
+	/** Community / non-stream sessions: roster list only, no stream deck tabs. */
 	private final boolean rosterOnly;
-	/** Non-dalton Shatter Commands deck (Shatter + Roster). */
+	/** Community Shatter Commands deck (Shatter + Roster). */
 	private final boolean shatterDeck;
 	private final int deckMode;
 
@@ -411,7 +411,7 @@ public class WndStreamCommands extends WndTabbed {
 	private void refreshEconomy(boolean showSpinStatus) {
 		if (isWindowDestroyed() || fetchingEconomy) return;
 		if (!PlayAlongService.streamFeaturesVisible()) {
-			statusText = "Stream features only on Dalton's room.";
+			statusText = "Stream features only in the reserved stream room.";
 			statusColor = 0xAAAAAA;
 			if (showSpinStatus) rebuildAllPreservingScroll();
 			return;
@@ -582,7 +582,7 @@ public class WndStreamCommands extends WndTabbed {
 		py = Math.max(title.bottom(), btnRefresh.bottom()) + 2;
 
 		if (eco == null) {
-			RenderedTextBlock loading = PixelScene.renderTextBlock("Connecting to Dalton's stream...", 6);
+			RenderedTextBlock loading = PixelScene.renderTextBlock("Connecting to stream...", 6);
 			loading.hardlight(0xCCCCCC);
 			loading.maxWidth(WIDTH);
 			loading.setPos(0, py);
@@ -660,7 +660,8 @@ public class WndStreamCommands extends WndTabbed {
 			headerGroup.add(banner);
 			py = banner.bottom() + 2;
 		} else if (eco != null && !eco.inDungeon) {
-			RenderedTextBlock banner = PixelScene.renderTextBlock("Dalton in menu (dungeon cmds paused)", 6);
+			RenderedTextBlock banner = PixelScene.renderTextBlock(
+					PlayAlongService.sessionHostLabel() + " in menu (dungeon cmds paused)", 6);
 			banner.hardlight(0xFFCC44);
 			banner.maxWidth(WIDTH);
 			banner.setPos(0, py);
@@ -1157,7 +1158,7 @@ public class WndStreamCommands extends WndTabbed {
 				String soloTxt = rosterOnly
 						? "No Play Along session is active."
 						: ((eco != null && eco.inDungeon)
-						? ("Dalton is in a solo stream run on Depth " + eco.hostDepth + ".")
+						? (PlayAlongService.sessionHostLabel() + " is in a solo stream run on Depth " + eco.hostDepth + ".")
 						: "No Play Along ghost race is currently active.");
 				RenderedTextBlock note = PixelScene.renderTextBlock(soloTxt, 6);
 				note.hardlight(0xCCCCCC);

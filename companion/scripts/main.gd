@@ -53,7 +53,6 @@ func _ready() -> void:
 	CompanionConfig.settings_loaded.connect(_apply_window_transparency)
 	CompanionConfig.settings_saved.connect(_apply_window_transparency)
 	CompanionConfig.load_settings()
-	StreamerBotUdp.rebind()
 	_settings.hide()
 	var win := get_window()
 	if win:

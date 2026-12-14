@@ -1,6 +1,6 @@
 extends PanelContainer
 
-## Reads [code]free_until[/code] from Lastest UI [code]GET /api/points-config[/code] and shows each active cost key with time left.
+## Displays active timed free-command promos from Stream Hub `promo_state` (via FreePromosState).
 
 const _FONT: FontFile = preload("res://assets/fonts/pixel_font.ttf")
 const _SpdUi := preload("res://scripts/spd_ui_art.gd")
@@ -34,8 +34,6 @@ const _COST_COMMAND_LABEL: Dictionary = {
 @onready var _title: Label = $MarginContainer/VBox/Title
 @onready var _list: VBoxContainer = $MarginContainer/VBox/List
 
-var _http: HTTPRequest
-var _poll_accum: float = 999.0
 var _tick_accum: float = 0.0
 ## Each entry: [code]{ "key": String, "end": int }[/code] unix seconds.
 var _active: Array = []
@@ -43,9 +41,6 @@ var _clock_paused: bool = false
 
 
 func _ready() -> void:
-	_http = HTTPRequest.new()
-	add_child(_http)
-	_http.request_completed.connect(_on_http_done)
 	CompanionConfig.settings_saved.connect(_on_cfg)
 	CompanionConfig.settings_loaded.connect(_on_cfg)
 	get_viewport().size_changed.connect(_schedule_reposition)
@@ -57,24 +52,17 @@ func _ready() -> void:
 
 
 func _on_cfg() -> void:
-	_poll_accum = 999.0
 	_apply_anchor_pins()
 	_apply_chrome()
 	_apply_padding()
 	_apply_compact_container_flags()
 	_apply_size_cap()
 	_apply_fonts()
-	if CompanionConfig.is_vertical_layout(self):
-		_pull_from_shared_state()
-	else:
-		_update_root_visibility()
-		_schedule_reposition()
-		_request_poll()
+	_pull_from_shared_state()
 
 
 func _on_free_state_changed() -> void:
-	if CompanionConfig.is_vertical_layout(self):
-		_pull_from_shared_state()
+	_pull_from_shared_state()
 
 
 func _pull_from_shared_state() -> void:
@@ -146,27 +134,13 @@ func _apply_size_cap() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if CompanionConfig.is_vertical_layout(self):
-		_tick_accum += delta
-		if _tick_accum >= 1.0:
-			_tick_accum = 0.0
-			_pull_from_shared_state()
-			if not _clock_paused:
-				_refresh_time_labels()
-		return
-	if not _should_run():
-		return
-	_poll_accum += delta
-	var step: float = maxf(1.0, CompanionConfig.free_promos_poll_sec)
-	if _poll_accum >= step:
-		_poll_accum = 0.0
-		_request_poll()
 	_tick_accum += delta
-	if _tick_accum >= 1.0:
-		_tick_accum = 0.0
-		if not _clock_paused:
-			_prune_expired()
-			_refresh_time_labels()
+	if _tick_accum < 1.0:
+		return
+	_tick_accum = 0.0
+	if not _clock_paused:
+		_prune_expired()
+		_refresh_time_labels()
 
 
 func _prune_expired() -> void:
@@ -180,89 +154,18 @@ func _prune_expired() -> void:
 	if keep.size() == _active.size():
 		return
 	_active = keep
-	_sync_free_state()
 	_rebuild_list()
 	_update_root_visibility()
 	_schedule_reposition()
 
 
-func _should_run() -> bool:
-	return not CompanionConfig.free_promos_http_url.strip_edges().is_empty()
-
-
-func _sync_free_state() -> void:
-	if CompanionConfig.is_vertical_layout(self):
-		return
-	FreePromosState.set_active(_active)
-
-
 func _update_root_visibility() -> void:
-	var url_ok: bool = not CompanionConfig.free_promos_http_url.strip_edges().is_empty()
-	visible = (
-		CompanionConfig.element_enabled(self, "free_promos")
-		and url_ok
-		and not _active.is_empty()
-	)
+	visible = CompanionConfig.element_enabled(self, "free_promos") and not _active.is_empty()
 	if _list:
 		_list.visible = not _active.is_empty()
 	if not visible:
 		_fit_to_content()
 		_schedule_reposition()
-
-
-func _request_poll() -> void:
-	if CompanionConfig.is_vertical_layout(self):
-		return
-	if not _should_run():
-		return
-	if _http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
-		return
-	var url: String = CompanionConfig.free_promos_http_url.strip_edges()
-	var err := _http.request(url)
-	if err != OK:
-		push_warning("FreePromosPanel: HTTP request failed err=%d url=%s" % [err, url])
-
-
-func _on_http_done(_result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
-	if body.is_empty():
-		return
-	if response_code < 200 or response_code >= 300:
-		return
-	var json := JSON.new()
-	if json.parse(body.get_string_from_utf8()) != OK:
-		return
-	var data = json.data
-	if data is Dictionary:
-		_apply_free_until_payload(data as Dictionary)
-
-
-func _apply_free_until_payload(data: Dictionary) -> void:
-	_clock_paused = bool(data.get("free_until_paused", false))
-	FreePromosState.set_clock_paused(_clock_paused)
-	var fu: Variant = data.get("free_until")
-	if fu is Dictionary:
-		_parse_free_until(fu as Dictionary)
-	else:
-		_active.clear()
-		_sync_free_state()
-		_rebuild_list()
-	_update_root_visibility()
-
-
-func _parse_free_until(d: Dictionary) -> void:
-	var now: int = int(Time.get_unix_time_from_system())
-	var rows: Array = []
-	for k in d:
-		var raw: Variant = d[k]
-		var end_ts: int = int(raw) if raw is int or raw is float else int(str(raw).to_int())
-		if end_ts > now:
-			rows.append({"key": str(k), "end": end_ts})
-	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["end"] < b["end"])
-	_active = rows
-	_sync_free_state()
-	_rebuild_list()
-	_update_root_visibility()
-	_schedule_reposition()
 
 
 func _rebuild_list() -> void:

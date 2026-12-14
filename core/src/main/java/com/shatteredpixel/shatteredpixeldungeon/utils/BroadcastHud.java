@@ -5,10 +5,14 @@
 package com.shatteredpixel.shatteredpixeldungeon.utils;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.StatusPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Toolbar;
+import com.watabou.input.PointerEvent;
 import com.watabou.noosa.Camera;
+import com.watabou.noosa.Gizmo;
 import com.watabou.noosa.Group;
+import com.watabou.noosa.PointerArea;
 
 /**
  * Display-only mobile StatusPane + Toolbar for the portrait broadcast FBO.
@@ -34,6 +38,7 @@ public class BroadcastHud extends Group {
 		Toolbar.setInstance( playToolbar );
 
 		active = false; // do not update via scene; we sync explicitly
+		disarmInput( this );
 	}
 
 	public void syncAndLayout( Camera uiCam ) {
@@ -64,6 +69,24 @@ public class BroadcastHud extends Group {
 			toolbar.update();
 		} finally {
 			Toolbar.setInstance( play );
+		}
+		disarmInput( this );
+	}
+
+	private static void disarmInput( Group group ) {
+		for (Gizmo g : group.membersArray()) {
+			if (g == null) continue;
+			g.active = false;
+			if (g instanceof Button) {
+				((Button) g).disarmInput();
+			}
+			if (g instanceof PointerArea) {
+				((PointerArea) g).blockLevel = PointerArea.NEVER_BLOCK;
+				PointerEvent.removePointerListener( (PointerArea) g );
+			}
+			if (g instanceof Group) {
+				disarmInput( (Group) g );
+			}
 		}
 	}
 

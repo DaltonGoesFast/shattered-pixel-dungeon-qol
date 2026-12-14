@@ -1,11 +1,9 @@
 extends Control
-## Custom tip/reminder toasts (settings rotation + Streamer.bot UDP ui=tip).
+## Custom tip/reminder toasts (settings rotation + Hub `tip_toast`).
 ## Reuses alert zone/chrome; yields while AlertPresenter command toasts are busy.
 
 const _SpdUi := preload("res://scripts/spd_ui_art.gd")
 const _FONT := preload("res://assets/fonts/pixel_font.ttf")
-
-const TIP_UI_KINDS := ["tip", "custom_alert", "reminder"]
 
 var _slot: Control
 var _row: Control
@@ -31,7 +29,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build()
 	call_deferred("_bind_alerts")
-	StreamerBotUdp.ui_event.connect(_on_ui_event)
+	HubClient.tip_toast_received.connect(_on_tip_toast)
 	CompanionConfig.settings_saved.connect(_on_cfg)
 	CompanionConfig.settings_loaded.connect(_on_cfg)
 	get_viewport().size_changed.connect(_apply_layout)
@@ -156,10 +154,7 @@ func _enabled_tips() -> Array[Dictionary]:
 	return out
 
 
-func _on_ui_event(data: Dictionary) -> void:
-	var kind := str(data.get("ui", data.get("kind", ""))).strip_edges().to_lower()
-	if kind not in TIP_UI_KINDS:
-		return
+func _on_tip_toast(data: Dictionary) -> void:
 	var title := str(data.get("title", data.get("headline", ""))).strip_edges()
 	var subtitle := str(
 		data.get("subtitle", data.get("message", data.get("text", "")))

@@ -45,7 +45,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Drop-in lobby & Stream Command hub opened when clicking the glowing red DaltonGoesFast [LIVE] button.
+ * Drop-in lobby & Stream Command hub opened when clicking the glowing red Play Along [LIVE] button.
  */
 public class WndPlayAlongJoin extends Window {
 
@@ -74,7 +74,7 @@ public class WndPlayAlongJoin extends Window {
 		String hostLabel = communityHostLabel(session);
 		String titleTxt;
 		if (stream) {
-			titleTxt = session.active ? "Play Along [LIVE]" : "DaltonGoesFast [LIVE]";
+			titleTxt = session.active ? "Play Along [LIVE]" : (hostLabel + " [LIVE]");
 		} else {
 			titleTxt = hostLabel;
 		}
@@ -92,10 +92,10 @@ public class WndPlayAlongJoin extends Window {
 					? session.customSeedText
 					: DungeonSeed.convertToCode(session.seed);
 			if (stream) {
-				statusTxt = "Dalton: Depth " + session.hostDepth
+				statusTxt = hostLabel + ": Depth " + session.hostDepth
 						+ " (" + session.hostHp + "/" + session.hostHt + " HP)\n"
 						+ "Racers: " + session.activePlayers + " • Seed: " + seedDisplay + "\n"
-						+ "Goal: Get the Amulet before Dalton dies!";
+						+ "Goal: Get the Amulet before " + hostLabel + " dies!";
 			} else {
 				statusTxt = hostLabel + ": Depth " + session.hostDepth
 						+ " (" + session.hostHp + "/" + session.hostHt + " HP)\n"
@@ -104,7 +104,7 @@ public class WndPlayAlongJoin extends Window {
 			}
 		} else if (session.inDungeon) {
 			statusTxt = stream
-					? ("Dalton: Depth " + session.hostDepth
+					? (hostLabel + ": Depth " + session.hostDepth
 					+ " (" + session.hostHp + "/" + session.hostHt + " HP)\n"
 					+ "Solo Stream Run — Stream commands are LIVE!")
 					: (hostLabel + ": Depth " + session.hostDepth
@@ -112,7 +112,7 @@ public class WndPlayAlongJoin extends Window {
 					+ "Host is in a solo run.");
 		} else {
 			statusTxt = stream
-					? ("Dalton is in the menu / between runs.\n"
+					? (hostLabel + " is in the menu / between runs.\n"
 					+ "Account linking & community commands are ready!")
 					: (hostLabel + " is in the menu / between runs.");
 		}
@@ -242,18 +242,6 @@ public class WndPlayAlongJoin extends Window {
 				add(btnDropIn);
 				pos = btnDropIn.bottom() + GAP;
 			}
-		}
-
-		if (stream) {
-			RedButton btnYt = new RedButton("Open YouTube Channel", 7) {
-				@Override
-				protected void onClick() {
-					ShatteredPixelDungeon.platform.openURI("https://www.youtube.com/@DaltonGoesFast");
-				}
-			};
-			btnYt.setRect(0, pos, WIDTH, 16);
-			add(btnYt);
-			pos = btnYt.bottom() + 1;
 		}
 
 		resize(WIDTH, (int) Math.ceil(pos));

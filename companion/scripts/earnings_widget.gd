@@ -295,12 +295,14 @@ func _refresh_content() -> void:
 	if month_label.is_empty():
 		month_label = EarningsState.format_month_label(EarningsState.current_month_key())
 	var goal_c := maxi(0, CompanionConfig.earnings_goal_cents)
-	if EarningsState.flask_connected and EarningsState.goal_cents > 0:
+	if EarningsState.hub_connected and EarningsState.goal_cents > 0:
 		goal_c = EarningsState.goal_cents
 	var yt_c := EarningsState.youtube_cents if track_yt else 0
 	var tw_c := EarningsState.twitch_cents if track_tw else 0
-	var earned_c := yt_c + tw_c
-	var top_donors: Array = EarningsState.filtered_top_donors(track_yt, track_tw, 3)
+	var tt_c := EarningsState.tiktok_cents
+	var manual_c := EarningsState.manual_cents
+	var earned_c := yt_c + tw_c + tt_c + manual_c
+	var top_donors: Array = EarningsState.filtered_top_donors(track_yt, track_tw, 3, true)
 
 	if is_preview:
 		var sample := EarningsState.sample_preview_payload()
@@ -308,8 +310,10 @@ func _refresh_content() -> void:
 		goal_c = maxi(goal_c, int(sample.get("goal_cents", 20000)))
 		yt_c = int(sample.get("youtube_cents", 10000)) if track_yt else 0
 		tw_c = int(sample.get("twitch_cents", 4250)) if track_tw else 0
-		earned_c = yt_c + tw_c
-		top_donors = EarningsState.filter_donor_list(sample.get("donors", []), track_yt, track_tw, 3)
+		tt_c = int(sample.get("tiktok_cents", 1000))
+		manual_c = int(sample.get("manual_cents", 0))
+		earned_c = yt_c + tw_c + tt_c + manual_c
+		top_donors = EarningsState.filter_donor_list(sample.get("donors", []), track_yt, track_tw, 3, true)
 
 	_current_fraction = clampf(float(earned_c) / float(goal_c), 0.0, 1.0) if goal_c > 0 else 0.0
 	var pct_int := int(round((float(earned_c) / float(goal_c)) * 100.0)) if goal_c > 0 else 0
@@ -320,6 +324,7 @@ func _refresh_content() -> void:
 		"percent": "%d%%" % pct_int,
 		"youtube": EarningsState.format_usd(yt_c),
 		"twitch": EarningsState.format_usd(tw_c),
+		"tiktok": EarningsState.format_usd(tt_c),
 	}
 
 	var header_txt := _format_template(CompanionConfig.earnings_header_text.strip_edges(), tokens)
@@ -343,7 +348,7 @@ func _refresh_content() -> void:
 	else:
 		_goal_label.text = EarningsState.format_usd(earned_c)
 
-	var show_bd := CompanionConfig.earnings_show_platform_breakdown and (track_yt or track_tw)
+	var show_bd := CompanionConfig.earnings_show_platform_breakdown and (track_yt or track_tw or tt_c > 0)
 	_breakdown_label.visible = show_bd
 	if show_bd:
 		var parts: PackedStringArray = []
@@ -351,6 +356,8 @@ func _refresh_content() -> void:
 			parts.append("YT %s" % EarningsState.format_usd(yt_c))
 		if track_tw:
 			parts.append("TW %s" % EarningsState.format_usd(tw_c))
+		if tt_c > 0:
+			parts.append("TT %s" % EarningsState.format_usd(tt_c))
 		_breakdown_label.text = " · ".join(parts)
 
 	_rebuild_donors(top_donors)

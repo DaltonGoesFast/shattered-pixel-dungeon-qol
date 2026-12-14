@@ -67,7 +67,7 @@ layout_mode = 2
 [node name="Key" type="Label" parent="CanvasLayerHUD/HUDStatus/MarginContainer/VBox/WSRow"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
-text = "WebSocket"
+text = "Stream Hub"
 
 [node name="Value" type="Label" parent="CanvasLayerHUD/HUDStatus/MarginContainer/VBox/WSRow"]
 layout_mode = 2
@@ -95,7 +95,7 @@ layout_mode = 2
 [node name="Key" type="Label" parent="CanvasLayerHUD/HUDStatus/MarginContainer/VBox/UDPRow"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
-text = "Streamer.bot UDP"
+text = "Bridges"
 
 [node name="Value" type="Label" parent="CanvasLayerHUD/HUDStatus/MarginContainer/VBox/UDPRow"]
 layout_mode = 2

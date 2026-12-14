@@ -31,12 +31,10 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	var gws: Node = get_node_or_null("/root/GameWebSocketClient")
-	if gws:
-		if gws.has_signal("snapshot_received"):
-			gws.snapshot_received.connect(_on_snapshot)
-		if "last_game_snapshot" in gws and not gws.last_game_snapshot.is_empty():
-			_last_snapshot = gws.last_game_snapshot.duplicate(true)
+	if HubClient != null:
+		HubClient.game_snapshot_received.connect(_on_snapshot)
+		if not HubClient.last_game_snapshot.is_empty():
+			_last_snapshot = HubClient.last_game_snapshot.duplicate(true)
 
 	var cfg: Node = _get_config()
 	if cfg:

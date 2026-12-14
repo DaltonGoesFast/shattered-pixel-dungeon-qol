@@ -56,6 +56,13 @@ companion/**/*.tmp
 # --- IDE / Editor (keep tracked .cursor/rules/ and .agents/rules/) ---
 .cursor/*
 !.cursor/rules/
+.vscode/settings.json
+companion/.vscode/settings.json
+
+# --- Personal Stream Deck Profiles & Local OBS/Music Media ---
+*.streamDeckProfile
+stack/assets/*
+!stack/assets/.gitkeep
 
 # --- OS, Scratch, & Editor Junk ---
 .DS_Store

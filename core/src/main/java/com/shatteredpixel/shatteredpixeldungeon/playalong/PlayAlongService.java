@@ -92,7 +92,7 @@ public final class PlayAlongService {
 
 	/**
 	 * Fatal doom when the host dies, so client deaths record in Rankings.
-	 * This class is the reserved {@code dalton} room. Other rooms use {@link CommunityWipeDoom}.
+	 * This class is used for the reserved stream room. Other rooms use {@link CommunityWipeDoom}.
 	 */
 	public static class HostWipeDoom implements Hero.Doom {
 		public final int hostDepth;
@@ -102,7 +102,7 @@ public final class PlayAlongService {
 		public final String hostLabel;
 
 		public HostWipeDoom() {
-			this(1, "Unknown", 0, "Dalton");
+			this(1, "Unknown", 0, "the host");
 		}
 
 		public HostWipeDoom(int hostDepth, String hostCause, int victims, String hostLabel) {
@@ -122,8 +122,7 @@ public final class PlayAlongService {
 	}
 
 	/**
-	 * Same wipe as {@link HostWipeDoom}, with a rankings line that does not name Dalton.
-	 * The live log still uses the host's display name.
+	 * Same wipe as {@link HostWipeDoom}, for community / non-stream rooms.
 	 */
 	public static class CommunityWipeDoom extends HostWipeDoom {
 		public CommunityWipeDoom() {
@@ -177,7 +176,9 @@ public final class PlayAlongService {
 	private static volatile int lastWipeCount = -1;
 	private static volatile String lastWipeSummary = "";
 	private static volatile boolean wipeTriggeredOnClient = false;
-	private static volatile boolean returnToLobbyInsteadOfGameOver = false;
+	private static volatile boolean hostRunLaunchedFromLobby = false;
+	private static volatile boolean returnToLobbyAfterGameOver = false;
+	private static volatile HeroClass hostDeathHeroClass = null;
 	private static volatile HostWipeDoom pendingWipeOnScene = null;
 	private static volatile boolean localVictorySent = false;
 	private static volatile boolean localDeathSent = false;
@@ -430,14 +431,14 @@ public final class PlayAlongService {
 			return discoveredAddress;
 		}
 		// Public drop-in. Direct host:port is only used when a live check fell back to it.
-		return PlayAlongProtocol.daltonJoinAddress();
+		return PlayAlongProtocol.defaultStreamJoinAddress();
 	}
 
 	/** Address captured for the join window that is about to open. */
 	public static String peekJoinAddress() {
 		if (clientServerAddress != null && !clientServerAddress.isEmpty()) return clientServerAddress;
 		if (discoveredAddress != null && !discoveredAddress.isEmpty()) return discoveredAddress;
-		return PlayAlongProtocol.daltonJoinAddress();
+		return PlayAlongProtocol.defaultStreamJoinAddress();
 	}
 
 	public static void useJoinAddress(String address) {
@@ -451,7 +452,7 @@ public final class PlayAlongService {
 		if (discoveredAddress != null && !discoveredAddress.isEmpty()) {
 			clientServerAddress = discoveredAddress;
 		} else {
-			clientServerAddress = PlayAlongProtocol.daltonJoinAddress();
+			clientServerAddress = PlayAlongProtocol.defaultStreamJoinAddress();
 		}
 	}
 
@@ -466,13 +467,13 @@ public final class PlayAlongService {
 
 	/**
 	 * Host-authoritative stream economy. True only when this process holds the
-	 * reserved {@code dalton} room via the relay — not based on client claims.
+	 * reserved default stream room via the relay — not based on client claims.
 	 */
 	public static boolean hostHoldsStreamRoom() {
 		return PlayAlongProtocol.isReservedRoom(relayRoomCode());
 	}
 
-	/** UX helper: stream commands / points UI only for dalton sessions. */
+	/** UX helper: stream commands / points UI only for reserved stream sessions. */
 	public static boolean streamFeaturesVisible() {
 		if (role == Role.HOST || role == Role.LOBBY_HOST) {
 			return hostHoldsStreamRoom();
@@ -480,10 +481,10 @@ public final class PlayAlongService {
 		String join = clientServerAddress;
 		if (join == null || join.isEmpty()) join = discoveredAddress;
 		if (join == null || join.isEmpty()) join = peekJoinAddress();
-		return isDaltonJoinAddress(join);
+		return isDefaultStreamJoinAddress(join);
 	}
 
-	private static boolean isDaltonJoinAddress(String addr) {
+	private static boolean isDefaultStreamJoinAddress(String addr) {
 		if (addr == null || addr.isEmpty()) return false;
 		String lower = addr.toLowerCase(Locale.ROOT);
 		int mark = lower.indexOf("/join/");
@@ -495,7 +496,8 @@ public final class PlayAlongService {
 			if (cut >= 0) room = room.substring(0, cut);
 			return PlayAlongProtocol.isReservedRoom(room);
 		}
-		return lower.contains("/join/" + SPDSettings.PLAY_ALONG_RELAY_ROOM);
+		String defRoom = SPDSettings.playAlongDefaultRoom();
+		return !defRoom.isEmpty() && lower.contains("/join/" + defRoom.toLowerCase(Locale.ROOT));
 	}
 
 	public static String hostConnectionSummary() {
@@ -664,7 +666,7 @@ public final class PlayAlongService {
 		}
 	}
 
-	/** Relay URL or Dalton room token changed. Re-dial so the new values apply. */
+	/** Relay URL, default room, or auth token changed. Re-dial so the new values apply. */
 	public static synchronized void onRelayEndpointChanged() {
 		if (!canHostPlayAlong()) return;
 		boolean restart = SPDSettings.playAlongRelayHost() && hostServer != null;
@@ -691,6 +693,13 @@ public final class PlayAlongService {
 		}
 	}
 
+	private static void runOnRenderThreadSafe(com.watabou.utils.Callback task) {
+		if (task == null) return;
+		if (com.badlogic.gdx.Gdx.app != null) {
+			Game.runOnRenderThread(task);
+		}
+	}
+
 	private static void startRelay() {
 		if (relayHost != null || hostServer == null || !SPDSettings.playAlongRelayHost()) return;
 		final PlayAlongServer server = hostServer;
@@ -698,17 +707,17 @@ public final class PlayAlongService {
 			@Override
 			public void onRoomReady(String code) {
 				relayDownAnnounced = false;
-				Game.runOnRenderThread(() -> announceRoom(code));
+				runOnRenderThreadSafe(() -> announceRoom(code));
 			}
 
 			@Override
 			public void onRelayDown() {
-				Game.runOnRenderThread(() -> announceRelayDown());
+				runOnRenderThreadSafe(() -> announceRelayDown());
 			}
 
 			@Override
 			public void onRelayDenied() {
-				Game.runOnRenderThread(() -> {
+				runOnRenderThreadSafe(() -> {
 					lastAnnouncedRoom = null;
 					GLog.w(Messages.get(PlayAlongService.class, "relay_denied"));
 					System.out.println("[PlayAlong] Reserved room token was rejected.");
@@ -717,7 +726,7 @@ public final class PlayAlongService {
 
 			@Override
 			public void onRelayEmptyTimeout() {
-				Game.runOnRenderThread(() -> {
+				runOnRenderThreadSafe(() -> {
 					lastAnnouncedRoom = null;
 					SPDSettings.playAlongHostEnabled(false);
 					onHostSettingChanged(false);
@@ -804,19 +813,21 @@ public final class PlayAlongService {
 	}
 
 	public static String hostDisplayNameForSession() {
+		String configured = SPDSettings.playAlongUsername();
+		if (configured != null && !configured.trim().isEmpty()) {
+			return PlayAlongProtocol.sanitizeUsername(configured, "01");
+		}
 		if (hostHoldsStreamRoom()
 				|| PlayAlongProtocol.isReservedRoom(SPDSettings.playAlongRelayHostRoomOrNull())
 				|| PlayAlongProtocol.isReservedRoom(relayRoomCode())) {
-			return "Dalton";
+			return PlayAlongProtocol.sanitizeUsername(PlayAlongConfig.resolveHostName(null), "01");
 		}
-		String n = SPDSettings.playAlongUsername();
-		if (n == null || n.trim().isEmpty()) return "Host";
-		return PlayAlongProtocol.sanitizeUsername(n, "01");
+		return "Host";
 	}
 
 	/**
-	 * Player-facing host name. {@code Dalton} only while this session is the reserved room.
-	 * Otherwise the host's display name, or {@code the host} when none was sent.
+	 * Player-facing host name. Uses the session's display name or configured host name,
+	 * falling back to {@code the host} when none was sent.
 	 */
 	public static String sessionHostLabel() {
 		SessionInfo session = activeClientSession != null ? activeClientSession : liveSessionInfo;
@@ -824,13 +835,15 @@ public final class PlayAlongService {
 	}
 
 	public static String sessionHostLabel(SessionInfo session) {
-		if (streamFeaturesVisible()) return "Dalton";
 		if (role == Role.HOST) {
 			String own = hostDisplayNameForSession();
 			return (own == null || own.trim().isEmpty()) ? "the host" : own.trim();
 		}
 		if (session != null && session.hostDisplayName != null && !session.hostDisplayName.trim().isEmpty()) {
 			return session.hostDisplayName.trim();
+		}
+		if (streamFeaturesVisible()) {
+			return PlayAlongConfig.resolveHostName(null);
 		}
 		return "the host";
 	}
@@ -861,7 +874,7 @@ public final class PlayAlongService {
 	}
 
 	/**
-	 * Resolve Twitch/YouTube linked name via the dalton stream control path
+	 * Resolve Twitch/YouTube linked name via the stream control path
 	 * (not the local host socket). Callback always on the render thread.
 	 */
 	public static void requestLinkedUsername(LinkedUsernameCallback callback) {
@@ -877,7 +890,7 @@ public final class PlayAlongService {
 		req.type = "stream_state_req";
 		req.requestId = UUID.randomUUID().toString();
 		req.clientToken = SPDSettings.streamClientToken();
-		PlayAlongClient.sendControlRequest(PlayAlongProtocol.daltonJoinAddress(), req, 4000, msg -> {
+		PlayAlongClient.sendControlRequest(PlayAlongProtocol.defaultStreamJoinAddress(), req, 4000, msg -> {
 			StreamEconomyState eco = (msg != null) ? msg.economy : null;
 			if (eco != null) applyEconomyUpdate(eco);
 			String linked = null;
@@ -1073,6 +1086,9 @@ public final class PlayAlongService {
 		localLobbyModFor = 0;
 		localLobbyModAgainst = 0;
 		pendingHostLaunch = null;
+		hostRunLaunchedFromLobby = false;
+		returnToLobbyAfterGameOver = false;
+		hostDeathHeroClass = null;
 
 		LobbyPlayerState initialHost = new LobbyPlayerState();
 		initialHost.userId = PlayAlongVision.HOST_USER_ID;
@@ -1094,22 +1110,43 @@ public final class PlayAlongService {
 		Game.switchScene(PlayAlongLobbyScene.class);
 	}
 
-	/** Community host death skips the game-over screen and reopens this room's lobby. */
+	/**
+	 * True after a Play Along host dies when dismissing/exiting the Game Over screen
+	 * should reopen the lobby instead of returning to the Title screen.
+	 */
 	public static boolean hostDeathReturnsToLobby() {
-		return returnToLobbyInsteadOfGameOver;
+		return returnToLobbyAfterGameOver && role == Role.HOST && hostServer != null;
 	}
 
-	public static void showLobbyAfterHostDeath() {
-		returnToLobbyInsteadOfGameOver = false;
+	/**
+	 * Reopens the Play Along lobby (recalling racers) and switches to {@link PlayAlongLobbyScene}
+	 * once the host finishes inspecting the Game Over screen.
+	 */
+	public static void returnToLobbyAfterHostDeath() {
+		if (!hostDeathReturnsToLobby()) {
+			returnToLobbyAfterGameOver = false;
+			hostRunLaunchedFromLobby = false;
+			hostDeathHeroClass = null;
+			Game.switchScene(TitleScene.class);
+			return;
+		}
+		reopenLobbyAfterHostDeath();
 		publishRelayMeta(true);
 		GLog.w(Messages.get(PlayAlongService.class, "return_to_lobby"));
 		Game.switchScene(PlayAlongLobbyScene.class);
 	}
 
-	private static void reopenCommunityLobbyAfterHostDeath() {
-		localLobbyHeroClass = (Dungeon.hero != null && Dungeon.hero.heroClass != null)
-				? Dungeon.hero.heroClass
-				: ((GamesInProgress.selectedClass != null) ? GamesInProgress.selectedClass : HeroClass.WARRIOR);
+	public static void showLobbyAfterHostDeath() {
+		returnToLobbyAfterHostDeath();
+	}
+
+	static void reopenLobbyAfterHostDeath() {
+		HeroClass fallbackClass = hostDeathHeroClass != null
+				? hostDeathHeroClass
+				: ((Dungeon.hero != null && Dungeon.hero.heroClass != null)
+						? Dungeon.hero.heroClass
+						: ((GamesInProgress.selectedClass != null) ? GamesInProgress.selectedClass : HeroClass.WARRIOR));
+		localLobbyHeroClass = fallbackClass;
 		localLobbyReady = false;
 		localLobbyModeFor = 0;
 		localLobbyModeAgainst = 0;
@@ -1118,6 +1155,9 @@ public final class PlayAlongService {
 		localLobbyModFor = 0;
 		localLobbyModAgainst = 0;
 		pendingHostLaunch = null;
+		hostRunLaunchedFromLobby = false;
+		returnToLobbyAfterGameOver = false;
+		hostDeathHeroClass = null;
 
 		LobbyPlayerState initialHost = new LobbyPlayerState();
 		initialHost.userId = PlayAlongVision.HOST_USER_ID;
@@ -1138,7 +1178,6 @@ public final class PlayAlongService {
 		lastWipeCount = -1;
 		lastWipeSummary = "";
 		resetRuntimeCollections();
-		returnToLobbyInsteadOfGameOver = true;
 	}
 
 	public static void enterClientLobby(String joinUrl, SessionInfo info) {
@@ -1339,6 +1378,9 @@ public final class PlayAlongService {
 			return false;
 		}
 		pendingHostLaunch = launchInfo;
+		hostRunLaunchedFromLobby = true;
+		returnToLobbyAfterGameOver = false;
+		hostDeathHeroClass = null;
 		role = Role.HOST;
 		currentLobbyState = null;
 		lobbyStateVersion.incrementAndGet();
@@ -1501,7 +1543,7 @@ public final class PlayAlongService {
 			});
 			return;
 		}
-		final String relay = PlayAlongProtocol.daltonJoinAddress();
+		final String relay = PlayAlongProtocol.defaultStreamJoinAddress();
 		PlayAlongClient.pingStatus(relay, info -> {
 			if (info != null && (info.active || info.inDungeon)) {
 				statusPolling = false;
@@ -1658,7 +1700,7 @@ public final class PlayAlongService {
 		});
 	}
 
-	/** Host toggles Shatter Commands for this non-dalton room. */
+	/** Host toggles Shatter Commands for this community room. */
 	public static void setShatterEnabled(boolean enabled) {
 		if (!ShatterCommands.hostCanToggle()) return;
 		ShatterCommands.setRoomEnabled(enabled);
@@ -1791,6 +1833,9 @@ public final class PlayAlongService {
 		}
 
 		resetRuntimeCollections();
+		hostRunLaunchedFromLobby = false;
+		returnToLobbyAfterGameOver = false;
+		hostDeathHeroClass = null;
 		role = Role.HOST;
 		lastWipeCount = -1;
 		lastWipeSummary = "";
@@ -1860,6 +1905,9 @@ public final class PlayAlongService {
 			role = Role.NONE;
 		}
 		pendingHostNotice = null;
+		hostRunLaunchedFromLobby = false;
+		returnToLobbyAfterGameOver = false;
+		hostDeathHeroClass = null;
 		lastWipeCount = -1;
 		lastWipeSummary = "";
 		resetRuntimeCollections();
@@ -1875,7 +1923,7 @@ public final class PlayAlongService {
 
 		String joinAddr = clientServerAddress;
 		if (joinAddr == null || joinAddr.isEmpty()) joinAddr = discoveredAddress;
-		if (joinAddr == null || joinAddr.isEmpty()) joinAddr = PlayAlongProtocol.daltonJoinAddress();
+		if (joinAddr == null || joinAddr.isEmpty()) joinAddr = PlayAlongProtocol.defaultStreamJoinAddress();
 
 		parkCurrentClientProgress();
 		disconnect();
@@ -1972,7 +2020,7 @@ public final class PlayAlongService {
 		if (clientServerAddress == null || clientServerAddress.isEmpty()) {
 			clientServerAddress = discoveredAddress != null && !discoveredAddress.isEmpty()
 					? discoveredAddress
-					: PlayAlongProtocol.daltonJoinAddress();
+					: PlayAlongProtocol.defaultStreamJoinAddress();
 		}
 
 		GamesInProgress.curSlot = slot;
@@ -2144,7 +2192,7 @@ public final class PlayAlongService {
 		if (clientServerAddress == null || clientServerAddress.isEmpty()) {
 			clientServerAddress = discoveredAddress != null && !discoveredAddress.isEmpty()
 					? discoveredAddress
-					: PlayAlongProtocol.daltonJoinAddress();
+					: PlayAlongProtocol.defaultStreamJoinAddress();
 		}
 		client = new PlayAlongClient(new PlayAlongClient.ClientListener() {
 			@Override
@@ -2215,7 +2263,7 @@ public final class PlayAlongService {
 					Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
 					GameScene.flash(0x60FFFF40);
 					if (streamFeaturesVisible()) {
-						GLog.w("✨ DALTON POPPED AN ANKH! (Run still alive — keep going!)");
+						GLog.w("✨ " + sessionHostLabel().toUpperCase(Locale.ROOT) + " POPPED AN ANKH! (Run still alive — keep going!)");
 					} else {
 						GLog.w("✨ %s popped an ankh! (Run still alive — keep going!)", sessionHostLabel());
 					}
@@ -2494,7 +2542,17 @@ public final class PlayAlongService {
 			fields.put("depth", Dungeon.depth);
 			fields.put("victim_names", "");
 			StreamingEvents.notifyTyped("playalong_wipe", fields);
-			reopenCommunityLobbyAfterHostDeath();
+			if (Dungeon.hero != null) {
+				GhostState deadHost = buildLocalGhostState("DEAD", Dungeon.hero.pos, true);
+				deadHost.hpPct = 0f;
+				hostGhost = deadHost;
+				hostServer.updateHostState(deadHost);
+				hostServer.updateHostVitals(0, Dungeon.hero.HT);
+			}
+			hostDeathHeroClass = (Dungeon.hero != null && Dungeon.hero.heroClass != null)
+					? Dungeon.hero.heroClass
+					: ((GamesInProgress.selectedClass != null) ? GamesInProgress.selectedClass : HeroClass.WARRIOR);
+			returnToLobbyAfterGameOver = true;
 			return;
 		}
 		if (role == Role.HOST && hostServer != null) {
@@ -2508,6 +2566,12 @@ public final class PlayAlongService {
 			fields.put("depth", wipe.hostDepth);
 			fields.put("victim_names", wipe.victimNames);
 			StreamingEvents.notifyTyped("playalong_wipe", fields);
+			if (hostRunLaunchedFromLobby) {
+				hostDeathHeroClass = (Dungeon.hero != null && Dungeon.hero.heroClass != null)
+						? Dungeon.hero.heroClass
+						: ((GamesInProgress.selectedClass != null) ? GamesInProgress.selectedClass : HeroClass.WARRIOR);
+				returnToLobbyAfterGameOver = true;
+			}
 		} else if (role == Role.CLIENT) {
 			discardPendingKillExp();
 			if (client != null && !(cause instanceof HostWipeDoom) && !localDeathSent) {
@@ -2580,7 +2644,7 @@ public final class PlayAlongService {
 		if (!isConfig && !SPDSettings.playAlongSharedChat()) {
 			return;
 		}
-		// Chat mirrors (and stream economy) only while this host holds dalton.
+		// Chat mirrors (and stream economy) only while this host holds the reserved stream room.
 		if (!isConfig && !hostHoldsStreamRoom()) {
 			return;
 		}
@@ -2896,7 +2960,7 @@ public final class PlayAlongService {
 		}
 	}
 
-	/** Other hosts' rooms. Dalton's public room uses the title-screen button instead. */
+	/** Other hosts' rooms. The default stream room uses the title-screen button instead. */
 	public static void promptRoomCodeJoin() {
 		if (!PlayAlongProtocol.ROOM_CODES_ENABLED) return;
 		if (Game.scene() == null) return;
@@ -2958,7 +3022,7 @@ public final class PlayAlongService {
 			if (cut >= 0) room = room.substring(0, cut);
 			cut = room.indexOf('/');
 			if (cut >= 0) room = room.substring(0, cut);
-			privateRoom = !room.equalsIgnoreCase(SPDSettings.PLAY_ALONG_RELAY_ROOM);
+			privateRoom = !PlayAlongProtocol.isReservedRoom(room);
 		}
 		PlayAlongProtocol.CloseCopy copy = PlayAlongProtocol.closeCopy(everOpened, permanent);
 		String suffix = PlayAlongProtocol.closeSuffix(reason);
@@ -3093,6 +3157,9 @@ public final class PlayAlongService {
 		chatDrainQueued = false;
 		activeClientSession = null;
 		wipeTriggeredOnClient = false;
+		hostRunLaunchedFromLobby = false;
+		returnToLobbyAfterGameOver = false;
+		hostDeathHeroClass = null;
 		pendingWipeOnScene = null;
 		pendingHostNotice = null;
 		lastWipeCount = -1;

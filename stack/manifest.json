@@ -1,0 +1,119 @@
+{
+  "schema_version": 2,
+  "description": "Pinned portable Windows x64 streaming rig manifest for SPD Stream Ecosystem 2.0",
+  "dropped_obs_plugins": [
+    {
+      "id": "advanced-scene-switcher",
+      "reason": "Unused in SPD Stream Ecosystem 2.0; OBS scene and UI automation are handled directly by Hub obs_ws.py over OBS WebSocket v5."
+    }
+  ],
+  "obs": {
+    "id": "obs-studio",
+    "name": "OBS Studio",
+    "version": "32.2.2",
+    "platform": "windows-x64",
+    "download_url": "https://github.com/obsproject/obs-studio/releases/download/32.2.2/OBS-Studio-32.2.2-Windows-x64.zip",
+    "homepage": "https://github.com/obsproject/obs-studio/releases/tag/32.2.2",
+    "archive_type": "zip",
+    "target_dir": "runtime/obs-portable",
+    "executable": "bin/64bit/obs64.exe",
+    "portable_mode": true,
+    "manual_check": false,
+    "notes": "Verified GitHub release asset for OBS Studio 32.2.2 Windows x64 portable ZIP. Launched with --portable and portable_mode.txt."
+  },
+  "obs_plugins": [
+    {
+      "id": "aitum-multistream",
+      "name": "Aitum Multistream",
+      "version": "1.0.10",
+      "download_url": "https://github.com/Aitum/obs-aitum-multistream/releases/download/1.0.10/aitum-multistream-windows.zip",
+      "homepage": "https://github.com/Aitum/obs-aitum-multistream/releases/tag/1.0.10",
+      "archive_type": "zip",
+      "target_dir": "runtime/obs-portable",
+      "manual_check": false,
+      "notes": "Verified GitHub release asset. Extract obs-plugins/ and data/ directly into runtime/obs-portable/."
+    },
+    {
+      "id": "vertical-canvas",
+      "name": "Vertical Canvas (Aitum Vertical)",
+      "version": "1.6.9",
+      "download_url": "https://github.com/Aitum/obs-vertical-canvas/releases/download/1.6.9/vertical-canvas-windows.zip",
+      "homepage": "https://github.com/Aitum/obs-vertical-canvas/releases/tag/1.6.9",
+      "archive_type": "zip",
+      "target_dir": "runtime/obs-portable",
+      "manual_check": false,
+      "notes": "Verified GitHub release asset (standard OBS 32 build; do NOT use the OBS33 archive with OBS 32.2.2)."
+    },
+    {
+      "id": "source-clone",
+      "name": "Source Clone (Exeldro)",
+      "version": "0.2.3",
+      "download_url": "https://github.com/exeldro/obs-source-clone/releases/download/0.2.3/source-clone-0.2.3-windows.zip",
+      "homepage": "https://github.com/exeldro/obs-source-clone/releases/tag/0.2.3",
+      "archive_type": "zip",
+      "target_dir": "runtime/obs-portable",
+      "manual_check": false,
+      "notes": "Verified GitHub release asset. Extract obs-plugins/ and data/ directly into runtime/obs-portable/."
+    },
+    {
+      "id": "jrdockie",
+      "name": "jrDockie",
+      "version": "latest",
+      "download_url": "https://obsproject.com/forum/resources/jrdockie-save-and-load-window-and-dock-layouts.1955/",
+      "homepage": "https://github.com/dcmouser/obsPlugins/tree/main/jr/jrdockie/release",
+      "archive_type": "zip",
+      "target_dir": "runtime/obs-portable",
+      "manual_check": true,
+      "notes": "Manual download required: OBS Forums resource download requires browser session, and dcmouser/obsPlugins does not publish GitHub Release zip assets. Download the OBS 32-compatible jrDockie zip from OBS Forums (or copy obs-plugins/ + data/ from GitHub jr/jrdockie/release) into runtime/obs-portable/."
+    },
+    {
+      "id": "streamdeck-obs",
+      "name": "Stream Deck (for OBS Studio / Elgato)",
+      "version": "latest",
+      "download_url": "https://marketplace.elgato.com/product/obs-studio-36b64015-5276-4810-9f5c-39a2b200153e",
+      "homepage": "https://github.com/elgatosf/streamdeck-obs-plugin2",
+      "archive_type": "marketplace",
+      "target_dir": "runtime/obs-portable",
+      "manual_check": true,
+      "notes": "Manual check required: Elgato distributes the OBS Studio Stream Deck integration via the Elgato Marketplace inside the Stream Deck desktop app (no GitHub Release zip). Modern OBS Studio plugin v2 connects over OBS WebSocket v5 (127.0.0.1:4455); if using legacy DLL integration, copy StreamDeckPlugin.dll into runtime/obs-portable/obs-plugins/64bit/."
+    }
+  ],
+  "apps": [
+    {
+      "id": "streamerbot",
+      "name": "Streamer.bot",
+      "version": "1.0.x",
+      "download_url": "https://streamer.bot/downloads",
+      "homepage": "https://streamer.bot/",
+      "archive_type": "zip",
+      "target_dir": "runtime/streamerbot",
+      "executable": "Streamer.bot.exe",
+      "manual_check": true,
+      "notes": "Manual download required: streamer.bot blocks automated headless downloads (HTTP 403 / Cloudflare). Download the Windows portable ZIP from https://streamer.bot/downloads, extract into runtime/streamerbot/, and import stack/streamerbot/spd-stream-2.0.sb."
+    },
+    {
+      "id": "speakerbot",
+      "name": "Speaker.bot",
+      "version": "latest",
+      "download_url": "https://speaker.bot/get-started/installation",
+      "homepage": "https://speaker.bot/",
+      "archive_type": "zip",
+      "target_dir": "runtime/speakerbot",
+      "executable": "Speaker.bot.exe",
+      "manual_check": true,
+      "notes": "Manual download required: speaker.bot / streamer.bot downloads are gated against headless HTTP requests (HTTP 403). Download the Windows portable ZIP from https://speaker.bot/get-started/installation (or https://streamer.bot/downloads) and extract into runtime/speakerbot/."
+    },
+    {
+      "id": "casterlabs",
+      "name": "Casterlabs Caffeinated",
+      "version": "1.2-ecba4b1-stable",
+      "download_url": "https://casterlabs.co/",
+      "homepage": "https://github.com/Casterlabs/caffeinated/releases/tag/1.2-ecba4b1-stable",
+      "archive_type": "installer-or-portable",
+      "target_dir": "runtime/casterlabs",
+      "executable": "Casterlabs-Caffeinated.exe",
+      "manual_check": true,
+      "notes": "Manual download required: Casterlabs/caffeinated GitHub releases contain source archives only; Windows builds are distributed from https://casterlabs.co/. Place or extract the Windows build in runtime/casterlabs/ and configure CASTERLABS_WIDGET_URL in runtime/data/secrets.env."
+    }
+  ]
+}

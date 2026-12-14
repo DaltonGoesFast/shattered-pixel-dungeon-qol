@@ -20,23 +20,30 @@ import json
 import wave
 import shutil
 import subprocess
+import tempfile
+import argparse
 import time
 from datetime import datetime
-import numpy as np
 
-VIDEOS_DIR = os.path.expanduser("~/Videos")
-SESSIONS_ROOT = os.path.join(VIDEOS_DIR, "Stream_Sessions")
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-TELEMETRY_DIR = os.path.normpath(os.path.join(SCRIPT_DIR, "..", "Lastest UI", "telemetry_logs"))
+REPO_ROOT = os.path.normpath(os.path.join(SCRIPT_DIR, "..", ".."))
+RUNTIME_DATA_DIR = os.path.abspath(
+    os.path.expanduser(os.environ.get("HUB_DATA_DIR") or os.path.join(REPO_ROOT, "runtime", "data"))
+)
+VIDEOS_DIR = os.path.abspath(os.path.expanduser(os.environ.get("SPD_VIDEOS_DIR") or "~/Videos"))
+SESSIONS_ROOT = os.path.abspath(
+    os.path.expanduser(os.environ.get("SPD_SESSIONS_DIR") or os.path.join(VIDEOS_DIR, "Stream_Sessions"))
+)
+TELEMETRY_DIR = os.path.abspath(
+    os.path.expanduser(os.environ.get("SPD_TELEMETRY_DIR") or os.path.join(RUNTIME_DATA_DIR, "telemetry_logs"))
+)
 
-# Ensure sibling imports work when launched as `python scripts/process_stream.py` from Stream Deck.
+# Ensure sibling imports work whether launched from repo root (`python tools/vod/process_stream.py`) or `tools/vod/`.
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
 from whisper_cuda import setup_cuda_dlls
 from game_vocab_utils import whisper_initial_prompt, correct_transcript_with_lexicon
-
-setup_cuda_dlls()
 
 
 def _read_jsonl_events(telem_path):
@@ -253,6 +260,8 @@ def extract_track2(video_path, output_wav):
 
 
 def load_audio_wav(wav_path):
+    import numpy as np
+
     with wave.open(wav_path, "rb") as wf:
         frames = wf.readframes(wf.getnframes())
         return np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
@@ -349,6 +358,7 @@ def write_timeline_captions_srt(transcript, cuts, output_path: str) -> int:
 
 
 def transcribe_audio(wav_path):
+    setup_cuda_dlls()
     from faster_whisper import WhisperModel
 
     audio_data = load_audio_wav(wav_path)
@@ -399,11 +409,31 @@ def transcribe_audio(wav_path):
 
 
 def main():
+    global VIDEOS_DIR, SESSIONS_ROOT, TELEMETRY_DIR
+
+    parser = argparse.ArgumentParser(
+        description="Post-stream VOD processor: extract mic, transcribe, telemetry story, Gemini EDL, Resolve XML, SRTs."
+    )
+    parser.add_argument("target", nargs="?", default=None, help="Session folder, master .mp4, or telemetry .jsonl")
+    parser.add_argument("--videos-dir", default=None, help="Override Videos folder (default: SPD_VIDEOS_DIR or ~/Videos)")
+    parser.add_argument("--sessions-dir", default=None, help="Override Stream_Sessions folder (default: SPD_SESSIONS_DIR)")
+    parser.add_argument("--telemetry-dir", default=None, help="Override telemetry logs folder (default: SPD_TELEMETRY_DIR)")
+    args = parser.parse_args()
+
+    if args.videos_dir:
+        VIDEOS_DIR = os.path.abspath(os.path.expanduser(args.videos_dir))
+        if not args.sessions_dir and not os.environ.get("SPD_SESSIONS_DIR"):
+            SESSIONS_ROOT = os.path.join(VIDEOS_DIR, "Stream_Sessions")
+    if args.sessions_dir:
+        SESSIONS_ROOT = os.path.abspath(os.path.expanduser(args.sessions_dir))
+    if args.telemetry_dir:
+        TELEMETRY_DIR = os.path.abspath(os.path.expanduser(args.telemetry_dir))
+
     print("=" * 65)
     print("   SHATTERED PIXEL DUNGEON — POST-STREAM PROCESSOR")
     print("=" * 65)
 
-    cli_arg = sys.argv[1] if len(sys.argv) > 1 else None
+    cli_arg = args.target
     try:
         video_path, telem_file, warn = resolve_session_inputs(cli_arg)
     except FileNotFoundError as e:
@@ -426,16 +456,10 @@ def main():
     video_size_mb = os.path.getsize(video_path) / (1024 * 1024)
 
     # 1. Extract and transcribe audio
-    temp_wav = os.path.join(SCRIPT_DIR, "temp_stream_mic.wav")
-    try:
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        temp_wav = os.path.join(tmp_dir, "temp_stream_mic.wav")
         extract_track2(video_path, temp_wav)
         transcript = transcribe_audio(temp_wav)
-    finally:
-        if os.path.exists(temp_wav):
-            try:
-                os.remove(temp_wav)
-            except Exception:
-                pass
 
     # 2. Parse telemetry + apply clock skew offset
     print("[3/5] Parsing gameplay telemetry events...")
@@ -584,7 +608,7 @@ def main():
         from generate_cuts_gemini import write_cuts_for_session, load_api_key
         if not load_api_key():
             raise RuntimeError(
-                "GEMINI_API_KEY not found (User env / registry / secrets.local.json)"
+                "GEMINI_API_KEY / GOOGLE_API_KEY not found (env or runtime/data/secrets.env)"
             )
         write_cuts_for_session(session_dir, story=master_dossier)
         used_gemini = os.path.exists(cuts_path)

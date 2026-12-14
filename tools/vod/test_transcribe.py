@@ -8,10 +8,22 @@ import sys
 import json
 import wave
 import subprocess
+import tempfile
+import argparse
 import time
-import numpy as np
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.normpath(os.path.join(SCRIPT_DIR, "..", ".."))
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
+
+RUNTIME_DATA_DIR = os.path.abspath(
+    os.path.expanduser(os.environ.get("HUB_DATA_DIR") or os.path.join(REPO_ROOT, "runtime", "data"))
+)
+VIDEOS_DIR = os.path.abspath(os.path.expanduser(os.environ.get("SPD_VIDEOS_DIR") or "~/Videos"))
+TELEMETRY_DIR = os.path.abspath(
+    os.path.expanduser(os.environ.get("SPD_TELEMETRY_DIR") or os.path.join(RUNTIME_DATA_DIR, "telemetry_logs"))
+)
 VOCABULARY_FILE = os.path.join(SCRIPT_DIR, "game_vocabulary.txt")
 
 def load_game_vocabulary():
@@ -30,30 +42,32 @@ def load_game_vocabulary():
         pass
     return None
 
-def find_latest_video():
-    videos_dir = os.path.expanduser("~/Videos")
+def find_latest_video(videos_dir=None):
+    target_dir = os.path.abspath(os.path.expanduser(videos_dir or VIDEOS_DIR))
+    if not os.path.isdir(target_dir):
+        return None
     candidates = []
-    for f in os.listdir(videos_dir):
+    for f in os.listdir(target_dir):
         if f.endswith(".mp4") and not f.startswith("Backtrack") and not f.startswith("Vertical"):
-            full_path = os.path.join(videos_dir, f)
+            full_path = os.path.join(target_dir, f)
             candidates.append((os.path.getmtime(full_path), full_path))
     if not candidates:
         return None
     candidates.sort(reverse=True)
     return candidates[0][1]
 
-def find_matching_telemetry(video_path):
+def find_matching_telemetry(video_path, telemetry_dir=None):
     base = os.path.splitext(os.path.basename(video_path))[0]
     date_part = base.replace(" ", "_")
     target_name = f"telemetry_{date_part}.jsonl"
 
-    telemetry_dir = os.path.normpath(os.path.join(SCRIPT_DIR, "..", "Lastest UI", "telemetry_logs"))
-    target_path = os.path.join(telemetry_dir, target_name)
+    tdir = os.path.abspath(os.path.expanduser(telemetry_dir or TELEMETRY_DIR))
+    target_path = os.path.join(tdir, target_name)
     if os.path.exists(target_path):
         return target_path
-    
-    if os.path.exists(telemetry_dir):
-        logs = [os.path.join(telemetry_dir, f) for f in os.listdir(telemetry_dir) if f.endswith(".jsonl")]
+
+    if os.path.exists(tdir):
+        logs = [os.path.join(tdir, f) for f in os.listdir(tdir) if f.endswith(".jsonl")]
         if logs:
             logs.sort(key=os.path.getmtime, reverse=True)
             return logs[0]
@@ -78,11 +92,15 @@ def extract_track2(video_path, output_wav):
     print(f"      Extracted to: {output_wav} ({os.path.getsize(output_wav)/1024:.1f} KB)")
 
 def load_audio_wav(wav_path):
+    import numpy as np
+
     with wave.open(wav_path, "rb") as wf:
         frames = wf.readframes(wf.getnframes())
         return np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
 
 def transcribe(wav_path):
+    from whisper_cuda import setup_cuda_dlls
+    setup_cuda_dlls()
     from faster_whisper import WhisperModel
 
     audio_data = load_audio_wav(wav_path)
@@ -133,13 +151,19 @@ def transcribe(wav_path):
         return results
 
 def main():
-    video_path = find_latest_video()
-    if not video_path:
+    parser = argparse.ArgumentParser(
+        description="Extract Track 2 mic audio and test Faster-Whisper transcription + telemetry timeline."
+    )
+    parser.add_argument("video", nargs="?", default=None, help="Optional path to .mp4 (defaults to latest in SPD_VIDEOS_DIR / ~/Videos)")
+    args = parser.parse_args()
+
+    video_path = os.path.abspath(os.path.expanduser(args.video)) if args.video else find_latest_video()
+    if not video_path or not os.path.exists(video_path):
         print("No video files found in Videos folder.")
         return
 
-    temp_wav = os.path.join(os.path.dirname(__file__), "temp_mic.wav")
-    try:
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        temp_wav = os.path.join(tmp_dir, "temp_mic.wav")
         extract_track2(video_path, temp_wav)
         transcript = transcribe(temp_wav)
 
@@ -187,13 +211,6 @@ def main():
             for t_sec, text in combined:
                 print(f"   [{t_sec:05.2f}s] {text}")
             print("="*60)
-
-    finally:
-        if os.path.exists(temp_wav):
-            try:
-                os.remove(temp_wav)
-            except Exception:
-                pass
 
 if __name__ == "__main__":
     main()

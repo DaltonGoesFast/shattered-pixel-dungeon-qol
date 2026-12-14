@@ -46,7 +46,7 @@ def create_fcp_xml(video_path: str, cuts: list, markers: list, fps: int = DEFAUL
     """Builds FCP7 XML string for DaVinci Resolve import."""
     norm_path = os.path.abspath(video_path).replace("\\", "/")
     # Keep ':' and '/' unescaped so Windows drive letters (C:) work in DaVinci Resolve
-    file_uri = "file://localhost/" + urllib.parse.quote(norm_path, safe=":/")
+    file_uri = "file://localhost/" + urllib.parse.quote(norm_path.lstrip("/"), safe=":/")
     file_name = os.path.basename(video_path)
     total_media_frames = get_video_duration_frames(video_path, fps)
 
@@ -429,14 +429,17 @@ def generate_cuts_from_story(story: dict) -> tuple:
 
 def main():
     if len(sys.argv) < 2:
-        # Search for latest session folder in ~/Videos/Stream_Sessions
-        sessions_root = os.path.expanduser("~/Videos/Stream_Sessions")
+        # Search for latest session folder in SPD_SESSIONS_DIR or ~/Videos/Stream_Sessions
+        videos_dir = os.path.expanduser(os.environ.get("SPD_VIDEOS_DIR") or "~/Videos")
+        sessions_root = os.path.expanduser(
+            os.environ.get("SPD_SESSIONS_DIR") or os.path.join(videos_dir, "Stream_Sessions")
+        )
         if not os.path.exists(sessions_root):
             print("Usage: python generate_resolve_xml.py <path_to_session_story.json or session_folder> [optional_cuts.json]")
             return
         subdirs = [os.path.join(sessions_root, d) for d in os.listdir(sessions_root) if os.path.isdir(os.path.join(sessions_root, d))]
         if not subdirs:
-            print("No session folders found in ~/Videos/Stream_Sessions.")
+            print(f"No session folders found in {sessions_root}.")
             return
         subdirs.sort(key=os.path.getmtime, reverse=True)
         session_folder = subdirs[0]

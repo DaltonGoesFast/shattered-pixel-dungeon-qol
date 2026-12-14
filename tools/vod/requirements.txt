@@ -1,0 +1,17 @@
+# Post-stream VOD pipeline dependencies (tools/vod/)
+# Install into a dedicated venv or alongside hub/.venv if GPU Whisper is used:
+#   pip install -r tools/vod/requirements.txt
+#
+# System prerequisites (must be on PATH):
+#   - ffmpeg & ffprobe
+
+numpy>=1.26.0
+faster-whisper>=1.0.0
+
+# Optional: NVIDIA CUDA 12 runtime DLLs for GPU-accelerated Whisper on Windows
+# (uncomment if CUDA/cuDNN are not already installed system-wide)
+# nvidia-cublas-cu12
+# nvidia-cudnn-cu12
+
+# Unit/syntax test runner
+pytest>=8.3.0

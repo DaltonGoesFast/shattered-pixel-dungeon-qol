@@ -90,7 +90,7 @@ public class PlayAlongServer extends WebSocketServer {
 	/** Raised so vision_chunk can share the window with player_state. */
 	private static final int RATE_LIMIT_PER_SEC = 20;
 	private static final long BOOT_REJOIN_GRACE_MS = 90_000L;
-	private static final String OVERLAY_API_BASE = "http://127.0.0.1:5000";
+	private static final String OVERLAY_API_BASE = PlayAlongConfig.resolveHubUrl();
 
 	private static class ClientRecord {
 		String userId;
@@ -1017,7 +1017,7 @@ public class PlayAlongServer extends WebSocketServer {
 
 	/**
 	 * Relay a Shatter cast to every living racer except {@code excludeUsername}.
-	 * DaltonGoesFast drops these.
+	 * Reserved stream rooms drop these.
 	 */
 	public void broadcastShatterCast(ChatCommandPayload payload, String excludeUsername) {
 		if (PlayAlongService.hostHoldsStreamRoom()) return;
@@ -1922,7 +1922,7 @@ public class PlayAlongServer extends WebSocketServer {
 			resp.requestId = reqId;
 			if (!PlayAlongService.hostHoldsStreamRoom()) {
 				resp.commandOk = false;
-				resp.message = "Stream features are only available in Dalton's room.";
+				resp.message = "Stream features are only available in the host's stream room.";
 				resp.economy = disabledEconomy(snap);
 				safeSend(conn, PlayAlongProtocol.GSON.toJson(resp));
 				return;
@@ -1961,7 +1961,7 @@ public class PlayAlongServer extends WebSocketServer {
 			resp.requestId = reqId;
 			if (!PlayAlongService.hostHoldsStreamRoom()) {
 				resp.commandOk = false;
-				resp.message = "Stream features are only available in Dalton's room.";
+				resp.message = "Stream features are only available in the host's stream room.";
 				resp.economy = disabledEconomy(snap);
 				safeSend(conn, PlayAlongProtocol.GSON.toJson(resp));
 				return;

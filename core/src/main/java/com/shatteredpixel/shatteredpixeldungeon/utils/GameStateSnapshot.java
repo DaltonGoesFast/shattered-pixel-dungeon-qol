@@ -46,6 +46,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongLobbyScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.AlchemyScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.HeroSelectScene;
@@ -147,7 +148,7 @@ public class GameStateSnapshot {
 		return buildOpenWindows();
 	}
 
-	private static String sceneToId(Object scene) {
+	static String sceneToId(Object scene) {
 		if (scene == null) return "unknown";
 		if (scene instanceof TitleScene) return "title";
 		if (scene instanceof StartScene) return "start";
@@ -158,6 +159,7 @@ public class GameStateSnapshot {
 		if (scene instanceof JournalScene) return "journal";
 		if (scene instanceof RankingsScene) return "rankings";
 		if (scene instanceof WelcomeScene) return "welcome";
+		if (scene instanceof PlayAlongLobbyScene) return "play_along_lobby";
 		String name = scene.getClass().getSimpleName();
 		if (name.equals("SurfaceScene")) return "surface";
 		if (name.equals("AmuletScene")) return "amulet";

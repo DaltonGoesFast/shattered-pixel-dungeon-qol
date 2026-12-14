@@ -87,7 +87,7 @@ public final class PlayAlongProtocol {
 	}
 
 	/**
-	 * When false, Join-with-room-code UI is hidden everywhere. Dalton's
+	 * When false, Join-with-room-code UI is hidden everywhere. The default
 	 * title-screen Play Along drop-in is unchanged.
 	 */
 	public static final boolean ROOM_CODES_ENABLED = true;
@@ -100,7 +100,7 @@ public final class PlayAlongProtocol {
 	private static final Pattern USERNAME_PATTERN = Pattern.compile("^[a-zA-Z0-9_ ]{3,16}$");
 
 	private static final List<String> RESERVED_HOST_NAMES = Arrays.asList(
-			"dalton", "daltongoesfast", "host", "streamer",
+			"host", "streamer",
 			"official", "admin", "moderator", "mod", "staff", "system", "server",
 			"playalong", "spd"
 	);
@@ -140,7 +140,7 @@ public final class PlayAlongProtocol {
 		public int challenges;
 		public int modifiers;
 		public String hostClass = "WARRIOR";
-		/** Public-facing host name for join UI / non-dalton rooms. */
+		/** Public-facing host name for join UI / community rooms. */
 		public String hostDisplayName = "";
 		public int hostDepth = 1;
 		public int hostPos = 0;
@@ -153,7 +153,7 @@ public final class PlayAlongProtocol {
 		public boolean ascending = false;
 		/** Shallowest floor reached since the climb started. 0 while still descending. */
 		public int highestAscent = 0;
-		/** Host catch-up settings. Empty boss means Dalton has not killed a region boss yet. */
+		/** Host catch-up settings. Empty boss means the host has not killed a region boss yet. */
 		public boolean catchupEnabled = false;
 		public String catchupBoss = "";
 		public int catchupEpoch = 0;
@@ -163,9 +163,9 @@ public final class PlayAlongProtocol {
 		 * stack sizes only — no item class names for gear. Null when the host has no hero.
 		 */
 		public PlayAlongCatchupKit.CatchupKit catchupKit;
-		/** Shatter Commands room flag. Always false for DaltonGoesFast. */
+		/** Shatter Commands room flag. Always false for reserved stream rooms. */
 		public boolean shatterEnabled = false;
-		/** Room text chat flag. Host-toggleable; default ON for community rooms, OFF for Dalton's stream room. */
+		/** Room text chat flag. Host-toggleable; default ON for community rooms, OFF for the reserved stream room. */
 		public boolean textChatEnabled = false;
 		/** True while the room is in its pre-run voting lobby before dungeon start. */
 		public boolean lobbyOpen = false;
@@ -402,7 +402,7 @@ public final class PlayAlongProtocol {
 
 	public static URI buildWebSocketUri(String address) {
 		String addr = (address == null || address.trim().isEmpty())
-				? SPDSettings.DEFAULT_PLAY_ALONG_ADDRESS
+				? SPDSettings.playAlongAddress()
 				: address.trim();
 		if (addr.startsWith("ws://") || addr.startsWith("wss://")) {
 			return URI.create(addr);
@@ -418,7 +418,7 @@ public final class PlayAlongProtocol {
 			java.util.regex.Pattern.compile("^[a-z][a-z0-9_-]{2,23}$");
 
 	/**
-	 * Parse a join field: room code, public name, {@code dalton}, or a full
+	 * Parse a join field: room code, public name, default reserved room, or a full
 	 * {@code ws(s)://…/join/…} URL. Empty when the text is not a join target.
 	 */
 	public static String parseJoinInput(String raw) {
@@ -437,8 +437,9 @@ public final class PlayAlongProtocol {
 			if (cut >= 0) s = s.substring(0, cut);
 		}
 		if (s.isEmpty()) return "";
-		if (s.equalsIgnoreCase(SPDSettings.PLAY_ALONG_RELAY_ROOM)) {
-			return SPDSettings.PLAY_ALONG_RELAY_ROOM;
+		String defRoom = SPDSettings.playAlongDefaultRoom();
+		if (!defRoom.isEmpty() && s.equalsIgnoreCase(defRoom)) {
+			return defRoom;
 		}
 		String lower = s.toLowerCase(Locale.ROOT);
 		if (isPublicRoomName(lower)) {
@@ -451,13 +452,14 @@ public final class PlayAlongProtocol {
 		return "";
 	}
 
-	/** {@code dalton}, a public name, or a 4–5 character room code. */
+	/** Default reserved room, a public name, or a 4–5 character room code. */
 	public static String normalizeRoomCode(String raw) {
 		return parseJoinInput(raw);
 	}
 
 	public static boolean isReservedRoom(String room) {
-		return room != null && room.equalsIgnoreCase(SPDSettings.PLAY_ALONG_RELAY_ROOM);
+		String defRoom = SPDSettings.playAlongDefaultRoom();
+		return room != null && !defRoom.isEmpty() && room.equalsIgnoreCase(defRoom);
 	}
 
 	public static boolean isPrivateRoomCode(String room) {
@@ -470,21 +472,20 @@ public final class PlayAlongProtocol {
 		return true;
 	}
 
-	/** Custom public slug (not the reserved {@code dalton} room / blocked lookalikes). */
+	/** Custom public slug (not the reserved default room / blocked lookalikes). */
 	public static boolean isPublicRoomName(String room) {
 		if (room == null) return false;
 		String s = room.trim().toLowerCase(Locale.ROOT);
-		if (s.equals(SPDSettings.PLAY_ALONG_RELAY_ROOM)) return false;
+		if (isReservedRoom(s)) return false;
 		if (isBlockedPublicRoomName(s)) return false;
 		return PUBLIC_ROOM_NAME.matcher(s).matches();
 	}
 
-	/** Matches relay blocked public slugs / dalton lookalikes. */
+	/** Matches relay blocked public slugs. */
 	public static boolean isBlockedPublicRoomName(String room) {
 		if (room == null || room.isEmpty()) return true;
 		String lower = room.trim().toLowerCase(Locale.ROOT);
 		String collapsed = lower.replaceAll("[^a-z0-9]", "");
-		if (collapsed.contains("dalton")) return true;
 		for (String reserved : RESERVED_HOST_NAMES) {
 			if (lower.equals(reserved) || collapsed.equals(reserved.replace("_", ""))) {
 				return true;
@@ -514,14 +515,15 @@ public final class PlayAlongProtocol {
 
 	/**
 	 * Normalize a host-configured public room name. Empty when invalid.
-	 * Accepts {@code dalton} or a custom slug.
+	 * Accepts the configured default reserved room or a custom slug.
 	 */
 	public static String normalizeHostRoomName(String raw) {
 		if (raw == null) return "";
 		String s = raw.trim().toLowerCase(Locale.ROOT);
 		if (s.isEmpty()) return "";
-		if (s.equals(SPDSettings.PLAY_ALONG_RELAY_ROOM)) {
-			return SPDSettings.PLAY_ALONG_RELAY_ROOM;
+		String defRoom = SPDSettings.playAlongDefaultRoom();
+		if (!defRoom.isEmpty() && s.equalsIgnoreCase(defRoom)) {
+			return defRoom;
 		}
 		return isPublicRoomName(s) ? s : "";
 	}
@@ -534,9 +536,9 @@ public final class PlayAlongProtocol {
 		return base;
 	}
 
-	/** Public drop-in URL. Viewers of Dalton's stream use this with no room code. */
-	public static String daltonJoinAddress() {
-		return relayJoinAddress(SPDSettings.PLAY_ALONG_RELAY_ROOM);
+	/** Public drop-in URL for the configured default stream room. */
+	public static String defaultStreamJoinAddress() {
+		return relayJoinAddress(SPDSettings.playAlongDefaultRoom());
 	}
 
 	/**

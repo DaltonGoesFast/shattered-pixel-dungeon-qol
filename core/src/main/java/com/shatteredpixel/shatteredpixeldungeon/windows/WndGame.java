@@ -88,23 +88,39 @@ public class WndGame extends Window {
 		}
 
 		// Restart
+		final boolean hostReturnToLobby = (Dungeon.hero == null || !Dungeon.hero.isAlive())
+				&& com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.hostDeathReturnsToLobby();
 		if (Dungeon.hero == null || !Dungeon.hero.isAlive()) {
 
-			addButton( curBtn = new RedButton( Messages.get(this, "start") ) {
-				@Override
-				protected void onClick() {
-					com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.disconnect();
-					GamesInProgress.selectedClass = Dungeon.hero.heroClass;
-					GamesInProgress.curSlot = GamesInProgress.firstEmpty();
-					if (GamesInProgress.curSlot == -1){
-						ShatteredPixelDungeon.switchScene(StartScene.class);
-					} else {
-						ShatteredPixelDungeon.switchScene(HeroSelectScene.class);
+			if (hostReturnToLobby) {
+				addButton( curBtn = new RedButton( Messages.get(
+						com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.class,
+						"btn_return_to_lobby") ) {
+					@Override
+					protected void onClick() {
+						TrainingExport.onSessionEnd();
+						com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.returnToLobbyAfterHostDeath();
 					}
-				}
-			} );
-			curBtn.icon(Icons.get(Icons.ENTER));
-			curBtn.textColor(Window.TITLE_COLOR);
+				} );
+				curBtn.icon(Icons.get(Icons.ENTER));
+				curBtn.textColor(Window.TITLE_COLOR);
+			} else {
+				addButton( curBtn = new RedButton( Messages.get(this, "start") ) {
+					@Override
+					protected void onClick() {
+						com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.disconnect();
+						GamesInProgress.selectedClass = Dungeon.hero.heroClass;
+						GamesInProgress.curSlot = GamesInProgress.firstEmpty();
+						if (GamesInProgress.curSlot == -1){
+							ShatteredPixelDungeon.switchScene(StartScene.class);
+						} else {
+							ShatteredPixelDungeon.switchScene(HeroSelectScene.class);
+						}
+					}
+				} );
+				curBtn.icon(Icons.get(Icons.ENTER));
+				curBtn.textColor(Window.TITLE_COLOR);
+			}
 			
 			addButton( curBtn = new RedButton( Messages.get(this, "rankings") ) {
 				@Override
@@ -116,23 +132,25 @@ public class WndGame extends Window {
 			curBtn.icon(Icons.get(Icons.RANKINGS));
 		}
 
-		// Main menu
-		addButton(curBtn = new RedButton(Messages.get(this, "menu")) {
-			@Override
-			protected void onClick() {
-				try {
-					Dungeon.saveAll();
-				} catch (IOException e) {
-					ShatteredPixelDungeon.reportException(e);
+		// Main menu (omitted when host death returns directly to the Play Along lobby)
+		if (!hostReturnToLobby) {
+			addButton(curBtn = new RedButton(Messages.get(this, "menu")) {
+				@Override
+				protected void onClick() {
+					try {
+						Dungeon.saveAll();
+					} catch (IOException e) {
+						ShatteredPixelDungeon.reportException(e);
+					}
+					// End training run + close steps.jsonl while process stays at title.
+					TrainingExport.onSessionEnd();
+					com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.onQuitToTitle();
+					Game.switchScene(TitleScene.class);
 				}
-				// End training run + close steps.jsonl while process stays at title.
-				TrainingExport.onSessionEnd();
-				com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.onQuitToTitle();
-				Game.switchScene(TitleScene.class);
-			}
-		});
-		curBtn.icon(Icons.get(Icons.DISPLAY));
-		if (SPDSettings.intro()) curBtn.enable(false);
+			});
+			curBtn.icon(Icons.get(Icons.DISPLAY));
+			if (SPDSettings.intro()) curBtn.enable(false);
+		}
 
 		resize( WIDTH, pos );
 	}

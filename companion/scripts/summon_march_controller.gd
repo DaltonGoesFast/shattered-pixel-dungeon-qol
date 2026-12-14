@@ -4,7 +4,7 @@ const _UnitScene: PackedScene = preload("res://scenes/summon_march_unit.tscn")
 
 
 func _ready() -> void:
-	SummonPollService.summon_received.connect(_on_summon_received)
+	HubClient.summon_march_received.connect(_on_summon_received)
 
 
 func _on_summon_received(event: Dictionary) -> void:

@@ -98,7 +98,7 @@ var show_viewer_counts: bool = true
 var show_starting_soon: bool = false
 var show_talents: bool = true
 var show_earnings: bool = true
-## Vertical only: hide chat-spend badge while spend_disabled.txt exists.
+## Vertical only: hide chat-spend badge while chat spending is disabled.
 var hide_spend_when_off: bool = false
 
 ## Per-element OBS scene gates: key → { "pause": bool, "main": bool, "other": bool }.

@@ -21,8 +21,8 @@ func _ready() -> void:
 	mat.set_shader_parameter("texture_scale", TEXTURE_SCALE)
 	_sync_gradient_uniforms()
 	item_rect_changed.connect(_update_rect_uniform)
-	GameWebSocketClient.snapshot_received.connect(_on_game_snapshot)
-	var snap: Dictionary = GameWebSocketClient.last_game_snapshot
+	HubClient.game_snapshot_received.connect(_on_game_snapshot)
+	var snap: Dictionary = HubClient.last_game_snapshot
 	if not snap.is_empty():
 		_apply_water_from_snapshot(snap)
 	CompanionConfig.settings_loaded.connect(_sync_live_water_layout)

@@ -385,8 +385,26 @@ public class Button extends Component {
 	@Override
 	public synchronized void destroy () {
 		super.destroy();
-		KeyEvent.removeKeyListener( keyListener );
+		if (keyListener != null) {
+			KeyEvent.removeKeyListener( keyListener );
+			keyListener = null;
+		}
 		killTooltip();
+	}
+
+	/** Detach pointer and key listeners so display-only HUD clones (e.g. BroadcastHud) cannot intercept input. */
+	public void disarmInput() {
+		active = false;
+		idleBlockLevel = PointerArea.NEVER_BLOCK;
+		if (hotArea != null) {
+			hotArea.active = false;
+			hotArea.blockLevel = PointerArea.NEVER_BLOCK;
+			PointerEvent.removePointerListener( hotArea );
+		}
+		if (keyListener != null) {
+			KeyEvent.removeKeyListener( keyListener );
+			keyListener = null;
+		}
 	}
 
 	public void givePointerPriority(){

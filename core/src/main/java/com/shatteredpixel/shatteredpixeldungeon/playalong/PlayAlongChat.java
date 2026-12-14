@@ -101,13 +101,13 @@ public final class PlayAlongChat {
 		return cooldownRemainingMs(lastSentMs, nowMs) == 0L;
 	}
 
-	/** Community and private rooms enable text chat by default; Dalton's stream room does not. */
+	/** Community and private rooms enable text chat by default; reserved stream rooms do not. */
 	public static boolean defaultEnabledForRoom(boolean isStreamRoom) {
 		return !isStreamRoom;
 	}
 
 	/**
-	 * Determines whether the host's current or configured session is Dalton's reserved stream room.
+	 * Determines whether the host's current or configured session is the reserved stream room.
 	 * Once a live relay room is open, its actual code takes precedence over saved relay settings.
 	 * Direct (non-relay) hosting is never the reserved stream room.
 	 */

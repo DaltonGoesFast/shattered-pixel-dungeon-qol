@@ -837,7 +837,8 @@ public class SPDSettings extends GameSettings {
 	}
 
 	//Play Along Mode
-	public static final String DEFAULT_PLAY_ALONG_ADDRESS = "spdqol.playit.plus:47974";
+	public static final String DEFAULT_PLAY_ALONG_ADDRESS =
+			com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongConfig.DEFAULT_DIRECT_ADDRESS;
 	public static final int DEFAULT_PLAY_ALONG_PORT = 5005;
 
 	public static final String KEY_PLAY_ALONG_ADDRESS = "play_along_address";
@@ -851,8 +852,16 @@ public class SPDSettings extends GameSettings {
 	public static final String KEY_PLAY_ALONG_GHOST_OPACITY = "play_along_ghost_opacity";
 	public static final String KEY_STREAM_CLIENT_TOKEN = "stream_client_token";
 
+	private static String safeGetString( String key, String defValue ) {
+		try {
+			return getString( key, defValue );
+		} catch (Throwable ignored) {
+			return defValue;
+		}
+	}
+
 	public static synchronized String streamClientToken() {
-		String tok = getString( KEY_STREAM_CLIENT_TOKEN, "" );
+		String tok = safeGetString( KEY_STREAM_CLIENT_TOKEN, "" );
 		if (tok == null || tok.trim().isEmpty()) {
 			tok = UUID.randomUUID().toString();
 			put( KEY_STREAM_CLIENT_TOKEN, tok );
@@ -862,15 +871,18 @@ public class SPDSettings extends GameSettings {
 
 	public static void playAlongAddress( String value ) {
 		String trimmed = value == null ? "" : value.trim();
-		put( KEY_PLAY_ALONG_ADDRESS, trimmed.isEmpty() ? DEFAULT_PLAY_ALONG_ADDRESS : trimmed );
+		if (trimmed.isEmpty() || DEFAULT_PLAY_ALONG_ADDRESS.equals(trimmed)) {
+			put( KEY_PLAY_ALONG_ADDRESS, "" );
+		} else {
+			put( KEY_PLAY_ALONG_ADDRESS, trimmed );
+		}
 	}
 
 	public static String playAlongAddress() {
-		String s = getString( KEY_PLAY_ALONG_ADDRESS, DEFAULT_PLAY_ALONG_ADDRESS );
-		if (s == null || s.trim().isEmpty() || "dalton-dungeon.playit.gg:5005".equals(s.trim())) {
-			return DEFAULT_PLAY_ALONG_ADDRESS;
-		}
-		return s.trim();
+		String s = safeGetString( KEY_PLAY_ALONG_ADDRESS, "" );
+		String trimmed = s == null ? "" : s.trim();
+		return com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongConfig
+				.resolveDirectAddress( trimmed );
 	}
 
 	public static void playAlongPort( int value ) {
@@ -913,7 +925,7 @@ public class SPDSettings extends GameSettings {
 	}
 
 	public static String playAlongUsername() {
-		String s = getString( KEY_PLAY_ALONG_USERNAME, "" );
+		String s = safeGetString( KEY_PLAY_ALONG_USERNAME, "" );
 		return s == null ? "" : s.trim();
 	}
 
@@ -922,7 +934,7 @@ public class SPDSettings extends GameSettings {
 	}
 
 	public static String playAlongArchivesJson() {
-		String s = getString( KEY_PLAY_ALONG_ARCHIVES, "" );
+		String s = safeGetString( KEY_PLAY_ALONG_ARCHIVES, "" );
 		return s == null ? "" : s;
 	}
 
@@ -940,16 +952,18 @@ public class SPDSettings extends GameSettings {
 	}
 
 	/**
-	 * Public Play Along relay. Cloudflare terminates TLS; players use this base
-	 * on port 443. Override in settings only to point at a local relay
-	 * ({@code ws://localhost:8765}).
+	 * Default Play Along relay base URL ({@code ws://127.0.0.1:8765}).
+	 * Override via Settings or {@code PLAY_ALONG_RELAY_URL}.
 	 */
-	public static final String DEFAULT_PLAY_ALONG_RELAY_URL = "wss://playalong.playpd.net";
+	public static final String DEFAULT_PLAY_ALONG_RELAY_URL =
+			com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongConfig.DEFAULT_RELAY_URL;
 
-	/** Reserved room claimed by Dalton's host token. Viewers join this with no code. */
-	public static final String PLAY_ALONG_RELAY_ROOM = "dalton";
+	/** Default reserved stream room claimed by the host token ({@code official}). */
+	public static final String DEFAULT_PLAY_ALONG_RELAY_ROOM =
+			com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongConfig.DEFAULT_RESERVED_ROOM;
 
 	public static final String KEY_PLAY_ALONG_RELAY_URL = "play_along_relay_url";
+	public static final String KEY_PLAY_ALONG_DEFAULT_ROOM = "play_along_default_room";
 	public static final String KEY_PLAY_ALONG_RELAY_HOST = "play_along_relay_host";
 	public static final String KEY_PLAY_ALONG_RELAY_TOKEN = "play_along_relay_token";
 	public static final String KEY_PLAY_ALONG_RELAY_ROOM_NAME = "play_along_relay_room_name";
@@ -968,9 +982,25 @@ public class SPDSettings extends GameSettings {
 	}
 
 	public static String playAlongRelayUrl() {
-		String s = getString( KEY_PLAY_ALONG_RELAY_URL, "" );
-		if (s == null || s.trim().isEmpty()) return DEFAULT_PLAY_ALONG_RELAY_URL;
-		return s.trim();
+		String s = safeGetString( KEY_PLAY_ALONG_RELAY_URL, "" );
+		return com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongConfig
+				.resolveRelayUrl( s );
+	}
+
+	public static void playAlongDefaultRoom( String value ) {
+		String normalized = com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongConfig
+				.normalizeRoomSlug( value );
+		if (normalized.isEmpty() || DEFAULT_PLAY_ALONG_RELAY_ROOM.equals(normalized)) {
+			put( KEY_PLAY_ALONG_DEFAULT_ROOM, "" );
+		} else {
+			put( KEY_PLAY_ALONG_DEFAULT_ROOM, normalized );
+		}
+	}
+
+	public static String playAlongDefaultRoom() {
+		String s = safeGetString( KEY_PLAY_ALONG_DEFAULT_ROOM, "" );
+		return com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongConfig
+				.resolveDefaultRoom( s );
 	}
 
 	public static boolean playAlongRelayUrlIsWebSocket( String value ) {
@@ -993,19 +1023,15 @@ public class SPDSettings extends GameSettings {
 	}
 
 	/**
-	 * Secret that claims a public room ({@link #PLAY_ALONG_RELAY_ROOM} or a
+	 * Secret that claims a public room ({@link #playAlongDefaultRoom()} or a
 	 * custom name). Empty with no room name means a private room code.
-	 * Settings win; otherwise {@code PLAYALONG_HOST_TOKEN} or
-	 * {@code PLAYALONG_DALTON_TOKEN} from the environment.
+	 * Settings win; otherwise {@code PLAY_ALONG_TOKEN} / {@code PLAYALONG_HOST_TOKEN}
+	 * from env or {@code runtime/data/secrets.env}.
 	 */
 	public static String playAlongRelayToken() {
-		String s = getString( KEY_PLAY_ALONG_RELAY_TOKEN, "" );
-		if (s != null && !s.trim().isEmpty()) return s.trim();
-		String env = System.getenv("PLAYALONG_HOST_TOKEN");
-		if (env == null || env.trim().isEmpty()) {
-			env = System.getenv("PLAYALONG_DALTON_TOKEN");
-		}
-		return env == null ? "" : env.trim();
+		String s = safeGetString( KEY_PLAY_ALONG_RELAY_TOKEN, "" );
+		return com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongConfig
+				.resolveRelayToken( s );
 	}
 
 	public static boolean playAlongRelayTokenConfigured() {
@@ -1019,11 +1045,11 @@ public class SPDSettings extends GameSettings {
 	}
 
 	/**
-	 * Host public room name. Empty + secret → {@link #PLAY_ALONG_RELAY_ROOM};
+	 * Host public room name. Empty + secret → {@link #playAlongDefaultRoom()};
 	 * empty + no secret → private code; custom slug requires a secret.
 	 */
 	public static String playAlongRelayRoomName() {
-		String s = getString( KEY_PLAY_ALONG_RELAY_ROOM_NAME, "" );
+		String s = safeGetString( KEY_PLAY_ALONG_RELAY_ROOM_NAME, "" );
 		return com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol
 				.normalizeHostRoomName(s);
 	}
@@ -1039,7 +1065,7 @@ public class SPDSettings extends GameSettings {
 			return token.isEmpty() ? null : name;
 		}
 		if (!token.isEmpty()) {
-			return PLAY_ALONG_RELAY_ROOM;
+			return playAlongDefaultRoom();
 		}
 		return null;
 	}
@@ -1054,7 +1080,7 @@ public class SPDSettings extends GameSettings {
 	}
 
 	public static String playAlongLastRoom() {
-		String s = getString( KEY_PLAY_ALONG_LAST_ROOM, "" );
+		String s = safeGetString( KEY_PLAY_ALONG_LAST_ROOM, "" );
 		return s == null ? "" : s.trim();
 	}
 }

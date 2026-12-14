@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SPD Stream Hub 2.0 — Control Room</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23141923'/%3E%3Cpath d='M16 5l9 6v10l-9 6-9-6V11z' fill='none' stroke='%23f2b749' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23f2b749'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <!-- Sticky Top Control Bar -->
+  <header class="topbar" id="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <h1>SPD Hub <span>2.0</span></h1>
+      </div>
+      <div class="status-pills" id="statusPills" aria-label="Bridge connections">
+        <span class="pill off" data-conn="game_connected" title="Game WebSocket (:5001)">Game</span>
+        <span class="pill off" data-conn="obs_connected" title="OBS WebSocket">OBS</span>
+        <span class="pill off" data-conn="streamerbot_connected" title="Streamer.bot WebSocket">Streamer.bot</span>
+        <span class="pill off" data-conn="casterlabs_connected" title="Casterlabs KOI WebSocket">Casterlabs</span>
+        <span class="pill" id="companionCountPill" title="Connected Godot Companion clients">Companion: 0</span>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <div class="viewer-counts" id="viewerCountsBar" title="Live viewer counts (Twitch | YouTube | TikTok)">
+        <span class="vc-item vc-tw">TW: -</span>
+        <span class="vc-sep">|</span>
+        <span class="vc-item vc-yt">YT: -</span>
+        <span class="vc-sep">|</span>
+        <span class="vc-item vc-tt">TT: -</span>
+      </div>
+
+      <div class="live-badges">
+        <button type="button" id="spendToggleBtn" class="btn btn-sm btn-primary" title="Toggle global chat spend kill switch">
+          Spend: ON
+        </button>
+
+        <div class="popover-wrap" id="doublePtsWrap">
+          <button type="button" id="badge2xBtn" class="badge badge-interactive badge-off" title="Start, extend, or stop 2× points">
+            2×: off
+          </button>
+          <div class="popover hidden" id="doublePtsPopover" role="dialog" aria-label="2× Points Controls">
+            <div class="popover-title">2× Points Multiplier</div>
+            <div class="popover-status muted" id="pop2xStatus">Inactive</div>
+            <div class="popover-row">
+              <label class="inline-label" for="pop2xMinutes">Minutes</label>
+              <input type="number" id="pop2xMinutes" min="1" max="120" value="5" class="input-xs" />
+            </div>
+            <div class="popover-actions">
+              <button type="button" id="pop2xStartBtn" class="btn btn-sm btn-primary">Start</button>
+              <button type="button" id="pop2xExtendBtn" class="btn btn-sm btn-secondary">Extend</button>
+              <button type="button" id="pop2xStopBtn" class="btn btn-sm btn-danger">Stop</button>
+            </div>
+          </div>
+        </div>
+
+        <span id="badgeDeathInflation" class="badge badge-off" title="Death Cost Inflation multiplier (+50% per hero death, resets on boss kill)">
+          Death: off
+        </span>
+      </div>
+
+      <div class="topbar-save-group">
+        <button type="button" id="globalSaveBtn" class="btn btn-sm btn-secondary" title="Save all unsaved changes">
+          <span class="dirty-dot hidden" id="globalDirtyDot"></span>
+          <span id="globalSaveLabel">Save Changes</span>
+        </button>
+        <button type="button" id="refreshAllBtn" class="btn btn-sm btn-secondary" title="Reload live state from Hub">
+          Refresh
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Primary Navigation Tabs -->
+  <nav class="tabs" id="tabNav" role="tablist">
+    <button type="button" class="tab active" data-tab="live" role="tab">Live Control</button>
+    <button type="button" class="tab" data-tab="economy" role="tab">Economy &amp; Costs</button>
+    <button type="button" class="tab" data-tab="tuning" role="tab">Game Tuning</button>
+    <button type="button" class="tab" data-tab="bestiary" role="tab">Bestiary</button>
+    <button type="button" class="tab" data-tab="session" role="tab">Session &amp; Counters</button>
+    <button type="button" class="tab" data-tab="obs" role="tab">OBS &amp; Companion</button>
+    <button type="button" class="tab" data-tab="dev" role="tab">Dev &amp; Debug</button>
+  </nav>
+
+  <!-- Tab Panels -->
+  <main class="container">
+    <section class="panel active" id="tab-live"></section>
+    <section class="panel" id="tab-economy"></section>
+    <section class="panel" id="tab-tuning"></section>
+    <section class="panel" id="tab-bestiary"></section>
+    <section class="panel" id="tab-session"></section>
+    <section class="panel" id="tab-obs"></section>
+    <section class="panel" id="tab-dev"></section>
+  </main>
+
+  <!-- Shared Modal Dialog -->
+  <div id="appModalOverlay" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal" id="appModalBox">
+      <div class="modal-header">
+        <h3 id="appModalTitle">Confirm</h3>
+        <button type="button" id="appModalCloseBtn" class="btn btn-sm btn-secondary modal-close" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body" id="appModalBody"></div>
+      <div class="modal-footer" id="appModalFooter"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

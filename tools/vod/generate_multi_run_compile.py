@@ -2,13 +2,13 @@
 generate_multi_run_compile.py — Multi-session Gemini EDL + multi-source Resolve XML.
 
 Example:
-  python generate_multi_run_compile.py ^
-    --out "C:/Users/dalto/Videos/Stream_Sessions/2026-11-02_9Challenge_Triple" ^
-    --prompt "C:/Users/dalto/Videos/Stream_Sessions/2026-11-02_9Challenge_Triple/editor_prompt_9ch_triple.md" ^
+  python tools/vod/generate_multi_run_compile.py ^
+    --out "~/Videos/Stream_Sessions/Multi_Run_Compile" ^
+    --prompt "~/Videos/Stream_Sessions/Multi_Run_Compile/editor_prompt.md" ^
     --sessions ^
-      "C:/Users/dalto/Videos/Stream_Sessions/2026-11-02_Stream_12-36-44" ^
-      "C:/Users/dalto/Videos/Stream_Sessions/2026-11-02_Stream_11-29-31" ^
-      "C:/Users/dalto/Videos/Stream_Sessions/2026-11-02_Stream_14-32-41"
+      "~/Videos/Stream_Sessions/Session_1" ^
+      "~/Videos/Stream_Sessions/Session_2" ^
+      "~/Videos/Stream_Sessions/Session_3"
 """
 
 from __future__ import annotations
@@ -22,7 +22,8 @@ from xml.etree import ElementTree as ET
 from xml.dom import minidom
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, SCRIPT_DIR)
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
 
 from generate_cuts_gemini import (  # noqa: E402
     MODEL_FALLBACKS,
@@ -199,7 +200,7 @@ def create_fcp_xml_multi(cuts: list, session_videos: dict, markers: list, sequen
         file_meta[sid] = {
             "id": f"file_{sid}",
             "name": os.path.basename(path),
-            "uri": "file://localhost/" + urllib.parse.quote(norm, safe=":/"),
+            "uri": "file://localhost/" + urllib.parse.quote(norm.lstrip("/"), safe=":/"),
             "frames": get_video_duration_frames(path, fps),
         }
 
@@ -570,7 +571,7 @@ def assemble_reference_interleave(sessions_by_alias: dict) -> dict:
 def call_gemini_multi(brief: str, payload: dict, model: str | None = None) -> dict:
     key = load_api_key()
     if not key:
-        raise RuntimeError("GEMINI_API_KEY not set (env or secrets.local.json)")
+        raise RuntimeError("GEMINI_API_KEY / GOOGLE_API_KEY not set (env or runtime/data/secrets.env)")
     base = load_system_prompt()
     user_content = (
         "MULTI-RUN COMPILE JOB — follow the brief below over generic single-VOD defaults.\n\n"
@@ -646,7 +647,7 @@ def main():
     )
     args = ap.parse_args()
 
-    out_dir = os.path.abspath(args.out)
+    out_dir = os.path.abspath(os.path.expanduser(args.out))
     os.makedirs(out_dir, exist_ok=True)
     cuts_path = os.path.join(out_dir, "cuts.json")
 
@@ -656,7 +657,7 @@ def main():
     payload_runs = []
 
     for folder in args.sessions:
-        folder = os.path.abspath(folder)
+        folder = os.path.abspath(os.path.expanduser(folder))
         name = _session_name(folder)
         allowed.add(name)
         story_path = os.path.join(folder, "session_story.json")
@@ -716,7 +717,7 @@ def main():
         validated["markers"] = raw_edl.get("markers") or []
         validated["target_duration_sec"] = raw_edl.get("target_duration_sec")
     else:
-        with open(args.prompt, encoding="utf-8") as f:
+        with open(os.path.expanduser(args.prompt), encoding="utf-8") as f:
             brief = f.read()
         payload = {
             "job": "9_challenge_triple_interleave",

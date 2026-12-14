@@ -2,7 +2,7 @@
 
 This repo is a fork of **Shattered Pixel Dungeon** focused on **quality-of-life UI**, **optional visibility into fights**, and **game-facing rules** for chat-driven actions when you run the **desktop** build with the streaming integration. The Android/iOS builds still benefit from the in-game UI changes; external commands require the desktop WebSocket path.
 
-**Collaborating?** See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/README.md](docs/README.md), and [streaming-setup-guide.md](docs/streaming-setup-guide.md).
+**Living 2.0 Docs:** [docs/QUICKSTART.md](docs/QUICKSTART.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/COMMANDS.md](docs/COMMANDS.md) · [docs/PLAY_ALONG.md](docs/PLAY_ALONG.md) · [docs/WIRE_CONTRACT.md](docs/WIRE_CONTRACT.md) · [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ---
 
@@ -33,7 +33,7 @@ When a spawn or champion command reaches a live run through the streaming server
 - **Out-of-depth tuning:** Spawning something **above** the current floor’s native area applies **`SpawnScaled`** — HP is scaled down toward the current depth, and **outgoing damage and effective armor** are scaled down further so the fight stays closer to fair.
 - **Cross-region spawn stagger:** Spawning a mob **far above** its home chapter can apply **short paralysis** on arrival (duration scales with how far “up” you pulled it), giving a beat to reposition.
 - **Variant rolls:** `!spawn shaman` / champions pick a **random Red / Blue / Purple** shaman; `elemental` similarly rolls an elemental variant. **Champion** spawns add a **random champion modifier** (e.g. Blazing, Antimagic, Growing) at **2×** whatever **`!spawn`** would charge at the current depth (same half-price / chapter-gap surcharge when shallower; see [COMMANDS.md](COMMANDS.md)).
-- **Spawn zone pricing (overlay):** **`!spawn`** is **half** the table cost when **deeper** than where that mob normally starts. When **shallower**, extra cost comes from **chapter gap** (five 5-floor chapters); you pay **base**, **+20%**, or **+40%** on that base (rounded—see `compute_spawn_cost` in `Lastest UI/points_command.py`). **`!champion`** uses **2×** that zone-adjusted spawn cost.
+- **Spawn zone pricing (Stream Hub):** **`!spawn`** is **half** the table cost when **deeper** than where that mob normally starts. When **shallower**, extra cost comes from **chapter gap** (five 5-floor chapters); you pay **base**, **+20%**, or **+40%** on that base (rounded—see `compute_spawn_cost` in [`hub/app/services/economy.py`](hub/app/services/economy.py)). **`!champion`** uses **2×** that zone-adjusted spawn cost.
 - **Ghoul splits:** Ghoul children spawned from a chat-spawned ghoul **inherit** `ChatSpawned` (and `SpawnScaled` when relevant) so behavior stays consistent.
 
 ### Extra chat spend commands
@@ -58,19 +58,21 @@ Point costs in the tables are the **defaults**; the overlay can override them.
 
 ### What is configurable (without rebuilding the game)
 
-- **Per-command costs** and overlay behavior (see `Lastest UI` config / overlay). Optional per-command **disable** via `command_allowed_roles` in `points_config.json` (`"disabled"`).
-- **Game settings:** tile indicator, quickslot swapper, boss bar on all enemies, **alt tilesets** chance (display tab), and other SPD interface toggles.
+- **Per-command costs, promos, and Companion settings:** Live-editable in the **Stream Hub** Admin UI (`http://127.0.0.1:5000/points-config`, persisted in `runtime/data/hub.db`), with optional per-command disable via `command_allowed_roles`.
+- **Game settings:** tile indicator, quickslot swapper, boss bar on all enemies, **alt tilesets** chance (display tab), Play Along settings, and other SPD interface toggles.
 
 ---
 
 ## Where to read more
 
-- **[COMMANDS.md](COMMANDS.md)** — authoritative command list, monster costs, and Streamer.bot notes.
-- **[docs/user-facing-summary.md](docs/user-facing-summary.md)** — short copy you can paste for panels / descriptions.
-- **[docs/streaming-setup-guide.md](docs/streaming-setup-guide.md)** — full desktop + overlay + HTTP gateway wiring.
-- **[`spd-comp3/`](spd-comp3/)** — Godot companion (summon marches, Bestiary HUD); see [`spd-comp3/AGENTS.md`](spd-comp3/AGENTS.md).
-- **[docs/RELEASE.md](docs/RELEASE.md)** — build JAR / Windows `.exe` zip / APK for GitHub Releases.
-- **[docs/README.md](docs/README.md)** — documentation index (gateway, economy, tests, archive).
+- **[docs/QUICKSTART.md](docs/QUICKSTART.md)** — clean setup (`scripts/setup.ps1`), `runtime/data/secrets.env`, optional v1 migration, and Event Simulator verification.
+- **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — 2.0 All-WebSocket Hub-and-Spoke topology, 9-table SQLite schema, and watchdog recovery.
+- **[docs/COMMANDS.md](docs/COMMANDS.md)** — authoritative viewer command list (Twitch, YouTube, TikTok), monster costs, Bestiary, and Stream Deck HTTP actions.
+- **[docs/PLAY_ALONG.md](docs/PLAY_ALONG.md)** — Play Along mod + relay server configuration, room codes, catch-up system, and `PLAY_ALONG_TOKEN`.
+- **[docs/WIRE_CONTRACT.md](docs/WIRE_CONTRACT.md)** — exact JSON schemas for every WebSocket and HTTP interface.
+- **[`companion/`](companion/)** — Godot 4 Companion (Main 1920×1080 + Vertical 1080×1920 + `CompanionAudio`); see [`companion/AGENTS.md`](companion/AGENTS.md).
+- **[docs/RELEASE.md](docs/RELEASE.md)** — build JAR / Windows `.exe` zip / APK for GitHub Releases (`scripts/package-release.ps1`).
+- **[docs/mod-changes.md](docs/mod-changes.md)** & **[docs/hud-layout.md](docs/hud-layout.md)** — singleplayer QoL toggles, Run Pacts, and F8 HUD layout editor.
 
 ---
 

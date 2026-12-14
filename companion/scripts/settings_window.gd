@@ -4,18 +4,9 @@ extends Window
 
 const _SpdUiArt := preload("res://scripts/spd_ui_art.gd")
 
-var _net_host: LineEdit
-var _net_port: SpinBox
-var _udp_port: SpinBox
-var _ws_recon: SpinBox
-var _http_on: CheckBox
-var _http_url: LineEdit
-var _http_poll: SpinBox
-var _spawn_result_file: LineEdit
-var _spawn_result_poll: SpinBox
-var _spawn_result_icons: CheckBox
-var _spend_file: LineEdit
-var _spend_poll: SpinBox
+var _hub_ws_url: LineEdit
+var _hub_recon: SpinBox
+var _hub_status: Label
 var _spend_ind: CheckBox
 var _spend_corner: OptionButton
 var _spend_mx: SpinBox
@@ -28,8 +19,6 @@ var _spend_chrome_scale: SpinBox
 var _spend_chrome_color: ColorPickerButton
 var _spend_chrome_orientation: OptionButton
 var _spend_chrome_opacity: SpinBox
-var _free_url: LineEdit
-var _free_poll: SpinBox
 var _free_vis: CheckBox
 var _free_corner: OptionButton
 var _free_mx: SpinBox
@@ -44,7 +33,6 @@ var _free_chrome_color: ColorPickerButton
 var _free_chrome_orientation: OptionButton
 var _free_chrome_opacity: SpinBox
 var _dp_vis: CheckBox
-var _dp_poll: SpinBox
 var _dp_corner: OptionButton
 var _dp_mx: SpinBox
 var _dp_my: SpinBox
@@ -58,7 +46,6 @@ var _dp_chrome_color: ColorPickerButton
 var _dp_chrome_orientation: OptionButton
 var _dp_chrome_opacity: SpinBox
 var _nine_vis: CheckBox
-var _nine_poll: SpinBox
 var _nine_corner: OptionButton
 var _nine_mx: SpinBox
 var _nine_my: SpinBox
@@ -93,20 +80,7 @@ var _vc_chrome_scale: SpinBox
 var _vc_chrome_color: ColorPickerButton
 var _vc_chrome_orientation: OptionButton
 var _vc_chrome_opacity: SpinBox
-var _vc_tw_poll: SpinBox
-var _vc_tw_id: LineEdit
-var _vc_tw_secret: LineEdit
-var _vc_tw_channel: LineEdit
-var _vc_yt_poll: SpinBox
-var _vc_yt_search: SpinBox
-var _vc_yt_key: LineEdit
-var _vc_yt_channel: LineEdit
-var _vc_tt_poll: SpinBox
-var _vc_caster_url: LineEdit
 var _sm_on: CheckBox
-var _sm_url: LineEdit
-var _sm_poll: SpinBox
-var _sm_skip: CheckBox
 var _sm_duration: SpinBox
 var _sm_max: SpinBox
 var _sm_lane_y_min: SpinBox
@@ -141,8 +115,6 @@ var _sm_crown_user_color: ColorPickerButton
 var _sm_crown_user_fs: SpinBox
 var _sm_crown_star: CheckBox
 var _best_on: CheckBox
-var _best_url: LineEdit
-var _best_poll: SpinBox
 var _best_sprint: CheckBox
 var _best_heat: CheckBox
 var _best_hall: CheckBox
@@ -184,19 +156,10 @@ var _audio_device: OptionButton
 var _audio_volume: SpinBox
 var _audio_mute: CheckBox
 var _shatter_sfx_on: CheckBox
-var _remote_on: CheckBox
-var _remote_url: LineEdit
-var _remote_poll: SpinBox
-var _remote_push: CheckBox
-var _remote_status: Label
 var _obs_on: CheckBox
-var _obs_host: LineEdit
-var _obs_port: SpinBox
-var _obs_pw: LineEdit
 var _obs_scene: LineEdit
 var _obs_main_scene: LineEdit
 var _obs_log_scene: CheckBox
-var _obs_recon: SpinBox
 var _win_transparent: CheckBox
 var _win_chroma_h: CheckBox
 var _lw_bottom: SpinBox
@@ -210,7 +173,7 @@ var _lw_top_grad_start: SpinBox
 var _lw_top_grad_end: SpinBox
 var _lw_top_feather_v: SpinBox
 
-var _pending_udp: CheckBox
+var _pending_cmd: CheckBox
 var _hud_status_panel: CheckBox
 var _render_max_fps: SpinBox
 var _aq_max: SpinBox
@@ -452,8 +415,6 @@ var _earn_manual_usd: SpinBox
 var _earn_on: CheckBox
 var _earn_track_yt: CheckBox
 var _earn_track_tw: CheckBox
-var _earn_url: LineEdit
-var _earn_poll: SpinBox
 var _earn_yt_mem_usd: SpinBox
 var _earn_tw_t1_usd: SpinBox
 var _earn_tw_t2_usd: SpinBox
@@ -526,13 +487,17 @@ func _ready() -> void:
 	visibility_changed.connect(_on_visibility_changed)
 	_apply_saved_window_size()
 	_build_ui()
-	if CompanionSettingsPollService != null:
-		CompanionSettingsPollService.applied.connect(func(_r: int) -> void: _refresh_remote_status())
-		CompanionSettingsPollService.pushed.connect(func(_r: int) -> void: _refresh_remote_status())
+	if HubClient != null:
+		HubClient.connected_to_hub.connect(_refresh_hub_status)
+		HubClient.disconnected_from_hub.connect(_refresh_hub_status)
+		HubClient.connection_status_changed.connect(func(_c: Dictionary) -> void: _refresh_hub_status())
+		HubClient.settings_synced.connect(_on_hub_settings_synced)
+		HubClient.hub_error_received.connect(_on_hub_error)
 	if EarningsState != null and not EarningsState.state_changed.is_connected(_refresh_earnings_status):
 		EarningsState.state_changed.connect(_refresh_earnings_status)
 	if not CompanionConfig.profiles_changed.is_connected(_on_profiles_changed):
 		CompanionConfig.profiles_changed.connect(_on_profiles_changed)
+	_refresh_hub_status()
 	_refresh_earnings_status()
 
 
@@ -605,71 +570,52 @@ func _build_ui() -> void:
 
 	_build_profiles_page()
 
-	# --- Connection: live links to game + companion transport ---
+	# --- Connection: single Stream Hub WebSocket ---
 	var conn_sc := _make_scroll_vbox()
 	_add_settings_page("Connection", conn_sc)
 
-	_net_host = _line()
-	_net_port = _spin_i(1, 65535)
-	_udp_port = _spin_i(1, 65535)
-	_ws_recon = _spin_f(0.25, 120.0, 0.25)
-	_http_on = CheckBox.new()
-	_http_url = _line()
-	_http_poll = _spin_f(0.25, 60.0, 0.25)
+	_hub_ws_url = _line()
+	_hub_ws_url.placeholder_text = CompanionConfig.DEFAULT_HUB_WS_URL
+	_hub_recon = _spin_f(0.5, 120.0, 0.5)
+	_hub_status = Label.new()
+	_hub_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hud_status_panel = CheckBox.new()
 	_render_max_fps = _spin_i(0, 480)
-	_add_section_header(conn_sc, "Game & Streamer.bot")
+	_add_section_header(conn_sc, "Stream Hub (single WebSocket)")
+	var hub_note := _section_note()
+	hub_note.text = (
+		"All live game snapshots, alerts, SFX, OBS scenes, viewer counts, promos, earnings, "
+		+ "and settings sync flow through one WebSocket to Stream Hub. "
+		+ "API keys and OBS passwords live exclusively in runtime/data/secrets.env."
+	)
+	hub_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var conn_vb := conn_sc.get_node("InnerVBox") as VBoxContainer
+	conn_vb.add_child(hub_note)
 	_add_rows(
 		conn_sc,
 		[
-			["Game WebSocket host", _net_host],
-			["Game WebSocket port", _net_port],
-			["Streamer.bot UDP port", _udp_port],
-			["WS reconnect interval (sec)", _ws_recon],
+			["Stream Hub WebSocket URL", _hub_ws_url],
+			["Reconnect interval (sec)", _hub_recon],
 		]
 	)
-	_add_section_header(conn_sc, "HTTP fallback")
-	_add_rows(
-		conn_sc,
-		[
-			["HTTP fallback when WS down", _http_on],
-			["HTTP fallback URL", _http_url],
-			["HTTP poll interval (sec)", _http_poll],
-		]
-	)
+	conn_vb.add_child(_hub_status)
+	var hub_btns := HBoxContainer.new()
+	hub_btns.add_theme_constant_override("separation", 8)
+	var recon_btn := Button.new()
+	recon_btn.text = "Reconnect & resync"
+	recon_btn.pressed.connect(_on_hub_reconnect_pressed)
+	var push_btn := Button.new()
+	push_btn.text = "Push settings to Hub"
+	push_btn.pressed.connect(_on_hub_push_pressed)
+	hub_btns.add_child(recon_btn)
+	hub_btns.add_child(push_btn)
+	conn_vb.add_child(hub_btns)
 	_add_section_header(conn_sc, "Display")
 	_add_rows(
 		conn_sc,
 		[
 			["Show connection status panel (F3 toggles)", _hud_status_panel],
 			["Max FPS cap (0 = unlimited; 30–60 lowers GPU)", _render_max_fps],
-		]
-	)
-
-	# --- Hooks: optional filesystem signals from Streamer.bot / tooling ---
-	var hooks_sc := _make_scroll_vbox()
-	_add_settings_page("File hooks", hooks_sc)
-
-	_spawn_result_file = _line()
-	_spawn_result_poll = _spin_f(0.05, 2.0, 0.05)
-	_spawn_result_icons = CheckBox.new()
-	_spend_file = _line()
-	_spend_poll = _spin_f(0.05, 2.0, 0.05)
-	_add_section_header(hooks_sc, "spawn_result")
-	_add_rows(
-		hooks_sc,
-		[
-			["spawn_result.txt path (optional)", _spawn_result_file],
-			["spawn_result poll interval (sec)", _spawn_result_poll],
-			["Use spawn_result middle field for scroll icon", _spawn_result_icons],
-		]
-	)
-	_add_section_header(hooks_sc, "Chat spend lock file")
-	_add_rows(
-		hooks_sc,
-		[
-			["spend_disabled.txt path (chat spend ON/OFF)", _spend_file],
-			["spend lock poll interval (sec)", _spend_poll],
 		]
 	)
 
@@ -714,12 +660,10 @@ func _build_ui() -> void:
 		]
 	)
 
-	# --- Timed free promos (Lastest UI /api/points-config → free_until) ---
+	# --- Timed free promos (driven by Stream Hub promo_state) ---
 	var free_sc := _make_scroll_vbox()
 	_add_settings_page("Free promos", free_sc)
 
-	_free_url = _line()
-	_free_poll = _spin_f(0.5, 120.0, 0.5)
 	_free_vis = CheckBox.new()
 	_free_corner = _opt(PackedStringArray(["Top-left", "Top-right", "Bottom-left", "Bottom-right"]))
 	_free_mx = _spin_i(0, 4000)
@@ -733,12 +677,10 @@ func _build_ui() -> void:
 	_free_chrome_color = _chrome_color_picker()
 	_free_chrome_orientation = _chrome_orientation_opt()
 	_free_chrome_opacity = _chrome_opacity_spin()
-	_add_section_header(free_sc, "Polling")
+	_add_section_header(free_sc, "Free promos")
 	_add_rows(
 		free_sc,
 		[
-			["Points config URL (free_until JSON)", _free_url],
-			["Poll interval (sec)", _free_poll],
 			["Show panel when any promo is active", _free_vis],
 		]
 	)
@@ -761,7 +703,6 @@ func _build_ui() -> void:
 		]
 	)
 	_dp_vis = CheckBox.new()
-	_dp_poll = _spin_f(0.5, 120.0, 0.5)
 	_dp_corner = _opt(PackedStringArray(["Top-left", "Top-right", "Bottom-left", "Bottom-right"]))
 	_dp_mx = _spin_i(0, 4000)
 	_dp_my = _spin_i(0, 4000)
@@ -779,7 +720,6 @@ func _build_ui() -> void:
 		free_sc,
 		[
 			["Show panel while 2x is active", _dp_vis],
-			["Poll interval (sec)", _dp_poll],
 			["Panel corner", _dp_corner],
 			["Margin X (px)", _dp_mx],
 			["Margin Y (px)", _dp_my],
@@ -795,7 +735,6 @@ func _build_ui() -> void:
 		]
 	)
 	_nine_vis = CheckBox.new()
-	_nine_poll = _spin_f(0.5, 120.0, 0.5)
 	_nine_corner = _opt(PackedStringArray(["Top-left", "Top-right", "Bottom-left", "Bottom-right"]))
 	_nine_mx = _spin_i(0, 4000)
 	_nine_my = _spin_i(0, 4000)
@@ -813,7 +752,6 @@ func _build_ui() -> void:
 		free_sc,
 		[
 			["Always show career count", _nine_vis],
-			["Poll interval (sec)", _nine_poll],
 			["Panel corner", _nine_corner],
 			["Margin X (px)", _nine_mx],
 			["Margin Y (px)", _nine_my],
@@ -853,7 +791,7 @@ func _build_ui() -> void:
 		]
 	)
 
-	# --- Concurrent viewer counts (platform APIs + Casterlabs) ---
+	# --- Concurrent viewer counts (pushed from Stream Hub) ---
 	var vc_sc := _make_scroll_vbox()
 	_add_settings_page("Viewer counts", vc_sc)
 	_vc_vis = CheckBox.new()
@@ -874,24 +812,11 @@ func _build_ui() -> void:
 	_vc_chrome_color = _chrome_color_picker()
 	_vc_chrome_orientation = _chrome_orientation_opt()
 	_vc_chrome_opacity = _chrome_opacity_spin()
-	_vc_tw_poll = _spin_f(5.0, 300.0, 1.0)
-	_vc_tw_id = _line()
-	_vc_tw_secret = _line()
-	_vc_tw_secret.secret = true
-	_vc_tw_channel = _line()
-	_vc_yt_poll = _spin_f(60.0, 600.0, 5.0)
-	_vc_yt_search = _spin_f(60.0, 1800.0, 30.0)
-	_vc_yt_key = _line()
-	_vc_yt_key.secret = true
-	_vc_yt_channel = _line()
-	_vc_tt_poll = _spin_f(5.0, 300.0, 1.0)
-	_vc_caster_url = _line()
-	_vc_caster_url.secret = true
 	var vc_note := _section_note()
 	vc_note.text = (
-		"Casterlabs must be running. Paste the TikTok-only Viewers Count browser-source URL; "
-		+ "its authorization stays in local companion_settings.cfg and is not remote-synced. "
-		+ "A * after a count means the last good value is stale."
+		"Viewer counts for Twitch, YouTube, and TikTok are aggregated by Stream Hub "
+		+ "(credentials live in runtime/data/secrets.env). "
+		+ "A * after a count means the last good reading is stale."
 	)
 	vc_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	(vc_sc.get_node("InnerVBox") as VBoxContainer).add_child(vc_note)
@@ -919,43 +844,12 @@ func _build_ui() -> void:
 			["Chrome opacity", _vc_chrome_opacity],
 		]
 	)
-	_add_section_header(vc_sc, "Twitch Helix")
-	_add_rows(
-		vc_sc,
-		[
-			["Poll interval (sec)", _vc_tw_poll],
-			["Client ID", _vc_tw_id],
-			["Client secret", _vc_tw_secret],
-			["Channel login", _vc_tw_channel],
-		]
-	)
-	_add_section_header(vc_sc, "YouTube Data API")
-	_add_rows(
-		vc_sc,
-		[
-			["Viewer poll interval (sec)", _vc_yt_poll],
-			["Live-stream search interval (sec)", _vc_yt_search],
-			["API key", _vc_yt_key],
-			["Channel ID", _vc_yt_channel],
-		]
-	)
-	_add_section_header(vc_sc, "TikTok via Casterlabs")
-	_add_rows(
-		vc_sc,
-		[
-			["Reconnect interval (sec)", _vc_tt_poll],
-			["TikTok-only browser-source URL", _vc_caster_url],
-		]
-	)
 
-	# --- Summon march (!summon chat overlay from Lastest UI) ---
+	# --- Summon march (!summon chat overlay from Stream Hub) ---
 	var sm_sc := _make_scroll_vbox()
 	_add_settings_page("Summon march", sm_sc)
 
 	_sm_on = CheckBox.new()
-	_sm_url = _line()
-	_sm_poll = _spin_f(0.15, 5.0, 0.05)
-	_sm_skip = CheckBox.new()
 	_sm_duration = _spin_f(1.0, 30.0, 0.5)
 	_sm_max = _spin_i(1, 32)
 	_sm_lane_y_min = _spin_f(0.05, 0.95, 0.01)
@@ -989,14 +883,11 @@ func _build_ui() -> void:
 	_sm_crown_user_color = _color_picker()
 	_sm_crown_user_fs = _spin_i(0, 72)
 	_sm_crown_star = CheckBox.new()
-	_add_section_header(sm_sc, "Polling")
+	_add_section_header(sm_sc, "Summon march")
 	_add_rows(
 		sm_sc,
 		[
-			["Enable summon march polling", _sm_on],
-			["Server base URL", _sm_url],
-			["Poll interval (sec)", _sm_poll],
-			["Skip events queued before app start", _sm_skip],
+			["Enable summon march", _sm_on],
 		]
 	)
 	_add_section_header(sm_sc, "March timing")
@@ -1084,8 +975,6 @@ func _build_ui() -> void:
 	_add_settings_page("Bestiary", best_sc)
 
 	_best_on = CheckBox.new()
-	_best_url = _line()
-	_best_poll = _spin_f(0.25, 10.0, 0.05)
 	_best_sprint = CheckBox.new()
 	_best_heat = CheckBox.new()
 	_best_hall = CheckBox.new()
@@ -1123,13 +1012,11 @@ func _build_ui() -> void:
 	_best_banner_color = _color_picker()
 	_best_pip_claimed_color = _color_picker()
 	_best_pip_unclaimed_color = _color_picker()
-	_add_section_header(best_sc, "Polling")
+	_add_section_header(best_sc, "Bestiary HUD")
 	_add_rows(
 		best_sc,
 		[
 			["Enable Bestiary HUD", _best_on],
-			["Server base URL", _best_url],
-			["Poll interval (sec)", _best_poll],
 		]
 	)
 	_add_section_header(best_sc, "Leader chips")
@@ -1211,8 +1098,8 @@ func _build_ui() -> void:
 	_add_section_header(audio_sc, "Output")
 	var audio_note := _section_note()
 	audio_note.text = (
-		"Pick the Windows playback device that matches your stream SFX bus (interface 3/4). "
-		+ "Device stays on this PC only; volume/mute sync via /points-config Companion."
+		"Pick the Windows playback device for all Companion SFX (!fard, !summon, shatter, alerts). "
+		+ "Volume, mute, and shatter SFX sync live with Stream Hub."
 	)
 	(audio_sc.get_node("InnerVBox") as VBoxContainer).add_child(audio_note)
 	_add_rows(
@@ -1236,59 +1123,14 @@ func _build_ui() -> void:
 	audio_btns.add_child(test_sfx)
 	(audio_sc.get_node("InnerVBox") as VBoxContainer).add_child(audio_btns)
 
-	# --- Remote settings (Flask /points-config companion section) ---
-	var remote_sc := _make_scroll_vbox()
-	_add_settings_page("Remote", remote_sc)
-	_remote_on = CheckBox.new()
-	_remote_url = _line()
-	_remote_poll = _spin_f(0.5, 60.0, 0.5)
-	_remote_push = CheckBox.new()
-	_remote_status = Label.new()
-	_remote_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_add_section_header(remote_sc, "Flask companion settings")
-	var remote_note := _section_note()
-	remote_note.text = (
-		"When poll is on, HTML (/points-config → Companion) is the day-to-day editor. "
-		+ "Upload once to seed Flask, then leave Push on Apply off so HTML wins. "
-		+ "Does not sync OBS password or file paths."
-	)
-	(remote_sc.get_node("InnerVBox") as VBoxContainer).add_child(remote_note)
-	_add_rows(
-		remote_sc,
-		[
-			["Enable remote settings poll", _remote_on],
-			["Base URL (Flask)", _remote_url],
-			["Poll interval (sec)", _remote_poll],
-			["Push to Flask on Apply & save", _remote_push],
-		]
-	)
-	var remote_vb := remote_sc.get_node("InnerVBox") as VBoxContainer
-	remote_vb.add_child(_remote_status)
-	var remote_btns := HBoxContainer.new()
-	remote_btns.add_theme_constant_override("separation", 8)
-	var pull_btn := Button.new()
-	pull_btn.text = "Pull from Flask now"
-	pull_btn.pressed.connect(_on_remote_pull)
-	var push_btn := Button.new()
-	push_btn.text = "Upload current to Flask"
-	push_btn.pressed.connect(_on_remote_push)
-	remote_btns.add_child(pull_btn)
-	remote_btns.add_child(push_btn)
-	remote_vb.add_child(remote_btns)
-
-	# --- OBS (optional scene-driven title vs ID layer) ---
+	# --- OBS (scene-driven layout relayed from Stream Hub) ---
 	var obs_sc := _make_scroll_vbox()
 	_add_settings_page("OBS", obs_sc)
 
 	_obs_on = CheckBox.new()
-	_obs_host = _line()
-	_obs_port = _spin_i(1, 65535)
-	_obs_pw = _line()
-	_obs_pw.secret = true
 	_obs_scene = _line()
 	_obs_main_scene = _line()
 	_obs_log_scene = CheckBox.new()
-	_obs_recon = _spin_f(0.5, 120.0, 0.5)
 	_win_transparent = CheckBox.new()
 	_win_chroma_h = CheckBox.new()
 	_lw_bottom = _spin_i(0, 4000)
@@ -1301,18 +1143,21 @@ func _build_ui() -> void:
 	_lw_top_grad_start = _spin_f(0.0, 1.0, 0.01)
 	_lw_top_grad_end = _spin_f(0.0, 1.0, 0.01)
 	_lw_top_feather_v = _spin_i(0, 512)
-	_add_section_header(obs_sc, "obs-websocket")
+	_add_section_header(obs_sc, "OBS scene sync (via Stream Hub)")
+	var obs_note := _section_note()
+	obs_note.text = (
+		"Stream Hub connects to OBS WebSocket and relays program scene changes here. "
+		+ "OBS connection host/port/password live in runtime/data/secrets.env."
+	)
+	obs_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	(obs_sc.get_node("InnerVBox") as VBoxContainer).add_child(obs_note)
 	_add_rows(
 		obs_sc,
 		[
-			["Sync title vs ID layer (obs-websocket v5)", _obs_on],
-			["WebSocket host", _obs_host],
-			["WebSocket port (default 4455)", _obs_port],
-			["WebSocket password (if enabled in OBS)", _obs_pw],
+			["Sync layout from OBS program scene", _obs_on],
 			["LIVE - PAUSE if scene name contains", _obs_scene],
 			["LIVE - MAIN if scene name contains", _obs_main_scene],
 			["Log program scene to Output (debug)", _obs_log_scene],
-			["Reconnect interval (sec)", _obs_recon],
 		]
 	)
 	_add_section_header(obs_sc, "Window & live water")
@@ -1573,7 +1418,7 @@ func _build_ui() -> void:
 	var al_sc := _make_scroll_vbox()
 	_add_settings_page("Alerts", al_sc)
 
-	_pending_udp = CheckBox.new()
+	_pending_cmd = CheckBox.new()
 	_aq_max = _spin_i(1, 99)
 	_hold = _spin_f(0.0, 30.0, 0.25)
 	_fade_in = _spin_f(0.05, 5.0, 0.05)
@@ -1587,7 +1432,7 @@ func _build_ui() -> void:
 	_add_rows(
 		al_sc,
 		[
-			["Show pending UDP alerts", _pending_udp],
+			["Show pending command alerts", _pending_cmd],
 			["Alert queue max", _aq_max],
 			["Alert hold (sec)", _hold],
 			["Alert fade in (sec)", _fade_in],
@@ -1845,13 +1690,11 @@ func _build_ui() -> void:
 	_earn_goal_usd = _spin_f(0.0, 100000.0, 5.0)
 	_earn_manual_user = _line()
 	_earn_manual_user.placeholder_text = "Donor username"
-	_earn_manual_plat = _opt(PackedStringArray(["YouTube", "Twitch"]))
+	_earn_manual_plat = _opt(PackedStringArray(["YouTube", "Twitch", "TikTok", "Manual"]))
 	_earn_manual_usd = _spin_f(0.01, 50000.0, 1.0)
 	_earn_on = CheckBox.new()
 	_earn_track_yt = CheckBox.new()
 	_earn_track_tw = CheckBox.new()
-	_earn_url = _line()
-	_earn_poll = _spin_f(0.5, 60.0, 0.5)
 	_earn_yt_mem_usd = _spin_f(0.0, 500.0, 0.5)
 	_earn_tw_t1_usd = _spin_f(0.0, 500.0, 0.5)
 	_earn_tw_t2_usd = _spin_f(0.0, 500.0, 0.5)
@@ -1959,8 +1802,6 @@ func _build_ui() -> void:
 			["Enable earnings widget", _earn_on],
 			["Track YouTube (Super Chat + memberships)", _earn_track_yt],
 			["Track Twitch (Bits + subs/gifts)", _earn_track_tw],
-			["Server base URL", _earn_url],
-			["Poll interval (sec)", _earn_poll],
 			["YouTube membership value ($)", _earn_yt_mem_usd],
 			["Twitch Tier 1 sub value ($)", _earn_tw_t1_usd],
 			["Twitch Tier 2 sub value ($)", _earn_tw_t2_usd],
@@ -2733,19 +2574,9 @@ func _find_path_label() -> Label:
 
 
 func _sync_from_config() -> void:
-	_net_host.text = CompanionConfig.game_ws_host
-	_net_port.value = CompanionConfig.game_ws_port
-	_udp_port.value = CompanionConfig.streamerbot_udp_port
-	_ws_recon.value = CompanionConfig.ws_reconnect_sec
-	_http_on.button_pressed = CompanionConfig.http_fallback_enabled
-	_http_url.text = CompanionConfig.http_fallback_url
-	_http_poll.value = CompanionConfig.http_poll_interval_sec
+	_hub_ws_url.text = CompanionConfig.hub_ws_url
+	_hub_recon.value = CompanionConfig.hub_reconnect_sec
 	_render_max_fps.value = CompanionConfig.render_max_fps
-	_spawn_result_file.text = CompanionConfig.spawn_result_file_path
-	_spawn_result_poll.value = CompanionConfig.spawn_result_file_poll_sec
-	_spawn_result_icons.button_pressed = CompanionConfig.spawn_result_file_icons
-	_spend_file.text = CompanionConfig.spend_lock_file_path
-	_spend_poll.value = CompanionConfig.spend_lock_poll_sec
 	_spend_ind.button_pressed = CompanionConfig.spend_indicator_visible
 	_spend_corner.select(clampi(CompanionConfig.spend_indicator_corner, 0, 3))
 	_spend_mx.value = CompanionConfig.spend_indicator_margin_x
@@ -2762,8 +2593,6 @@ func _sync_from_config() -> void:
 		_SpdUiArt.chrome_orientation_index(CompanionConfig.spend_indicator_chrome_orientation)
 	)
 	_spend_chrome_opacity.value = CompanionConfig.spend_indicator_chrome_opacity
-	_free_url.text = CompanionConfig.free_promos_http_url
-	_free_poll.value = CompanionConfig.free_promos_poll_sec
 	_free_vis.button_pressed = CompanionConfig.free_promos_panel_visible
 	_free_corner.select(clampi(CompanionConfig.free_promos_corner, 0, 3))
 	_free_mx.value = CompanionConfig.free_promos_margin_x
@@ -2801,7 +2630,6 @@ func _sync_from_config() -> void:
 	)
 	_talents_chrome_opacity.value = CompanionConfig.talents_chrome_opacity
 	_dp_vis.button_pressed = CompanionConfig.double_points_panel_visible
-	_dp_poll.value = CompanionConfig.double_points_poll_sec
 	_dp_corner.select(clampi(CompanionConfig.double_points_corner, 0, 3))
 	_dp_mx.value = CompanionConfig.double_points_margin_x
 	_dp_my.value = CompanionConfig.double_points_margin_y
@@ -2819,7 +2647,6 @@ func _sync_from_config() -> void:
 	)
 	_dp_chrome_opacity.value = CompanionConfig.double_points_chrome_opacity
 	_nine_vis.button_pressed = CompanionConfig.nine_challenge_deaths_panel_visible
-	_nine_poll.value = CompanionConfig.nine_challenge_deaths_poll_sec
 	_nine_corner.select(clampi(CompanionConfig.nine_challenge_deaths_corner, 0, 3))
 	_nine_mx.value = CompanionConfig.nine_challenge_deaths_margin_x
 	_nine_my.value = CompanionConfig.nine_challenge_deaths_margin_y
@@ -2864,20 +2691,7 @@ func _sync_from_config() -> void:
 		_SpdUiArt.chrome_orientation_index(CompanionConfig.viewer_counts_chrome_orientation)
 	)
 	_vc_chrome_opacity.value = CompanionConfig.viewer_counts_chrome_opacity
-	_vc_tw_poll.value = CompanionConfig.viewer_counts_twitch_poll_sec
-	_vc_tw_id.text = CompanionConfig.viewer_counts_twitch_client_id
-	_vc_tw_secret.text = CompanionConfig.viewer_counts_twitch_client_secret
-	_vc_tw_channel.text = CompanionConfig.viewer_counts_twitch_channel
-	_vc_yt_poll.value = CompanionConfig.viewer_counts_youtube_poll_sec
-	_vc_yt_search.value = CompanionConfig.viewer_counts_youtube_search_sec
-	_vc_yt_key.text = CompanionConfig.viewer_counts_youtube_api_key
-	_vc_yt_channel.text = CompanionConfig.viewer_counts_youtube_channel_id
-	_vc_tt_poll.value = CompanionConfig.viewer_counts_tiktok_poll_sec
-	_vc_caster_url.text = CompanionConfig.viewer_counts_casterlabs_url
 	_sm_on.button_pressed = CompanionConfig.summon_march_enabled
-	_sm_url.text = CompanionConfig.summon_march_base_url
-	_sm_poll.value = CompanionConfig.summon_march_poll_sec
-	_sm_skip.button_pressed = CompanionConfig.summon_march_skip_backlog
 	_sm_duration.value = CompanionConfig.summon_march_duration_sec
 	_sm_max.value = CompanionConfig.summon_march_max_concurrent
 	_sm_lane_y_min.value = CompanionConfig.summon_march_lane_y_min_fraction
@@ -2912,8 +2726,6 @@ func _sync_from_config() -> void:
 	_sm_crown_user_fs.value = CompanionConfig.summon_crowned_username_font_size_px
 	_sm_crown_star.button_pressed = CompanionConfig.summon_crowned_show_star_prefix
 	_best_on.button_pressed = CompanionConfig.bestiary_hud_enabled
-	_best_url.text = CompanionConfig.bestiary_base_url
-	_best_poll.value = CompanionConfig.bestiary_poll_sec
 	_best_sprint.button_pressed = CompanionConfig.bestiary_show_sprint_chip
 	_best_heat.button_pressed = CompanionConfig.bestiary_show_heat_chip
 	_best_hall.button_pressed = CompanionConfig.bestiary_show_hall
@@ -2959,19 +2771,11 @@ func _sync_from_config() -> void:
 	_audio_volume.value = CompanionConfig.audio_volume
 	_audio_mute.button_pressed = CompanionConfig.audio_mute
 	_shatter_sfx_on.button_pressed = CompanionConfig.shatter_sfx_enabled
-	_remote_on.button_pressed = CompanionConfig.remote_settings_enabled
-	_remote_url.text = CompanionConfig.remote_settings_base_url
-	_remote_poll.value = CompanionConfig.remote_settings_poll_sec
-	_remote_push.button_pressed = CompanionConfig.remote_settings_push_on_save
-	_refresh_remote_status()
+	_refresh_hub_status()
 	_obs_on.button_pressed = CompanionConfig.obs_scene_sync_enabled
-	_obs_host.text = CompanionConfig.obs_ws_host
-	_obs_port.value = CompanionConfig.obs_ws_port
-	_obs_pw.text = CompanionConfig.obs_ws_password
 	_obs_scene.text = CompanionConfig.obs_pause_scene_name
 	_obs_main_scene.text = CompanionConfig.obs_main_scene_name
 	_obs_log_scene.button_pressed = CompanionConfig.obs_log_program_scene
-	_obs_recon.value = CompanionConfig.obs_reconnect_sec
 	_win_transparent.button_pressed = CompanionConfig.window_per_pixel_transparency_enabled
 	_win_chroma_h.button_pressed = CompanionConfig.horizontal_chroma_fill_enabled
 	_lw_bottom.value = CompanionConfig.live_water_bottom_bar_px
@@ -2985,7 +2789,7 @@ func _sync_from_config() -> void:
 	_lw_top_grad_end.value = CompanionConfig.live_water_top_gradient_fade_end
 	_lw_top_feather_v.value = CompanionConfig.live_water_top_edge_feather_v_px
 
-	_pending_udp.button_pressed = CompanionConfig.show_pending_udp_alerts
+	_pending_cmd.button_pressed = CompanionConfig.show_pending_command_alerts
 	_hud_status_panel.button_pressed = CompanionConfig.hud_status_panel_visible
 	_aq_max.value = CompanionConfig.alert_queue_max
 	_hold.value = CompanionConfig.alert_hold_sec
@@ -3107,14 +2911,12 @@ func _sync_from_config() -> void:
 	_icon_cell_bg.color = CompanionConfig.icon_cell_background_color
 
 	var active_goal_c := CompanionConfig.earnings_goal_cents
-	if EarningsState and EarningsState.flask_connected and EarningsState.goal_cents > 0:
+	if EarningsState and EarningsState.hub_connected and EarningsState.goal_cents > 0:
 		active_goal_c = EarningsState.goal_cents
 	_earn_goal_usd.value = float(active_goal_c) / 100.0
 	_earn_on.button_pressed = CompanionConfig.earnings_enabled
 	_earn_track_yt.button_pressed = CompanionConfig.earnings_track_youtube
 	_earn_track_tw.button_pressed = CompanionConfig.earnings_track_twitch
-	_earn_url.text = CompanionConfig.earnings_base_url
-	_earn_poll.value = CompanionConfig.earnings_poll_sec
 	_earn_yt_mem_usd.value = float(CompanionConfig.earnings_yt_membership_cents) / 100.0
 	_earn_tw_t1_usd.value = float(CompanionConfig.earnings_tw_sub_t1_cents) / 100.0
 	_earn_tw_t2_usd.value = float(CompanionConfig.earnings_tw_sub_t2_cents) / 100.0
@@ -3406,19 +3208,12 @@ func _select_option(ob: OptionButton, value: String) -> void:
 
 
 func _on_apply_pressed() -> void:
-	CompanionConfig.game_ws_host = _net_host.text.strip_edges()
-	CompanionConfig.game_ws_port = int(_net_port.value)
-	CompanionConfig.streamerbot_udp_port = int(_udp_port.value)
-	CompanionConfig.ws_reconnect_sec = float(_ws_recon.value)
-	CompanionConfig.http_fallback_enabled = _http_on.button_pressed
-	CompanionConfig.http_fallback_url = _http_url.text.strip_edges()
-	CompanionConfig.http_poll_interval_sec = float(_http_poll.value)
+	var next_hub_url := _hub_ws_url.text.strip_edges()
+	CompanionConfig.hub_ws_url = (
+		next_hub_url if not next_hub_url.is_empty() else CompanionConfig.DEFAULT_HUB_WS_URL
+	)
+	CompanionConfig.hub_reconnect_sec = maxf(0.5, float(_hub_recon.value))
 	CompanionConfig.render_max_fps = clampi(int(_render_max_fps.value), 0, 480)
-	CompanionConfig.spawn_result_file_path = _spawn_result_file.text.strip_edges()
-	CompanionConfig.spawn_result_file_poll_sec = float(_spawn_result_poll.value)
-	CompanionConfig.spawn_result_file_icons = _spawn_result_icons.button_pressed
-	CompanionConfig.spend_lock_file_path = _spend_file.text.strip_edges()
-	CompanionConfig.spend_lock_poll_sec = float(_spend_poll.value)
 	CompanionConfig.spend_indicator_visible = _spend_ind.button_pressed
 	CompanionConfig.spend_indicator_corner = clampi(_spend_corner.selected, 0, 3)
 	CompanionConfig.spend_indicator_margin_x = int(_spend_mx.value)
@@ -3443,8 +3238,6 @@ func _on_apply_pressed() -> void:
 	CompanionConfig.spend_indicator_chrome_opacity = clampf(
 		float(_spend_chrome_opacity.value), 0.0, 1.0
 	)
-	CompanionConfig.free_promos_http_url = _free_url.text.strip_edges()
-	CompanionConfig.free_promos_poll_sec = maxf(0.5, float(_free_poll.value))
 	CompanionConfig.free_promos_panel_visible = _free_vis.button_pressed
 	CompanionConfig.free_promos_corner = clampi(_free_corner.selected, 0, 3)
 	CompanionConfig.free_promos_margin_x = int(_free_mx.value)
@@ -3490,7 +3283,6 @@ func _on_apply_pressed() -> void:
 		float(_talents_chrome_opacity.value), 0.0, 1.0
 	)
 	CompanionConfig.double_points_panel_visible = _dp_vis.button_pressed
-	CompanionConfig.double_points_poll_sec = maxf(0.5, float(_dp_poll.value))
 	CompanionConfig.double_points_corner = clampi(_dp_corner.selected, 0, 3)
 	CompanionConfig.double_points_margin_x = int(_dp_mx.value)
 	CompanionConfig.double_points_margin_y = int(_dp_my.value)
@@ -3511,7 +3303,6 @@ func _on_apply_pressed() -> void:
 		float(_dp_chrome_opacity.value), 0.0, 1.0
 	)
 	CompanionConfig.nine_challenge_deaths_panel_visible = _nine_vis.button_pressed
-	CompanionConfig.nine_challenge_deaths_poll_sec = maxf(0.5, float(_nine_poll.value))
 	CompanionConfig.nine_challenge_deaths_corner = clampi(_nine_corner.selected, 0, 3)
 	CompanionConfig.nine_challenge_deaths_margin_x = int(_nine_mx.value)
 	CompanionConfig.nine_challenge_deaths_margin_y = int(_nine_my.value)
@@ -3570,22 +3361,7 @@ func _on_apply_pressed() -> void:
 	CompanionConfig.viewer_counts_chrome_opacity = clampf(
 		float(_vc_chrome_opacity.value), 0.0, 1.0
 	)
-	CompanionConfig.viewer_counts_twitch_poll_sec = maxf(5.0, float(_vc_tw_poll.value))
-	CompanionConfig.viewer_counts_twitch_client_id = _vc_tw_id.text.strip_edges()
-	CompanionConfig.viewer_counts_twitch_client_secret = _vc_tw_secret.text.strip_edges()
-	CompanionConfig.viewer_counts_twitch_channel = _vc_tw_channel.text.strip_edges()
-	CompanionConfig.viewer_counts_youtube_poll_sec = maxf(60.0, float(_vc_yt_poll.value))
-	CompanionConfig.viewer_counts_youtube_search_sec = maxf(
-		60.0, float(_vc_yt_search.value)
-	)
-	CompanionConfig.viewer_counts_youtube_api_key = _vc_yt_key.text.strip_edges()
-	CompanionConfig.viewer_counts_youtube_channel_id = _vc_yt_channel.text.strip_edges()
-	CompanionConfig.viewer_counts_tiktok_poll_sec = maxf(5.0, float(_vc_tt_poll.value))
-	CompanionConfig.viewer_counts_casterlabs_url = _vc_caster_url.text.strip_edges()
 	CompanionConfig.summon_march_enabled = _sm_on.button_pressed
-	CompanionConfig.summon_march_base_url = _sm_url.text.strip_edges()
-	CompanionConfig.summon_march_poll_sec = maxf(0.15, float(_sm_poll.value))
-	CompanionConfig.summon_march_skip_backlog = _sm_skip.button_pressed
 	CompanionConfig.summon_march_duration_sec = maxf(1.0, float(_sm_duration.value))
 	CompanionConfig.summon_march_max_concurrent = clampi(int(_sm_max.value), 1, 32)
 	var lane_y_min := clampf(float(_sm_lane_y_min.value), 0.05, 0.95)
@@ -3625,8 +3401,6 @@ func _on_apply_pressed() -> void:
 	CompanionConfig.summon_crowned_username_font_size_px = clampi(int(_sm_crown_user_fs.value), 0, 72)
 	CompanionConfig.summon_crowned_show_star_prefix = _sm_crown_star.button_pressed
 	CompanionConfig.bestiary_hud_enabled = _best_on.button_pressed
-	CompanionConfig.bestiary_base_url = _best_url.text.strip_edges()
-	CompanionConfig.bestiary_poll_sec = maxf(0.25, float(_best_poll.value))
 	CompanionConfig.bestiary_show_sprint_chip = _best_sprint.button_pressed
 	CompanionConfig.bestiary_show_heat_chip = _best_heat.button_pressed
 	CompanionConfig.bestiary_show_hall = _best_hall.button_pressed
@@ -3679,18 +3453,10 @@ func _on_apply_pressed() -> void:
 	CompanionConfig.audio_volume = clampf(float(_audio_volume.value), 0.0, 1.5)
 	CompanionConfig.audio_mute = _audio_mute.button_pressed
 	CompanionConfig.shatter_sfx_enabled = _shatter_sfx_on.button_pressed
-	CompanionConfig.remote_settings_enabled = _remote_on.button_pressed
-	CompanionConfig.remote_settings_base_url = _remote_url.text.strip_edges()
-	CompanionConfig.remote_settings_poll_sec = maxf(0.5, float(_remote_poll.value))
-	CompanionConfig.remote_settings_push_on_save = _remote_push.button_pressed
 	CompanionConfig.obs_scene_sync_enabled = _obs_on.button_pressed
-	CompanionConfig.obs_ws_host = _obs_host.text.strip_edges()
-	CompanionConfig.obs_ws_port = int(_obs_port.value)
-	CompanionConfig.obs_ws_password = _obs_pw.text
 	CompanionConfig.obs_pause_scene_name = _obs_scene.text.strip_edges()
 	CompanionConfig.obs_main_scene_name = _obs_main_scene.text.strip_edges()
 	CompanionConfig.obs_log_program_scene = _obs_log_scene.button_pressed
-	CompanionConfig.obs_reconnect_sec = float(_obs_recon.value)
 	CompanionConfig.window_per_pixel_transparency_enabled = _win_transparent.button_pressed
 	CompanionConfig.horizontal_chroma_fill_enabled = _win_chroma_h.button_pressed
 	CompanionConfig.live_water_bottom_bar_px = int(_lw_bottom.value)
@@ -3712,7 +3478,7 @@ func _on_apply_pressed() -> void:
 	CompanionConfig.live_water_top_gradient_fade_end = top_grad_end
 	CompanionConfig.live_water_top_edge_feather_v_px = clampi(int(_lw_top_feather_v.value), 0, 2048)
 
-	CompanionConfig.show_pending_udp_alerts = _pending_udp.button_pressed
+	CompanionConfig.show_pending_command_alerts = _pending_cmd.button_pressed
 	CompanionConfig.hud_status_panel_visible = _hud_status_panel.button_pressed
 	CompanionConfig.alert_queue_max = int(_aq_max.value)
 	CompanionConfig.alert_hold_sec = float(_hold.value)
@@ -3852,8 +3618,6 @@ func _on_apply_pressed() -> void:
 	CompanionConfig.earnings_enabled = _earn_on.button_pressed
 	CompanionConfig.earnings_track_youtube = _earn_track_yt.button_pressed
 	CompanionConfig.earnings_track_twitch = _earn_track_tw.button_pressed
-	CompanionConfig.earnings_base_url = _earn_url.text.strip_edges()
-	CompanionConfig.earnings_poll_sec = maxf(0.5, float(_earn_poll.value))
 	CompanionConfig.earnings_goal_cents = clampi(
 		int(round(float(_earn_goal_usd.value) * 100.0)), 0, 100000000
 	)
@@ -3925,11 +3689,9 @@ func _on_apply_pressed() -> void:
 	_commit_chrome_draft_to_config()
 
 	CompanionConfig.save_settings()
-	if EarningsService != null:
-		EarningsService.sync_pricing_to_server()
 	_chrome_draft = CompanionConfig.duplicate_chrome_boxes_for_profile(_chrome_profile_name())
 	_rebuild_chrome_tabs()
-	_refresh_remote_status()
+	_refresh_hub_status()
 
 
 
@@ -4283,11 +4045,11 @@ func _refresh_earnings_status() -> void:
 	if m_lbl.is_empty():
 		m_lbl = EarningsState.format_month_label(EarningsState.current_month_key())
 	var earned := EarningsState.filtered_total_cents(
-		CompanionConfig.earnings_track_youtube, CompanionConfig.earnings_track_twitch
+		CompanionConfig.earnings_track_youtube, CompanionConfig.earnings_track_twitch, true
 	)
-	var goal_c := EarningsState.goal_cents if EarningsState.flask_connected else CompanionConfig.earnings_goal_cents
+	var goal_c := EarningsState.goal_cents if EarningsState.hub_connected else CompanionConfig.earnings_goal_cents
 	var top := EarningsState.filtered_top_donors(
-		CompanionConfig.earnings_track_youtube, CompanionConfig.earnings_track_twitch, 3
+		CompanionConfig.earnings_track_youtube, CompanionConfig.earnings_track_twitch, 3, true
 	)
 	var top_parts: PackedStringArray = []
 	for i in range(top.size()):
@@ -4297,15 +4059,16 @@ func _refresh_earnings_status() -> void:
 			% [i + 1, str(d.get("username", "")), EarningsState.format_usd(int(d.get("cents", 0)))]
 		)
 	var donors_str := ", ".join(top_parts) if not top_parts.is_empty() else "none yet"
-	var src_str := "Flask connected" if EarningsState.flask_connected else "Local fallback"
+	var src_str := "Stream Hub connected" if EarningsState.hub_connected else "Waiting for Stream Hub"
 	_earn_summary_label.text = (
-		"%s: %s / %s (YT %s · TW %s) · %s\nTop 3: %s"
+		"%s: %s / %s (YT %s · TW %s · TT %s) · %s\nTop 3: %s"
 		% [
 			m_lbl,
 			EarningsState.format_usd(earned),
 			EarningsState.format_usd(goal_c),
 			EarningsState.format_usd(EarningsState.youtube_cents),
 			EarningsState.format_usd(EarningsState.twitch_cents),
+			EarningsState.format_usd(EarningsState.tiktok_cents),
 			src_str,
 			donors_str,
 		]
@@ -4314,40 +4077,53 @@ func _refresh_earnings_status() -> void:
 
 func _on_earnings_set_goal_pressed() -> void:
 	var cents := clampi(int(round(float(_earn_goal_usd.value) * 100.0)), 0, 100000000)
-	if EarningsService != null:
-		EarningsService.set_goal_cents(cents)
+	CompanionConfig.earnings_goal_cents = cents
+	var sent := HubClient != null and HubClient.send_earnings_set_goal(cents)
 	if _earn_status_label:
-		_earn_status_label.text = "Goal updated to %s." % EarningsState.format_usd(cents)
+		_earn_status_label.text = (
+			"Goal update sent to Stream Hub (%s)." % EarningsState.format_usd(cents)
+			if sent
+			else "Stream Hub disconnected — reconnect to update goal."
+		)
 
 
 func _on_earnings_reset_pressed() -> void:
-	if EarningsService != null:
-		EarningsService.reset_current_month()
+	var sent := HubClient != null and HubClient.send_earnings_reset_month()
 	if _earn_status_label:
-		_earn_status_label.text = "Current month earnings & top donors reset."
+		_earn_status_label.text = (
+			"Month reset sent to Stream Hub."
+			if sent
+			else "Stream Hub disconnected — reconnect to reset month."
+		)
 
 
 func _on_earnings_refresh_pressed() -> void:
-	if EarningsService != null:
-		EarningsService.refresh_now()
+	if HubClient != null:
+		HubClient.reconnect_now()
 	if _earn_status_label:
-		_earn_status_label.text = "Refreshing from server..."
+		_earn_status_label.text = "Reconnecting to Stream Hub for fresh state_sync..."
 
 
 func _on_earnings_add_manual_pressed() -> void:
 	var user := _earn_manual_user.text.strip_edges()
-	var plat := "twitch" if _earn_manual_plat.selected == 1 else "youtube"
+	var plat_map := ["youtube", "twitch", "tiktok", "manual"]
+	var idx := clampi(_earn_manual_plat.selected, 0, plat_map.size() - 1)
+	var plat: String = plat_map[idx]
 	var cents := clampi(int(round(float(_earn_manual_usd.value) * 100.0)), 1, 10000000)
-	if EarningsService != null:
-		EarningsService.add_manual_donation(user, plat, cents)
+	var sent := HubClient != null and HubClient.send_earnings_add_manual(user, plat, cents)
 	if _earn_status_label:
 		var who := user if not user.is_empty() else "Anonymous"
-		_earn_status_label.text = "Added %s (%s, %s)." % [
-			EarningsState.format_usd(cents),
-			plat.capitalize(),
-			who,
-		]
-	_earn_manual_user.text = ""
+		_earn_status_label.text = (
+			"Sent %s (%s, %s) to Stream Hub." % [
+				EarningsState.format_usd(cents),
+				plat.capitalize(),
+				who,
+			]
+			if sent
+			else "Stream Hub disconnected — reconnect to add manual donation."
+		)
+	if sent:
+		_earn_manual_user.text = ""
 
 
 func _apply_earnings_preview_values() -> void:
@@ -4449,37 +4225,74 @@ func _on_talents_preview_input_changed(_value: Variant) -> void:
 		CompanionConfig.preview_visibility_changed.emit()
 
 
-func _refresh_remote_status() -> void:
-	if _remote_status == null:
+func _refresh_hub_status() -> void:
+	if _hub_status == null:
 		return
-	var connected := "—"
-	if CompanionSettingsPollService != null:
-		connected = "yes" if CompanionSettingsPollService.is_server_connected else "no"
-		_remote_status.text = (
-			"Applied revision: %d · Server revision: %d · Flask reachable: %s"
-			% [
-				CompanionConfig.remote_settings_applied_revision,
-				CompanionSettingsPollService.last_server_revision,
-				connected,
-			]
-		)
+	if HubClient == null:
+		_hub_status.text = "HubClient unavailable"
+		return
+	var conn_str := "connected (%s)" % HubClient.connected_url if HubClient.is_connected_to_hub else "disconnected"
+	var bridges := "Game:%s · OBS:%s · SB:%s · KOI:%s" % [
+		"OK" if HubClient.is_game_connected() else "off",
+		"OK" if HubClient.is_obs_connected() else "off",
+		"OK" if HubClient.is_streamerbot_connected() else "off",
+		"OK" if HubClient.is_casterlabs_connected() else "off",
+	]
+	_hub_status.text = (
+		"Status: %s\nBridges: %s\nActive profile: %s · Settings revision: %d"
+		% [
+			conn_str,
+			bridges,
+			HubClient.active_profile,
+			HubClient.settings_revision,
+		]
+	)
+
+
+func _on_hub_settings_synced(
+	profile_name: String,
+	_profiles: PackedStringArray,
+	_revision: int,
+	_source: String,
+) -> void:
+	if visible:
+		_sync_from_config()
 	else:
-		_remote_status.text = (
-			"Applied revision: %d" % CompanionConfig.remote_settings_applied_revision
-		)
+		_refresh_hub_status()
+		_refresh_profiles_list(profile_name)
 
 
-func _on_remote_pull() -> void:
-	CompanionSettingsPollService.pull_now(true)
-	# Status refreshes after HTTP completes; give a hint immediately.
-	_remote_status.text = "Pulling from Flask…"
+func _on_hub_error(code: String, message: String, ref_type: String) -> void:
+	var txt := "Hub error (%s): %s" % [code, message] if not message.is_empty() else "Hub error: %s" % code
+	if _hub_status:
+		_refresh_hub_status()
+		_hub_status.text += "\n" + txt
+	if ref_type.begins_with("profile_") and _profile_status_label:
+		_profile_status_label.text = txt
+	elif ref_type == "earnings_action" and _earn_status_label:
+		_earn_status_label.text = txt
 
 
-func _on_remote_push() -> void:
+func _on_hub_reconnect_pressed() -> void:
+	var next_hub_url := _hub_ws_url.text.strip_edges()
+	CompanionConfig.hub_ws_url = (
+		next_hub_url if not next_hub_url.is_empty() else CompanionConfig.DEFAULT_HUB_WS_URL
+	)
+	CompanionConfig.hub_reconnect_sec = maxf(0.5, float(_hub_recon.value))
+	CompanionConfig.save_settings_quiet()
+	if HubClient != null:
+		HubClient.reconnect_now()
+	if _hub_status:
+		_hub_status.text = "Reconnecting to %s…" % CompanionConfig.hub_ws_url
+
+
+func _on_hub_push_pressed() -> void:
 	_on_apply_pressed()
-	if not CompanionConfig.remote_settings_push_on_save:
-		CompanionSettingsPollService.push_now()
-	_remote_status.text = "Uploading to Flask…"
+	if HubClient != null and HubClient.is_connected_to_hub:
+		if _hub_status:
+			_hub_status.text = "Pushed settings to Stream Hub (profile: %s)." % HubClient.active_profile
+	elif _hub_status:
+		_hub_status.text = "Saved locally (Stream Hub disconnected)."
 
 
 func _on_reload_pressed() -> void:
@@ -5051,7 +4864,24 @@ func _refresh_profiles_list(select_name: String = "") -> void:
 		target_name = _selected_profile_name()
 	if target_name.is_empty():
 		target_name = CompanionConfig.active_profile_name
-	var names: PackedStringArray = CompanionConfig.list_profiles()
+	var names: Array[String] = []
+	if HubClient != null and HubClient.is_connected_to_hub:
+		for hp in HubClient.profiles:
+			if not names.has(hp):
+				names.append(hp)
+	else:
+		for hp in CompanionConfig.hub_profiles:
+			if not names.has(hp):
+				names.append(hp)
+	for lp in CompanionConfig.list_profiles():
+		var already := false
+		for existing in names:
+			if CompanionConfig.profile_names_equal(existing, lp):
+				already = true
+				break
+		if not already:
+			names.append(lp)
+	names.sort_custom(func(a: String, b: String) -> bool: return a.nocasecmp_to(b) < 0)
 	_profiles_list.clear()
 	var selected_idx := -1
 	for i in range(names.size()):
@@ -5157,6 +4987,12 @@ func _on_profile_load_pressed() -> void:
 func _execute_profile_load(sel: String) -> void:
 	if sel.is_empty():
 		return
+	if HubClient != null and HubClient.is_connected_to_hub:
+		CompanionConfig.save_pre_load_backup()
+		HubClient.send_profile_select(sel)
+		if _profile_status_label:
+			_profile_status_label.text = "Requested profile \"%s\" from Stream Hub..." % sel
+		return
 	var err := CompanionConfig.load_profile(sel)
 	if not err.is_empty():
 		if _profile_status_label:
@@ -5168,7 +5004,7 @@ func _execute_profile_load(sel: String) -> void:
 	if _profile_name_edit:
 		_profile_name_edit.text = loaded_name
 	if _profile_status_label:
-		_profile_status_label.text = "Loaded profile \"%s\" (previous setup backed up)." % loaded_name
+		_profile_status_label.text = "Loaded local profile \"%s\" (Hub disconnected)." % loaded_name
 
 
 func _on_profile_save_new_pressed() -> void:
@@ -5179,6 +5015,11 @@ func _on_profile_save_new_pressed() -> void:
 			_profile_status_label.text = "Enter a valid profile name (letters, numbers, spaces, '-', '_')."
 		return
 	var existing := CompanionConfig.resolve_profile_name(safe)
+	if existing.is_empty() and HubClient != null:
+		for hp in HubClient.profiles:
+			if CompanionConfig.profile_names_equal(hp, safe):
+				existing = hp
+				break
 	if not existing.is_empty():
 		_ask_profile_confirm(
 			"overwrite_new",
@@ -5194,9 +5035,15 @@ func _on_profile_save_new_pressed() -> void:
 func _execute_profile_save(target_name: String, is_update: bool) -> void:
 	if target_name.is_empty():
 		return
+	if HubClient != null:
+		HubClient.set_suppress_auto_push(true)
 	_on_apply_pressed()
+	if HubClient != null:
+		HubClient.set_suppress_auto_push(false)
 	var err := CompanionConfig.save_profile(target_name)
-	if not err.is_empty():
+	if HubClient != null and HubClient.is_connected_to_hub:
+		HubClient.send_profile_save(target_name, CompanionConfig.to_remote_dict())
+	if not err.is_empty() and (HubClient == null or not HubClient.is_connected_to_hub):
 		if _profile_status_label:
 			_profile_status_label.text = err
 		return
@@ -5206,9 +5053,9 @@ func _execute_profile_save(target_name: String, is_update: bool) -> void:
 		_profile_name_edit.text = saved_name
 	if _profile_status_label:
 		_profile_status_label.text = (
-			"Updated profile \"%s\"." % saved_name
+			"Updated profile \"%s\" (synced to Stream Hub)." % saved_name
 			if is_update
-			else "Saved profile \"%s\"." % saved_name
+			else "Saved profile \"%s\" (synced to Stream Hub)." % saved_name
 		)
 
 
@@ -5265,8 +5112,11 @@ func _on_profile_delete_pressed() -> void:
 func _execute_profile_delete(target: String) -> void:
 	if target.is_empty():
 		return
+	var sent_hub := HubClient != null and HubClient.is_connected_to_hub
+	if sent_hub:
+		HubClient.send_profile_delete(target)
 	var err := CompanionConfig.delete_profile(target)
-	if not err.is_empty():
+	if not err.is_empty() and not sent_hub:
 		if _profile_status_label:
 			_profile_status_label.text = err
 		return

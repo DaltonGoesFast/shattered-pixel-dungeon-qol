@@ -61,17 +61,14 @@ func _resolve_badge(event: Dictionary, username: String) -> String:
 			return "silver"
 		3:
 			return "bronze"
-	return _badge_from_bestiary_poll(username)
+	return _badge_from_bestiary_state(username)
 
 
-func _badge_from_bestiary_poll(username: String) -> String:
-	if username.is_empty():
+func _badge_from_bestiary_state(username: String) -> String:
+	if username.is_empty() or HubClient == null:
 		return ""
-	var svc := get_node_or_null("/root/BestiaryPollService")
-	if svc == null:
-		return ""
-	var payload: Variant = svc.get("last_payload")
-	if typeof(payload) != TYPE_DICTIONARY:
+	var payload: Dictionary = HubClient.last_bestiary_payload
+	if payload.is_empty():
 		return ""
 	var key := username.to_lower()
 	var heat: Variant = payload.get("heat", {})

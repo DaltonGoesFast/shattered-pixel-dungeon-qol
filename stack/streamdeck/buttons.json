@@ -1,0 +1,282 @@
+{
+  "schema_version": 2,
+  "base_url": "http://127.0.0.1:5000",
+  "headers": {
+    "Content-Type": "application/json"
+  },
+  "notes": "Silent localhost HTTP Stream Deck button map for SPD Stream Ecosystem 2.0 (docs/WIRE_CONTRACT.md §5). Zero PowerShell/cmd window flashes, zero .txt files, zero hardcoded machine paths.",
+  "groups": [
+    {
+      "id": "status",
+      "name": "Hub State & Feedback",
+      "buttons": [
+        {
+          "id": "hub_state",
+          "label": "Hub State",
+          "method": "GET",
+          "path": "/api/streamdeck/state",
+          "body": null,
+          "description": "Returns spend_enabled, active_profile, default_free_minutes, active_promos, double_points, and bridge connections for Stream Deck feedback plugins."
+        }
+      ]
+    },
+    {
+      "id": "spend_control",
+      "name": "Spend Control",
+      "buttons": [
+        {
+          "id": "spend_toggle",
+          "label": "Spend Toggle",
+          "method": "POST",
+          "path": "/api/streamdeck/spend/toggle",
+          "body": {},
+          "description": "Toggle viewer point spending on/off and broadcast spend_state to Godot Companion."
+        },
+        {
+          "id": "spend_on",
+          "label": "Spend ON",
+          "method": "POST",
+          "path": "/api/streamdeck/spend/on",
+          "body": {},
+          "description": "Enable viewer point spending."
+        },
+        {
+          "id": "spend_off",
+          "label": "Spend OFF",
+          "method": "POST",
+          "path": "/api/streamdeck/spend/off",
+          "body": {},
+          "description": "Disable viewer point spending."
+        }
+      ]
+    },
+    {
+      "id": "double_points",
+      "name": "2x Points Timer",
+      "buttons": [
+        {
+          "id": "double_points_start_5m",
+          "label": "2x Pts 5m",
+          "method": "POST",
+          "path": "/api/streamdeck/double-points",
+          "body": { "action": "start", "minutes": 5 },
+          "description": "Start a 5-minute global 2x points timer."
+        },
+        {
+          "id": "double_points_start_10m",
+          "label": "2x Pts 10m",
+          "method": "POST",
+          "path": "/api/streamdeck/double-points",
+          "body": { "action": "start", "minutes": 10 },
+          "description": "Start a 10-minute global 2x points timer."
+        },
+        {
+          "id": "double_points_extend_5m",
+          "label": "2x Pts +5m",
+          "method": "POST",
+          "path": "/api/streamdeck/double-points",
+          "body": { "action": "extend", "minutes": 5 },
+          "description": "Extend the active 2x points timer by 5 minutes."
+        },
+        {
+          "id": "double_points_stop",
+          "label": "2x Pts STOP",
+          "method": "POST",
+          "path": "/api/streamdeck/double-points",
+          "body": { "action": "stop", "minutes": 0 },
+          "description": "Stop the global 2x points timer immediately."
+        }
+      ]
+    },
+    {
+      "id": "promo_durations",
+      "name": "Free Promo Default Duration",
+      "buttons": [
+        {
+          "id": "promo_dur_1",
+          "label": "Free 1m",
+          "method": "POST",
+          "path": "/api/streamdeck/promo/duration",
+          "body": { "minutes": 1 },
+          "description": "Set default free-promo duration to 1 minute."
+        },
+        {
+          "id": "promo_dur_3",
+          "label": "Free 3m",
+          "method": "POST",
+          "path": "/api/streamdeck/promo/duration",
+          "body": { "minutes": 3 },
+          "description": "Set default free-promo duration to 3 minutes."
+        },
+        {
+          "id": "promo_dur_5",
+          "label": "Free 5m",
+          "method": "POST",
+          "path": "/api/streamdeck/promo/duration",
+          "body": { "minutes": 5 },
+          "description": "Set default free-promo duration to 5 minutes."
+        },
+        {
+          "id": "promo_dur_7",
+          "label": "Free 7m",
+          "method": "POST",
+          "path": "/api/streamdeck/promo/duration",
+          "body": { "minutes": 7 },
+          "description": "Set default free-promo duration to 7 minutes."
+        },
+        {
+          "id": "promo_dur_10",
+          "label": "Free 10m",
+          "method": "POST",
+          "path": "/api/streamdeck/promo/duration",
+          "body": { "minutes": 10 },
+          "description": "Set default free-promo duration to 10 minutes."
+        },
+        {
+          "id": "promo_dur_15",
+          "label": "Free 15m",
+          "method": "POST",
+          "path": "/api/streamdeck/promo/duration",
+          "body": { "minutes": 15 },
+          "description": "Set default free-promo duration to 15 minutes."
+        },
+        {
+          "id": "promo_cancel_all",
+          "label": "Cancel Free",
+          "method": "POST",
+          "path": "/api/streamdeck/promo/cancel-all",
+          "body": {},
+          "description": "Cancel all active timed free promos immediately."
+        }
+      ]
+    },
+    {
+      "id": "promo_commands",
+      "name": "Free Promos — Standard Commands",
+      "buttons": [
+        { "id": "free_curse",         "label": "Free !curse",      "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_curse",         "minutes": null, "announce": false } },
+        { "id": "free_gas",           "label": "Free !gas",        "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_gas",           "minutes": null, "announce": false } },
+        { "id": "free_scroll",        "label": "Free !scroll",     "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_scroll",        "minutes": null, "announce": false } },
+        { "id": "free_row",           "label": "Free !row",        "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_ring_of_wealth","minutes": null, "announce": false } },
+        { "id": "free_trap",          "label": "Free !trap",       "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_trap",          "minutes": null, "announce": false } },
+        { "id": "free_plant",         "label": "Free !plant",      "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_plant",         "minutes": null, "announce": false } },
+        { "id": "free_bomb",          "label": "Free !bomb",       "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_bomb",          "minutes": null, "announce": false } },
+        { "id": "free_transmute",     "label": "Free !transmute",  "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_transmute",     "minutes": null, "announce": false } },
+        { "id": "free_bee",           "label": "Free !bee",        "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_ally_bee",      "minutes": null, "announce": false } },
+        { "id": "free_ward",          "label": "Free !ward",       "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_ward",          "minutes": null, "announce": false } },
+        { "id": "free_buff",          "label": "Free !buff",       "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_buff",          "minutes": null, "announce": false } },
+        { "id": "free_debuff",        "label": "Free !debuff",     "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_debuff",        "minutes": null, "announce": false } },
+        { "id": "free_wand",          "label": "Free !wand",       "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_wand",          "minutes": null, "announce": false } },
+        { "id": "free_heal",          "label": "Free !heal",       "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_heal",          "minutes": null, "announce": false } },
+        { "id": "free_cleanse",       "label": "Free !cleanse",    "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_cleanse",       "minutes": null, "announce": false } },
+        { "id": "free_dew",           "label": "Free !dew",        "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_dew",           "minutes": null, "announce": false } },
+        { "id": "free_corrupt_ally",  "label": "Free !corrupt",    "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_corrupt_ally",  "minutes": null, "announce": false } },
+        { "id": "free_hex",           "label": "Free !hex",        "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_hex",           "minutes": null, "announce": false } },
+        { "id": "free_degrade",       "label": "Free !degrade",    "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_degrade",       "minutes": null, "announce": false } },
+        { "id": "free_sabotage",      "label": "Free !sabotage",   "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_sabotage",      "minutes": null, "announce": false } }
+      ]
+    },
+    {
+      "id": "promo_monsters",
+      "name": "Free Promos — Monsters",
+      "buttons": [
+        { "id": "free_mob_rat_announced", "label": "Free Rat +Chat", "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_monster.rat",         "minutes": null, "announce": true  } },
+        { "id": "free_mob_rat",           "label": "Free Rat",       "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_monster.rat",         "minutes": null, "announce": false } },
+        { "id": "free_mob_albino",        "label": "Free Albino",    "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_monster.albino",      "minutes": null, "announce": false } },
+        { "id": "free_mob_snake",         "label": "Free Snake",     "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_monster.snake",       "minutes": null, "announce": false } },
+        { "id": "free_mob_gnoll",         "label": "Free Gnoll",     "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_monster.gnoll",       "minutes": null, "announce": false } },
+        { "id": "free_mob_crab",          "label": "Free Crab",      "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_monster.crab",        "minutes": null, "announce": false } },
+        { "id": "free_mob_slime",         "label": "Free Slime",     "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_monster.slime",       "minutes": null, "announce": false } },
+        { "id": "free_mob_swarm",         "label": "Free Swarm",     "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_monster.swarm",       "minutes": null, "announce": false } },
+        { "id": "free_mob_thief",         "label": "Free Thief",     "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_monster.thief",       "minutes": null, "announce": false } },
+        { "id": "free_mob_skeleton",      "label": "Free Skeleton",  "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_monster.skeleton",    "minutes": null, "announce": false } },
+        { "id": "free_mob_bat",           "label": "Free Bat",       "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_monster.bat",         "minutes": null, "announce": false } },
+        { "id": "free_mob_brute",         "label": "Free Brute",     "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_monster.brute",       "minutes": null, "announce": false } },
+        { "id": "free_mob_shaman",        "label": "Free Shaman",    "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_monster.shaman",      "minutes": null, "announce": false } },
+        { "id": "free_mob_spinner",       "label": "Free Spinner",   "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_monster.spinner",     "minutes": null, "announce": false } },
+        { "id": "free_mob_dm100",         "label": "Free DM-100",    "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_monster.dm100",       "minutes": null, "announce": false } },
+        { "id": "free_mob_guard",         "label": "Free Guard",     "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_monster.guard",       "minutes": null, "announce": false } },
+        { "id": "free_mob_necromancer",   "label": "Free Necro",     "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_monster.necromancer", "minutes": null, "announce": false } },
+        { "id": "free_mob_ghoul",         "label": "Free Ghoul",     "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_monster.ghoul",       "minutes": null, "announce": false } },
+        { "id": "free_mob_elemental",     "label": "Free Elemental", "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_monster.elemental",   "minutes": null, "announce": false } },
+        { "id": "free_mob_warlock",       "label": "Free Warlock",   "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_monster.warlock",     "minutes": null, "announce": false } },
+        { "id": "free_mob_monk",          "label": "Free Monk",      "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_monster.monk",        "minutes": null, "announce": false } },
+        { "id": "free_mob_golem",         "label": "Free Golem",     "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_monster.golem",       "minutes": null, "announce": false } },
+        { "id": "free_mob_succubus",      "label": "Free Succubus",  "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_monster.succubus",    "minutes": null, "announce": false } },
+        { "id": "free_mob_eye",           "label": "Free Evil Eye",  "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_monster.eye",         "minutes": null, "announce": false } },
+        { "id": "free_mob_scorpio",       "label": "Free Scorpio",   "method": "POST", "path": "/api/streamdeck/promo/free", "body": { "cost_key": "cost_per_monster.scorpio",     "minutes": null, "announce": false } }
+      ]
+    },
+    {
+      "id": "companion_profiles",
+      "name": "Companion Profiles",
+      "buttons": [
+        {
+          "id": "profile_default",
+          "label": "Profile: Default",
+          "method": "POST",
+          "path": "/api/streamdeck/profile/default",
+          "body": {},
+          "description": "Switch Godot Companion to the 'default' profile."
+        },
+        {
+          "id": "profile_main_waudio",
+          "label": "Profile: MainAudio",
+          "method": "POST",
+          "path": "/api/streamdeck/profile/mainWaudio",
+          "body": {},
+          "description": "Switch Godot Companion to the 'mainWaudio' profile."
+        },
+        {
+          "id": "toggle_starting_soon",
+          "label": "SOON",
+          "method": "POST",
+          "path": "/api/streamdeck/companion/toggle",
+          "body": { "target": "starting_soon", "action": "toggle" },
+          "description": "Toggle the Godot Companion Starting Soon overlay (ui.starting_soon_visible)."
+        },
+        {
+          "id": "toggle_nine_challenge_deaths",
+          "label": "Toggle Deaths",
+          "method": "POST",
+          "path": "/api/streamdeck/companion/toggle",
+          "body": { "target": "nine_challenge_deaths", "action": "toggle" },
+          "description": "Toggle the Godot Companion 9-Challenge Deaths panel (ui.nine_challenge_deaths_panel_visible)."
+        }
+      ]
+    },
+    {
+      "id": "sfx_board",
+      "name": "Godot Companion SFX",
+      "buttons": [
+        { "id": "sfx_fard",        "label": "SFX Fard",       "method": "POST", "path": "/api/streamdeck/sfx", "body": { "sound_id": "fard",        "volume_scale": 1.0 } },
+        { "id": "sfx_summon",      "label": "SFX Summon",     "method": "POST", "path": "/api/streamdeck/sfx", "body": { "sound_id": "summon",      "volume_scale": 1.0 } },
+        { "id": "sfx_shatter",     "label": "SFX Shatter",    "method": "POST", "path": "/api/streamdeck/sfx", "body": { "sound_id": "shatter",     "volume_scale": 1.0 } },
+        { "id": "sfx_teleport",    "label": "SFX Teleport",   "method": "POST", "path": "/api/streamdeck/sfx", "body": { "sound_id": "teleport",    "volume_scale": 1.0 } },
+        { "id": "sfx_paid_notice", "label": "SFX Paid",       "method": "POST", "path": "/api/streamdeck/sfx", "body": { "sound_id": "paid_notice", "volume_scale": 1.0 } },
+        { "id": "sfx_welcome",     "label": "SFX Welcome",    "method": "POST", "path": "/api/streamdeck/sfx", "body": { "sound_id": "welcome",     "volume_scale": 1.0 } },
+        { "id": "sfx_level_up",    "label": "SFX Level Up",   "method": "POST", "path": "/api/streamdeck/sfx", "body": { "sound_id": "level_up",    "volume_scale": 1.0 } }
+      ]
+    },
+    {
+      "id": "streamer_debug",
+      "name": "Streamer Debug (In-Game)",
+      "buttons": [
+        { "id": "dbg_heal_all",       "label": "Heal All",        "method": "POST", "path": "/api/streamdeck/debug/heal-all",         "body": {} },
+        { "id": "dbg_give_bags",      "label": "Give Bags",       "method": "POST", "path": "/api/streamdeck/debug/give-bags",        "body": {} },
+        { "id": "dbg_identify_all",   "label": "Identify All",    "method": "POST", "path": "/api/streamdeck/debug/identify-all",     "body": {} },
+        { "id": "dbg_reveal_map",     "label": "Reveal Map",      "method": "POST", "path": "/api/streamdeck/debug/reveal-map",       "body": {} },
+        { "id": "dbg_stairs_down",    "label": "Stairs Down",     "method": "POST", "path": "/api/streamdeck/debug/goto-stairs-down", "body": {} },
+        { "id": "dbg_stairs_up",      "label": "Stairs Up",       "method": "POST", "path": "/api/streamdeck/debug/goto-stairs-up",   "body": {} },
+        { "id": "dbg_set_level_10",   "label": "Hero Lv 10",      "method": "POST", "path": "/api/streamdeck/debug/set-level",        "body": { "level": 10 } },
+        { "id": "dbg_goto_floor_6",   "label": "Floor 6",         "method": "POST", "path": "/api/streamdeck/debug/goto-floor",       "body": { "depth": 6 } },
+        { "id": "dbg_buff_haste",     "label": "Buff Haste",      "method": "POST", "path": "/api/streamdeck/debug/buff",             "body": { "buff": "Haste", "duration": 50 } },
+        { "id": "dbg_debuff_blind",   "label": "Debuff Blind",    "method": "POST", "path": "/api/streamdeck/debug/debuff",           "body": { "debuff": "Blindness", "duration": 15 } },
+        { "id": "dbg_give_sou",       "label": "Give SoU x3",     "method": "POST", "path": "/api/streamdeck/debug/give",             "body": { "item": "ScrollOfUpgrade", "quantity": 3, "level": 0 } },
+        { "id": "dbg_give_poh",       "label": "Give PoH x3",     "method": "POST", "path": "/api/streamdeck/debug/give",             "body": { "item": "PotionOfHealing", "quantity": 3, "level": 0 } },
+        { "id": "dbg_give_plate",     "label": "Give Plate +3",   "method": "POST", "path": "/api/streamdeck/debug/give",             "body": { "item": "PlateArmor", "quantity": 1, "level": 3 } },
+        { "id": "dbg_give_gold",      "label": "Give 500 Gold",   "method": "POST", "path": "/api/streamdeck/debug/give",             "body": { "item": "Gold", "quantity": 500, "level": 0 } }
+      ]
+    }
+  ]
+}

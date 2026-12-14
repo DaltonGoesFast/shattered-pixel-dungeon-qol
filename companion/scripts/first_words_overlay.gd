@@ -1,10 +1,10 @@
 extends Control
-## Shared Streamer.bot welcome toast for first words, follows, and subscriptions.
+## Shared Hub welcome toast for first words, follows (Twitch/TikTok), and subscribers.
 
 const _SpdUi := preload("res://scripts/spd_ui_art.gd")
 const _FONT := preload("res://assets/fonts/pixel_font.ttf")
 const FIRST_WORDS_KINDS := ["first_words", "firstwords", "first_word"]
-const FOLLOW_KINDS := ["follow", "follower", "twitch_follow"]
+const FOLLOW_KINDS := ["follow", "follower", "twitch_follow", "tiktok_follow"]
 const SUBSCRIBER_KINDS := ["subscriber", "new_sub", "new_subscriber"]
 const YOUTUBE_SUBSCRIBER_KINDS := ["youtube_subscriber", "youtube_sub", "yt_subscriber"]
 const UI_KINDS := (
@@ -28,7 +28,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build()
-	StreamerBotUdp.ui_event.connect(_on_ui_event)
+	HubClient.welcome_toast_received.connect(_on_welcome_toast)
 	CompanionConfig.settings_saved.connect(_on_config_changed)
 	CompanionConfig.settings_loaded.connect(_on_config_changed)
 	get_viewport().size_changed.connect(_apply_layout)
@@ -168,10 +168,10 @@ func _fit_toast() -> void:
 	)
 
 
-func _on_ui_event(data: Dictionary) -> void:
+func _on_welcome_toast(data: Dictionary) -> void:
 	if not CompanionConfig.first_words_enabled:
 		return
-	var kind := str(data.get("ui", data.get("kind", ""))).strip_edges().to_lower()
+	var kind := str(data.get("kind", data.get("ui", ""))).strip_edges().to_lower()
 	if kind not in UI_KINDS:
 		return
 	var username := str(

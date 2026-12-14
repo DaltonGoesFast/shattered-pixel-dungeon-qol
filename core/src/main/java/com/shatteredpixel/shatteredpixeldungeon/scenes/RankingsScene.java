@@ -154,7 +154,17 @@ public class RankingsScene extends PixelScene {
 			
 		}
 
-		ExitButton btnExit = new ExitButton();
+		ExitButton btnExit = new ExitButton() {
+			@Override
+			protected void onClick() {
+				if (com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.hostDeathReturnsToLobby()) {
+					com.shatteredpixel.shatteredpixeldungeon.utils.TrainingExport.onSessionEnd();
+					com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.returnToLobbyAfterHostDeath();
+				} else {
+					super.onClick();
+				}
+			}
+		};
 		btnExit.setPos( Camera.main.width - btnExit.width() - insets.right, insets.top );
 		add( btnExit );
 
@@ -210,7 +220,12 @@ public class RankingsScene extends PixelScene {
 
 	@Override
 	protected void onBackPressed() {
-		ShatteredPixelDungeon.switchNoFade(TitleScene.class);
+		if (com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.hostDeathReturnsToLobby()) {
+			com.shatteredpixel.shatteredpixeldungeon.utils.TrainingExport.onSessionEnd();
+			com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.returnToLobbyAfterHostDeath();
+		} else {
+			ShatteredPixelDungeon.switchNoFade(TitleScene.class);
+		}
 	}
 	
 	public static class Record extends Button {

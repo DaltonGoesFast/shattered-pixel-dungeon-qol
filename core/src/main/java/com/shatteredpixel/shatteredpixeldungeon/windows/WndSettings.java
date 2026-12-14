@@ -1433,9 +1433,14 @@ public class WndSettings extends WndTabbed {
 			return Messages.get(this, "playalong_room_name", name);
 		}
 
+		private String playAlongDefaultRoomLabel() {
+			return Messages.get(this, "playalong_default_room", SPDSettings.playAlongDefaultRoom());
+		}
+
 		private class WndPlayAlongSetup extends Window {
 
 			private RedButton btnRoomName;
+			private RedButton btnDefaultRoom;
 			private RedButton btnToken;
 			private RedButton btnRelayUrl;
 			private RedButton btnDirect;
@@ -1502,6 +1507,43 @@ public class WndSettings extends WndTabbed {
 					}
 				};
 				add(btnRoomName);
+
+				btnDefaultRoom = new RedButton(playAlongDefaultRoomLabel(), 8) {
+					@Override
+					protected void onClick() {
+						ShatteredPixelDungeon.scene().addToFront(new WndTextInput(
+								Messages.get(DataTab.this, "playalong_default_room_title"),
+								Messages.get(DataTab.this, "playalong_default_room_prompt"),
+								SPDSettings.playAlongDefaultRoom(),
+								24,
+								false,
+								"Save",
+								"Reset Default") {
+							@Override
+							public void onSelect(boolean positive, String text) {
+								if (positive) {
+									String next = text == null ? "" : text.trim();
+									if (!next.isEmpty()
+											&& com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongConfig
+											.normalizeRoomSlug(next).isEmpty()) {
+										ShatteredPixelDungeon.scene().addToFront(new WndMessage(
+												Messages.get(DataTab.this, "playalong_default_room_bad")));
+										return;
+									}
+									SPDSettings.playAlongDefaultRoom(next);
+								} else {
+									SPDSettings.playAlongDefaultRoom("");
+								}
+								btnDefaultRoom.text(playAlongDefaultRoomLabel());
+								com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.onRelayEndpointChanged();
+								com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.pollLiveStatus(true);
+								refreshPlayAlongRoomChatCheckbox();
+								refreshPlayAlongStatus();
+							}
+						});
+					}
+				};
+				add(btnDefaultRoom);
 
 				btnToken = new RedButton(playAlongTokenLabel(), 8) {
 					@Override
@@ -1594,6 +1636,8 @@ public class WndSettings extends WndTabbed {
 				pos = chkRelay.bottom();
 				btnRoomName.setRect(0, pos + GAP, w, BTN_HEIGHT);
 				pos = btnRoomName.bottom();
+				btnDefaultRoom.setRect(0, pos + GAP, w, BTN_HEIGHT);
+				pos = btnDefaultRoom.bottom();
 				btnToken.setRect(0, pos + GAP, w, BTN_HEIGHT);
 				pos = btnToken.bottom();
 				btnRelayUrl.setRect(0, pos + GAP, w, BTN_HEIGHT);

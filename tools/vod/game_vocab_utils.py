@@ -17,8 +17,12 @@ def load_vocabulary_terms(vocab_path: str = None) -> list:
     with open(path, "r", encoding="utf-8") as f:
         for line in f:
             line = line.strip()
-            if line and not line.startswith("#"):
-                terms.append(line)
+            if not line or line.startswith("#"):
+                continue
+            for item in line.split(","):
+                term = item.strip()
+                if term:
+                    terms.append(term)
     # Longer phrases first so multi-word terms win over shorter ones
     terms.sort(key=lambda t: len(t), reverse=True)
     return terms

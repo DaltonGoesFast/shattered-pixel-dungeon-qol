@@ -12,30 +12,30 @@ Topology
 
         {"t":"room","c":"","d":"K7MQ"}
 
-* Host  ->  ws://127.0.0.1:8765/host/dalton
-    Reserved public room. The host must send this text frame within a few
-    seconds (the token is not logged)::
+* Host  ->  ws://127.0.0.1:8765/host/<reserved_room>
+    Reserved public room (default ``official``, configurable via
+    ``PLAY_ALONG_RESERVED_ROOM`` / ``--reserved-room``). The host must send
+    this text frame within a few seconds (the token is not logged)::
 
-        {"t":"auth","d":"<PLAYALONG_DALTON_TOKEN>"}
+        {"t":"auth","d":"<PLAY_ALONG_TOKEN>"}
 
-    A matching token claims ``dalton`` and replaces any previous holder, so a
-    crashed host can reconnect. A wrong token is closed and does not kick the
-    current host. Viewers of the public stream join ``/join/dalton`` with no
-    code; the game's title-screen button does that itself.
+    A matching token claims the reserved room and replaces any previous holder,
+    so a crashed host can reconnect. A wrong token is closed and does not kick
+    the current host. Viewers join ``/join/<reserved_room>`` with no code.
 
 * Host  ->  ws://127.0.0.1:8765/host/<name>
-    Custom public room (slug ``[a-z][a-z0-9_-]{2,23}``, not ``dalton`` / blocked
-    lookalikes). Same auth frame; the secret binds the name while the host is
-    live and for ``reclaim_grace`` (default 2 minutes) after disconnect.
-    Matching secret takeovers / reclaim; wrong secret is refused and does not
-    kick the live host. After the reclaim window the name is free. Joiners use
-    ``/join/<name>`` with no secret.
+    Custom public room (slug ``[a-z][a-z0-9_-]{2,23}``, not the reserved room
+    or blocked lookalikes). Same auth frame; the secret binds the name while
+    the host is live and for ``reclaim_grace`` (default 2 minutes) after
+    disconnect. Matching secret takeovers / reclaim; wrong secret is refused
+    and does not kick the live host. After the reclaim window the name is free.
+    Joiners use ``/join/<name>`` with no secret.
 
 * Player -> ws://127.0.0.1:8765/join/<CODE-or-name>
     Unchanged Play Along JSON (``join``, ``status_ping``, ``player_state``, ...).
     The relay does not interpret those messages. Incoming player frames are
     capped at 4096 bytes (the game's packet limit) and at a small per-socket
-    rate so one player cannot fill the shared host link. Host → player frames
+    rate so one player cannot fill the shared host link. Host -> player frames
     are queued per player (bounded). A slow player or a burst of snapshots
     cannot stall the host read loop, which would drop the room on ping timeout.
 
@@ -50,17 +50,17 @@ The host uses the same envelope to send ``msg`` and ``close`` back. ``d`` is a
 string, so player bytes are forwarded unchanged. Meta ``d`` may be an object or
 a JSON object string; the relay sanitizes and stores it for ``GET /rooms``.
 
-Cloudflare terminates TLS. This process speaks plain WebSocket and binds
-127.0.0.1 by default. Point the tunnel at http://localhost:8765.
+A reverse proxy (such as Cloudflare Tunnel) terminates TLS. This process speaks
+plain WebSocket and binds 127.0.0.1:8765 by default.
 
 GET /health returns plain text ``ok``.
 GET /rooms returns a JSON array of live **public** rooms (named + reserved).
 Private codes are never listed. ``official`` is set only by the relay for the
 token-held reserved room. Responses are cached a few seconds; clients should
-poll every 10–15s. A room stays joinable by name and code while its host
+poll every 10-15s. A room stays joinable by name and code while its host
 socket is open, including after every player leaves. ``empty_grace`` only
-reaps a non-dalton room whose host has already dropped. The reserved stream
-room is exempt.
+reaps a non-reserved room whose host has already dropped. The reserved room
+is exempt.
 """
 
 from __future__ import annotations
@@ -76,7 +76,8 @@ import secrets
 import time
 from collections import deque
 from dataclasses import dataclass
-from typing import Deque, Dict, Optional
+from pathlib import Path
+from typing import Deque, Dict, Mapping, Optional, Sequence, Union
 from urllib.parse import unquote
 
 from websockets.asyncio.server import ServerConnection, serve
@@ -84,16 +85,20 @@ from websockets.exceptions import ConnectionClosed
 
 log = logging.getLogger("playalong_relay")
 
+DEFAULT_HOST = "127.0.0.1"
+DEFAULT_PORT = 8765
+DEFAULT_RESERVED_ROOM = "official"
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_SECRETS_PATH = REPO_ROOT / "runtime" / "data" / "secrets.env"
+
 # Unambiguous alphabet: no 0/O/1/I. 32 symbols, 4 characters.
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-# Custom public room names (stored lowercase). Not the reserved dalton room.
+# Custom public room names (stored lowercase). Not the reserved room.
 PUBLIC_NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{2,23}$")
 
-# Blocked public slugs (plus anything that collapses to dalton*). Keep in sync
-# with PlayAlongProtocol reserved / blocked host names on the game side.
+# Blocked public slugs (plus anything that collapses to the reserved room).
+# Keep in sync with PlayAlongProtocol reserved / blocked host names.
 BLOCKED_PUBLIC_NAMES = frozenset({
-    "dalton",
-    "daltongoesfast",
     "host",
     "streamer",
     "official",
@@ -137,9 +142,9 @@ _META_NAME_BLOCKLIST = (
 
 @dataclass
 class RelayConfig:
-    host: str = "127.0.0.1"
-    port: int = 8765
-    reserved_room: str = "dalton"
+    host: str = DEFAULT_HOST
+    port: int = DEFAULT_PORT
+    reserved_room: str = DEFAULT_RESERVED_ROOM
     reserved_token: str = ""
     max_players: int = 80
     # Host → relay frames. World-state includes every tombstone from the run,
@@ -157,7 +162,7 @@ class RelayConfig:
     auth_timeout: float = 5.0
     # How long a private/named room can be reclaimed after the host socket drops.
     reclaim_grace: float = 120.0
-    # Non-dalton rooms whose host has already dropped are closed after this
+    # Non-reserved rooms whose host has already dropped are closed after this
     # many seconds with zero joiners. A live host is never reaped.
     empty_grace: float = 30.0
     rooms_cache_seconds: float = ROOMS_CACHE_SECONDS
@@ -278,23 +283,27 @@ def collapse_public_name(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", (name or "").lower())
 
 
-def is_blocked_public_name(name: str, reserved_room: str = "dalton") -> bool:
+def is_blocked_public_name(name: str, reserved_room: str = DEFAULT_RESERVED_ROOM) -> bool:
     """True for reserved/lookalike/blocked public slugs."""
     if not name:
         return True
     lower = name.lower()
-    reserved = (reserved_room or "dalton").lower()
-    if lower == reserved:
+    reserved = (reserved_room or DEFAULT_RESERVED_ROOM).strip().lower()
+    if reserved and lower == reserved:
         return True
     collapsed = collapse_public_name(lower)
     if collapsed in BLOCKED_PUBLIC_NAMES or lower in BLOCKED_PUBLIC_NAMES:
         return True
-    if collapsed == collapse_public_name(reserved) or "dalton" in collapsed:
+    reserved_collapsed = collapse_public_name(reserved)
+    if reserved_collapsed and (
+        collapsed == reserved_collapsed
+        or (len(reserved_collapsed) >= 4 and reserved_collapsed in collapsed)
+    ):
         return True
     return False
 
 
-def is_public_room_name(name: str, reserved_room: str = "dalton") -> bool:
+def is_public_room_name(name: str, reserved_room: str = DEFAULT_RESERVED_ROOM) -> bool:
     """True when name is a custom public slug (not reserved / blocked)."""
     if not name or is_blocked_public_name(name, reserved_room):
         return False
@@ -566,6 +575,12 @@ class Relay:
         except ConnectionClosed:
             pass
 
+    def _reserved_room_lower(self) -> str:
+        return (self.config.reserved_room or "").strip().lower()
+
+    def _blocked_check_room(self) -> str:
+        return self._reserved_room_lower() or DEFAULT_RESERVED_ROOM
+
     async def handle_host(self, ws: ServerConnection, requested: Optional[str], ip: str) -> None:
         if requested is None:
             room = await self.adopt_room(ws, None, ip, reserved=False)
@@ -574,15 +589,17 @@ class Relay:
             return
         lower = requested.strip().lower()
         upper = requested.strip().upper()
-        if lower == self.config.reserved_room.lower():
+        reserved_name = self._reserved_room_lower()
+        if reserved_name and lower == reserved_name:
             if not await self.authorize_reserved(ws):
                 return
             room = await self.adopt_room(
-                ws, self.config.reserved_room.lower(), ip, reserved=True
+                ws, reserved_name, ip, reserved=True
             )
             if room is not None:
                 await self.handle_host_frames(room)
             return
+        blocked_ref = self._blocked_check_room()
         # 4–5 alphabet paths are private codes when that uppercase key is live
         # or in reclaim; otherwise a matching slug can still be a named claim.
         if is_private_room_code(upper):
@@ -592,17 +609,17 @@ class Relay:
                 prefer_private = private_held or (
                     live is not None and not live.named and not live.reserved
                 )
-            if prefer_private or not is_public_room_name(lower, self.config.reserved_room):
+            if prefer_private or not is_public_room_name(lower, blocked_ref):
                 secret = await self.authorize_reclaim(ws, upper)
                 if secret is None:
                     return
                 room = await self.adopt_room(
                     ws, upper, ip, reserved=False, host_secret=secret
                 )
-            if room is not None:
-                await self.handle_host_frames(room)
-            return
-        if is_public_room_name(lower, self.config.reserved_room):
+                if room is not None:
+                    await self.handle_host_frames(room)
+                return
+        if is_public_room_name(lower, blocked_ref):
             secret = await self.authorize_named_claim(ws, lower)
             if secret is None:
                 return
@@ -617,7 +634,10 @@ class Relay:
     async def authorize_reserved(self, ws: ServerConnection) -> bool:
         expected = self.config.reserved_token
         if not expected:
-            log.warning("reserved room refused because PLAYALONG_DALTON_TOKEN is empty")
+            log.warning(
+                "reserved room refused because PLAY_ALONG_TOKEN is empty "
+                "(set env var or runtime/data/secrets.env)"
+            )
             await ws.close(1011, "reserved room disabled")
             return False
         try:
@@ -750,13 +770,14 @@ class Relay:
         return room
 
     def _allocate_locked(self) -> str:
-        reserved = self.config.reserved_room.lower()
+        reserved = self._reserved_room_lower()
+        blocked_ref = self._blocked_check_room()
         for length in (4, 5):
             for _ in range(32):
                 code = "".join(secrets.choice(ALPHABET) for _ in range(length))
-                if code.lower() == reserved:
+                if reserved and code.lower() == reserved:
                     continue
-                if is_blocked_public_name(code.lower(), self.config.reserved_room):
+                if is_blocked_public_name(code.lower(), blocked_ref):
                     continue
                 if code.lower() in self.rooms:
                     continue
@@ -790,12 +811,12 @@ class Relay:
         if not name or "/" in name or len(name) > 32:
             return None
         lower = name.lower()
-        reserved = self.config.reserved_room.lower()
-        if lower == reserved:
+        reserved = self._reserved_room_lower()
+        if reserved and lower == reserved:
             return reserved
         upper = name.upper()
         private_shape = is_private_room_code(upper)
-        public_shape = is_public_room_name(lower, self.config.reserved_room)
+        public_shape = is_public_room_name(lower, self._blocked_check_room())
         if public_shape and lower in self.rooms:
             return lower
         if private_shape and upper in self.rooms:
@@ -969,9 +990,10 @@ class Relay:
         if not name or "/" in name or len(name) > 32:
             return None
         lower = name.lower()
-        if lower == self.config.reserved_room.lower():
-            return self.config.reserved_room.lower()
-        if is_public_room_name(lower, self.config.reserved_room):
+        reserved = self._reserved_room_lower()
+        if reserved and lower == reserved:
+            return reserved
+        if is_public_room_name(lower, self._blocked_check_room()):
             # Prefer private-code shape when both match so code.lower() joins work
             # offline; live named rooms are resolved via resolve_join_key_locked.
             upper = name.upper()
@@ -1082,7 +1104,7 @@ class Relay:
             if self.rooms.get(room.code) is room:
                 del self.rooms[room.code]
                 # Private + named: reclaim window with host secret.
-                # Reserved dalton uses token auth on every connect (no reclaim).
+                # Reserved room uses token auth on every connect (no reclaim).
                 # Empty timeout frees the name immediately — host must re-claim.
                 if (
                     room.host_secret
@@ -1183,95 +1205,346 @@ async def _safe_close(ws: ServerConnection, code: int, reason: str) -> None:
         pass
 
 
-def config_from_env(argv: Optional[list] = None) -> RelayConfig:
+def parse_env_file(path: Path) -> Dict[str, str]:
+    """Parse a simple KEY=VALUE .env file without mutating os.environ."""
+    result: Dict[str, str] = {}
+    if not path.is_file():
+        return result
+    try:
+        raw_lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return result
+    for line in raw_lines:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if stripped.startswith("export "):
+            stripped = stripped[7:].strip()
+        if "=" not in stripped:
+            continue
+        key, val = stripped.split("=", 1)
+        key = key.strip()
+        val = val.strip()
+        if not key:
+            continue
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+            val = val[1:-1]
+        result[key] = val
+    return result
+
+
+def resolve_secrets_path(
+    explicit: Optional[Union[str, Path]] = None,
+    environ: Optional[Mapping[str, str]] = None,
+) -> Path:
+    """Resolve secrets.env path without hardcoded machine/user paths."""
+    env = os.environ if environ is None else environ
+    if explicit is not None and str(explicit).strip():
+        return Path(str(explicit).strip()).expanduser()
+    env_override = env.get("PLAY_ALONG_SECRETS_FILE", "").strip()
+    if env_override:
+        return Path(env_override).expanduser()
+    if DEFAULT_SECRETS_PATH.is_file():
+        return DEFAULT_SECRETS_PATH
+    cwd_candidate = Path.cwd() / "runtime" / "data" / "secrets.env"
+    if cwd_candidate.is_file():
+        return cwd_candidate
+    return DEFAULT_SECRETS_PATH
+
+
+def _lookup_setting(
+    keys: Sequence[str],
+    environ: Mapping[str, str],
+    secrets_map: Mapping[str, str],
+) -> Optional[str]:
+    for source in (environ, secrets_map):
+        for key in keys:
+            raw = source.get(key)
+            if raw is not None and raw.strip() != "":
+                return raw.strip()
+    return None
+
+
+def _get_str_setting(
+    keys: Sequence[str],
+    environ: Mapping[str, str],
+    secrets_map: Mapping[str, str],
+    default: str,
+) -> str:
+    val = _lookup_setting(keys, environ, secrets_map)
+    return default if val is None else val
+
+
+def _get_int_setting(
+    keys: Sequence[str],
+    environ: Mapping[str, str],
+    secrets_map: Mapping[str, str],
+    default: int,
+) -> int:
+    val = _lookup_setting(keys, environ, secrets_map)
+    return default if val is None else int(val)
+
+
+def _get_float_setting(
+    keys: Sequence[str],
+    environ: Mapping[str, str],
+    secrets_map: Mapping[str, str],
+    default: float,
+) -> float:
+    val = _lookup_setting(keys, environ, secrets_map)
+    return default if val is None else float(val)
+
+
+def config_from_env(
+    argv: Optional[list] = None,
+    *,
+    environ: Optional[Mapping[str, str]] = None,
+    secrets_file: Optional[Union[str, Path]] = None,
+) -> RelayConfig:
+    env = os.environ if environ is None else environ
+    pre_parser = argparse.ArgumentParser(add_help=False)
+    pre_parser.add_argument("--secrets-file", default=None)
+    pre_args, _ = pre_parser.parse_known_args(argv)
+
+    chosen_secrets = (
+        pre_args.secrets_file
+        if pre_args.secrets_file is not None
+        else secrets_file
+    )
+    secrets_path = resolve_secrets_path(chosen_secrets, environ=env)
+    secrets_map = parse_env_file(secrets_path)
+
     parser = argparse.ArgumentParser(description="Play Along room-code relay")
     parser.add_argument(
+        "--secrets-file",
+        default=str(secrets_path),
+        help="Optional .env secrets file (default runtime/data/secrets.env or PLAY_ALONG_SECRETS_FILE)",
+    )
+    parser.add_argument(
         "--host",
-        default=os.environ.get("PLAYALONG_RELAY_HOST", "127.0.0.1"),
-        help="Bind address (default 127.0.0.1 or PLAYALONG_RELAY_HOST)",
+        default=_get_str_setting(
+            ("PLAY_ALONG_HOST", "PLAYALONG_RELAY_HOST"), env, secrets_map, DEFAULT_HOST
+        ),
+        help=f"Bind address (default {DEFAULT_HOST}; PLAY_ALONG_HOST / PLAYALONG_RELAY_HOST)",
     )
     parser.add_argument(
         "--port",
         type=int,
-        default=int(os.environ.get("PLAYALONG_RELAY_PORT", "8765")),
-        help="Bind port (default 8765 or PLAYALONG_RELAY_PORT)",
+        default=_get_int_setting(
+            ("PLAY_ALONG_PORT", "PLAYALONG_RELAY_PORT"), env, secrets_map, DEFAULT_PORT
+        ),
+        help=f"Bind port (default {DEFAULT_PORT}; PLAY_ALONG_PORT / PLAYALONG_RELAY_PORT)",
     )
     parser.add_argument(
         "--reserved-room",
-        default=os.environ.get("PLAYALONG_RESERVED_ROOM", "dalton"),
-        help="Stable public room name (default dalton)",
+        default=_get_str_setting(
+            ("PLAY_ALONG_RESERVED_ROOM", "PLAYALONG_RESERVED_ROOM"),
+            env,
+            secrets_map,
+            DEFAULT_RESERVED_ROOM,
+        ),
+        help=f"Stable reserved public room name (default {DEFAULT_RESERVED_ROOM}; PLAY_ALONG_RESERVED_ROOM)",
     )
     parser.add_argument(
         "--token",
-        default=os.environ.get("PLAYALONG_DALTON_TOKEN", ""),
-        help="Secret required to claim the reserved room (or PLAYALONG_DALTON_TOKEN)",
+        default=_get_str_setting(
+            ("PLAY_ALONG_TOKEN", "PLAYALONG_HOST_TOKEN", "PLAYALONG_TOKEN"),
+            env,
+            secrets_map,
+            "",
+        ),
+        help="Secret required to claim the reserved room (PLAY_ALONG_TOKEN or secrets.env)",
     )
     parser.add_argument(
         "--max-players",
         type=int,
-        default=int(os.environ.get("PLAYALONG_MAX_PLAYERS", "80")),
+        default=_get_int_setting(
+            ("PLAY_ALONG_MAX_PLAYERS", "PLAYALONG_MAX_PLAYERS"), env, secrets_map, 80
+        ),
     )
     parser.add_argument(
         "--max-message-bytes",
         type=int,
-        default=int(os.environ.get("PLAYALONG_MAX_MESSAGE_BYTES", str(8 * 1024 * 1024))),
+        default=_get_int_setting(
+            ("PLAY_ALONG_MAX_MESSAGE_BYTES", "PLAYALONG_MAX_MESSAGE_BYTES"),
+            env,
+            secrets_map,
+            8 * 1024 * 1024,
+        ),
         help="Max incoming frame on the host link (world-state envelopes)",
     )
     parser.add_argument(
         "--max-player-bytes",
         type=int,
-        default=int(os.environ.get("PLAYALONG_MAX_PLAYER_BYTES", "4096")),
+        default=_get_int_setting(
+            ("PLAY_ALONG_MAX_PLAYER_BYTES", "PLAYALONG_MAX_PLAYER_BYTES"),
+            env,
+            secrets_map,
+            4096,
+        ),
         help="Max incoming player frame (Play Along packet limit)",
     )
     parser.add_argument(
         "--player-msg-rate",
         type=int,
-        default=int(os.environ.get("PLAYALONG_PLAYER_MSG_RATE", "30")),
+        default=_get_int_setting(
+            ("PLAY_ALONG_PLAYER_MSG_RATE", "PLAYALONG_PLAYER_MSG_RATE"),
+            env,
+            secrets_map,
+            30,
+        ),
         help="Player frames forwarded per second before extras are dropped",
     )
     parser.add_argument(
         "--ping-interval",
         type=float,
-        default=float(os.environ.get("PLAYALONG_PING_INTERVAL", "20")),
+        default=_get_float_setting(
+            ("PLAY_ALONG_PING_INTERVAL", "PLAYALONG_PING_INTERVAL"),
+            env,
+            secrets_map,
+            20.0,
+        ),
     )
     parser.add_argument(
         "--ping-timeout",
         type=float,
-        default=float(os.environ.get("PLAYALONG_PING_TIMEOUT", "20")),
+        default=_get_float_setting(
+            ("PLAY_ALONG_PING_TIMEOUT", "PLAYALONG_PING_TIMEOUT"),
+            env,
+            secrets_map,
+            20.0,
+        ),
+    )
+    parser.add_argument(
+        "--reclaim-grace",
+        type=float,
+        default=_get_float_setting(
+            ("PLAY_ALONG_RECLAIM_GRACE", "PLAYALONG_RECLAIM_GRACE"),
+            env,
+            secrets_map,
+            120.0,
+        ),
+        help="Seconds a private/named room secret remains reserved after host disconnect",
     )
     parser.add_argument(
         "--empty-grace",
         type=float,
-        default=float(os.environ.get("PLAYALONG_EMPTY_GRACE", "30")),
-        help="Close a non-dalton room this many seconds after its host drops and no joiners remain",
+        default=_get_float_setting(
+            ("PLAY_ALONG_EMPTY_GRACE", "PLAYALONG_EMPTY_GRACE"),
+            env,
+            secrets_map,
+            30.0,
+        ),
+        help="Close a non-reserved room this many seconds after its host drops and no joiners remain",
     )
     parser.add_argument(
         "--rate-limit",
         type=int,
-        default=int(os.environ.get("PLAYALONG_RATE_LIMIT", "40")),
+        default=_get_int_setting(
+            ("PLAY_ALONG_RATE_LIMIT", "PLAYALONG_RATE_LIMIT"),
+            env,
+            secrets_map,
+            40,
+        ),
         help="New websocket connections allowed per IP per window",
     )
     parser.add_argument(
         "--rate-window",
         type=float,
-        default=float(os.environ.get("PLAYALONG_RATE_WINDOW", "30")),
+        default=_get_float_setting(
+            ("PLAY_ALONG_RATE_WINDOW", "PLAYALONG_RATE_WINDOW"),
+            env,
+            secrets_map,
+            30.0,
+        ),
+    )
+    parser.add_argument(
+        "--auth-timeout",
+        type=float,
+        default=_get_float_setting(
+            ("PLAY_ALONG_AUTH_TIMEOUT", "PLAYALONG_AUTH_TIMEOUT"),
+            env,
+            secrets_map,
+            5.0,
+        ),
+    )
+    parser.add_argument(
+        "--rooms-cache-seconds",
+        type=float,
+        default=_get_float_setting(
+            ("PLAY_ALONG_ROOMS_CACHE_SECONDS",),
+            env,
+            secrets_map,
+            ROOMS_CACHE_SECONDS,
+        ),
+    )
+    parser.add_argument(
+        "--rooms-http-rate-limit",
+        type=int,
+        default=_get_int_setting(
+            ("PLAY_ALONG_ROOMS_HTTP_RATE_LIMIT",),
+            env,
+            secrets_map,
+            ROOMS_HTTP_RATE_LIMIT,
+        ),
+    )
+    parser.add_argument(
+        "--rooms-http-rate-window",
+        type=float,
+        default=_get_float_setting(
+            ("PLAY_ALONG_ROOMS_HTTP_RATE_WINDOW",),
+            env,
+            secrets_map,
+            ROOMS_HTTP_RATE_WINDOW,
+        ),
+    )
+    parser.add_argument(
+        "--meta-min-interval",
+        type=float,
+        default=_get_float_setting(
+            ("PLAY_ALONG_META_MIN_INTERVAL",),
+            env,
+            secrets_map,
+            META_MIN_INTERVAL,
+        ),
+    )
+    parser.add_argument(
+        "--meta-max-bytes",
+        type=int,
+        default=_get_int_setting(
+            ("PLAY_ALONG_META_MAX_BYTES",),
+            env,
+            secrets_map,
+            META_MAX_BYTES,
+        ),
     )
     args = parser.parse_args(argv)
+    if args.port < 0 or args.port > 65535:
+        raise ValueError(f"port out of range: {args.port}")
+    max_msg_bytes = max(4096, args.max_message_bytes)
+    player_rate = max(1, args.player_msg_rate)
     return RelayConfig(
-        host=args.host,
+        host=args.host.strip() or DEFAULT_HOST,
         port=args.port,
-        reserved_room=args.reserved_room.strip() or "dalton",
-        reserved_token=args.token,
+        reserved_room=args.reserved_room.strip().lower() or DEFAULT_RESERVED_ROOM,
+        reserved_token=args.token.strip(),
         max_players=max(1, args.max_players),
-        max_message_bytes=max(4096, args.max_message_bytes),
-        max_player_message_bytes=max(256, min(args.max_player_bytes, args.max_message_bytes)),
-        player_msg_rate=max(1, args.player_msg_rate),
-        player_msg_burst=max(max(1, args.player_msg_rate), max(1, args.player_msg_rate) * 2),
+        max_message_bytes=max_msg_bytes,
+        max_player_message_bytes=max(256, min(args.max_player_bytes, max_msg_bytes)),
+        player_msg_rate=player_rate,
+        player_msg_burst=max(player_rate, player_rate * 2),
         ping_interval=args.ping_interval,
         ping_timeout=args.ping_timeout,
+        reclaim_grace=max(0.0, args.reclaim_grace),
         empty_grace=max(0.0, args.empty_grace),
         rate_limit=max(1, args.rate_limit),
         rate_window=max(1.0, args.rate_window),
+        auth_timeout=max(0.1, args.auth_timeout),
+        rooms_cache_seconds=max(0.0, args.rooms_cache_seconds),
+        rooms_http_rate_limit=max(1, args.rooms_http_rate_limit),
+        rooms_http_rate_window=max(1.0, args.rooms_http_rate_window),
+        meta_min_interval=max(0.0, args.meta_min_interval),
+        meta_max_bytes=max(64, args.meta_max_bytes),
     )
 
 

@@ -181,7 +181,7 @@ public class TitleScene extends PixelScene {
 		btnPlay.icon(Icons.get(Icons.ENTER));
 		add(btnPlay);
 
-		btnSupport = new SupportButton(GREY_TR, "DaltonGoesFast");
+		btnSupport = new SupportButton(GREY_TR, "Play Along");
 		add(btnSupport);
 		PlayAlongService.pollLiveStatus(true);
 		PlayAlongService.consumePendingTitleJoin();
@@ -532,7 +532,7 @@ public class TitleScene extends PixelScene {
 
 			if (isLive != liveShown) {
 				liveShown = isLive;
-				text(isLive ? "DaltonGoesFast [LIVE]" : "DaltonGoesFast");
+				text(isLive ? "Play Along [LIVE]" : "Play Along");
 				if (!isLive) {
 					bg.resetColor();
 					textColor(Window.TITLE_COLOR);
@@ -563,7 +563,7 @@ public class TitleScene extends PixelScene {
 
 		@Override
 		protected boolean onLongClick() {
-			ShatteredPixelDungeon.platform.openURI("https://www.youtube.com/@DaltonGoesFast");
+			ShatteredPixelDungeon.scene().addToFront(new com.shatteredpixel.shatteredpixeldungeon.playalong.WndPlayAlongLobby());
 			return true;
 		}
 	}

@@ -25,7 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.Sess
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 
 /**
- * Modal shown when Dalton switches saves / starts a new Play Along session.
+ * Modal shown when the host switches saves / starts a new Play Along session.
  * Decline disconnects so players do not splinter onto a stale race.
  */
 public class WndPlayAlongSessionSwitch extends WndOptions {

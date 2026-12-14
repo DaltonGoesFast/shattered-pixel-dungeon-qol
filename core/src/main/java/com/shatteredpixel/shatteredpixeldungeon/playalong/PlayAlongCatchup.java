@@ -104,11 +104,11 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Play Along catch-up: a new racer who drops in after Dalton has killed a region boss
+ * Play Along catch-up: a new racer who drops in after the host has killed a region boss
  * starts on the first floor of that region with a scrambled copy of the host's kit,
  * and cannot go back up. The kit keeps host upgrades and stack sizes, rerolls types,
  * and includes the containers a normal run would already own by the host's depth.
- * If Dalton is already climbing out with the Amulet, the drop-in starts on his floor
+ * If the host is already climbing out with the Amulet, the drop-in starts on their floor
  * in that same ascent instead of a fresh descending run. The upstairs seal stays.
  */
 public final class PlayAlongCatchup {
@@ -1227,36 +1227,9 @@ public final class PlayAlongCatchup {
 		synchronized (PlayAlongCatchup.class) {
 			if (configReady) return;
 			configReady = true;
-			File file = findConfigFile();
-			if (file == null) {
-				config = Config.defaults();
-				return;
-			}
-			try {
-				String text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
-				com.google.gson.JsonObject root = com.google.gson.JsonParser.parseString(text).getAsJsonObject();
-				if (root.has("play_along_catchup") && root.get("play_along_catchup").isJsonObject()) {
-					config = Config.parse(root.get("play_along_catchup").toString());
-				} else {
-					config = Config.defaults();
-				}
-			} catch (Throwable t) {
-				System.out.println("[PlayAlongCatchup] bad points config, using defaults: " + t);
-				config = Config.defaults();
-			}
+			// In 2.0, Stream Hub pushes live catch-up config over Game WS (:5001).
+			config = Config.defaults();
 		}
-	}
-
-	private static File findConfigFile() {
-		File cursor = new File(System.getProperty("user.dir", "."));
-		for (int i = 0; i < 4 && cursor != null; i++) {
-			File nested = new File(cursor, "Lastest UI/points_config.json");
-			if (nested.isFile()) return nested;
-			File flat = new File(cursor, "points_config.json");
-			if (flat.isFile()) return flat;
-			cursor = cursor.getParentFile();
-		}
-		return null;
 	}
 
 	private static final class Offer {

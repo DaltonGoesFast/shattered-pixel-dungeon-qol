@@ -28,7 +28,6 @@ const _LIVE_FILL_CHROMA_DEBUG := Color(1.0, 8.0 / 255.0, 147.0 / 255.0, 1.0)
 @onready var _earnings_layer: CanvasLayer = $CanvasLayerEarnings
 @onready var _id_overlay: Control = $CanvasLayerID/IdentificationOverlay
 
-var _obs: Node
 var _debug_chroma_layout: bool = false
 var _scene_kind: StringName = CompanionConfig.SCENE_UNKNOWN
 var _obs_scene_known: bool = false
@@ -48,14 +47,11 @@ func _ready() -> void:
 	CompanionConfig.settings_loaded.connect(_on_settings_changed)
 	CompanionConfig.settings_saved.connect(_on_settings_changed)
 	CompanionConfig.preview_visibility_changed.connect(_on_settings_changed)
-	_obs = get_node_or_null("/root/ObsWebSocketClient")
-	if _obs:
-		if _obs.has_signal("program_scene_kind_changed"):
-			_obs.program_scene_kind_changed.connect(_on_obs_scene_kind)
-		else:
-			_obs.pause_scene_active_changed.connect(_on_obs_pause_scene_active)
-		_obs.disconnected_from_obs.connect(_on_obs_disconnected)
-		_obs.call_deferred("refresh_program_scene")
+	if HubClient != null:
+		HubClient.obs_scene_changed.connect(_on_hub_obs_scene_changed)
+		HubClient.disconnected_from_hub.connect(_on_obs_disconnected)
+		_obs_scene_known = HubClient.obs_scene_known
+		_scene_kind = HubClient.obs_scene_kind
 	call_deferred("_apply_obs_visibility")
 
 
@@ -97,15 +93,13 @@ func _sync_live_chroma_overlay() -> void:
 		_chroma_overlay.visible = false
 
 
-func _on_obs_scene_kind(kind: StringName) -> void:
-	_obs_scene_known = true
-	_scene_kind = kind
-	_apply_obs_visibility()
-
-
-func _on_obs_pause_scene_active(is_pause: bool) -> void:
-	_obs_scene_known = true
-	_scene_kind = CompanionConfig.SCENE_PAUSE if is_pause else CompanionConfig.SCENE_MAIN
+func _on_hub_obs_scene_changed(_scene_name: String, kind: StringName, obs_connected: bool) -> void:
+	if obs_connected and kind != CompanionConfig.SCENE_UNKNOWN:
+		_obs_scene_known = true
+		_scene_kind = kind
+	else:
+		_obs_scene_known = false
+		_scene_kind = CompanionConfig.SCENE_UNKNOWN
 	_apply_obs_visibility()
 
 

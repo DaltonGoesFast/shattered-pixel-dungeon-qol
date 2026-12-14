@@ -1,0 +1,4 @@
+{
+  "rate_control": "CQP",
+  "keyint_sec": 2
+}

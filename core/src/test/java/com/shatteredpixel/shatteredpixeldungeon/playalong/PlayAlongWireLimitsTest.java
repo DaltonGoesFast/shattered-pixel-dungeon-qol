@@ -43,7 +43,7 @@ public class PlayAlongWireLimitsTest {
 		WireMessage world = new WireMessage();
 		world.type = "world_state";
 		world.sessionId = "session-under-raid";
-		world.hostGhost = ghost("host", "Dalton", true);
+		world.hostGhost = ghost("host", "HostPlayer", true);
 		List<GhostState> ghosts = new ArrayList<>();
 		for (int i = 0; i < 100; i++) {
 			ghosts.add(ghost("user-" + i, "Adventurer_" + i, false));

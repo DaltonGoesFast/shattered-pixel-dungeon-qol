@@ -51,7 +51,7 @@ import java.util.Map;
 
 /**
  * Opt-in Play Along PvP: kill charges spent from the in-game deck hit every other racer.
- * Only for rooms hosted outside DaltonGoesFast.
+ * Only for community rooms outside the reserved stream room.
  */
 public final class ShatterCommands {
 
@@ -173,7 +173,7 @@ public final class ShatterCommands {
 		roomEnabled = enabled;
 	}
 
-	/** Apply a remote session flag (clients). Dalton sessions force false. */
+	/** Apply a remote session flag (clients). Reserved stream sessions force false. */
 	public static void syncRoomEnabledFromSession(boolean enabled) {
 		if (PlayAlongService.streamFeaturesVisible()) {
 			roomEnabled = false;
@@ -184,7 +184,7 @@ public final class ShatterCommands {
 
 	/**
 	 * Shatter follows the room being played. {@link PlayAlongService#streamFeaturesVisible()}
-	 * is that check. The local Dalton relay can stay up while this player is a guest
+	 * is that check. A local stream relay can stay up while this player is a guest
 	 * in someone else's lobby, and must not block earning or casts.
 	 */
 	public static boolean isActiveHere() {
@@ -328,7 +328,7 @@ public final class ShatterCommands {
 	public static String cast(String cmd) {
 		if (cmd == null || !COSTS.containsKey(cmd)) return "Unknown command";
 		if (PlayAlongService.streamFeaturesVisible()) {
-			return "Shatter is off on DaltonGoesFast";
+			return "Shatter is off in stream rooms";
 		}
 		if (!roomEnabled) return "Shatter Commands are off";
 		if (!PlayAlongService.isActive()) return "Not in a Play Along room";

@@ -15,7 +15,10 @@ package com.shatteredpixel.shatteredpixeldungeon.desktop;
 
 import com.badlogic.gdx.Gdx;
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GameStateSnapshot;
@@ -29,6 +32,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * WebSocket server for streaming game state to OBS, Streamer.bot, and custom clients.
@@ -161,88 +166,212 @@ public class StreamingServer extends WebSocketServer {
 	@Override
 	public void onClose(org.java_websocket.WebSocket conn, int code, String reason, boolean remote) {}
 
+	private static String optString(JsonObject obj, String key) {
+		if (obj == null || key == null || !obj.has(key)) return null;
+		JsonElement el = obj.get(key);
+		if (el == null || el.isJsonNull() || !el.isJsonPrimitive()) return null;
+		return el.getAsString();
+	}
+
+	private static int optInt(JsonObject obj, String key, int def) {
+		if (obj == null || key == null || !obj.has(key)) return def;
+		JsonElement el = obj.get(key);
+		if (el == null || el.isJsonNull()) return def;
+		try {
+			return el.getAsInt();
+		} catch (Exception ignored) {
+			return def;
+		}
+	}
+
+	private static float optFloat(JsonObject obj, String key, float def) {
+		if (obj == null || key == null || !obj.has(key)) return def;
+		JsonElement el = obj.get(key);
+		if (el == null || el.isJsonNull()) return def;
+		try {
+			return el.getAsFloat();
+		} catch (Exception ignored) {
+			return def;
+		}
+	}
+
+	private static boolean optBoolean(JsonObject obj, String key, boolean def) {
+		if (obj == null || key == null || !obj.has(key)) return def;
+		JsonElement el = obj.get(key);
+		if (el == null || el.isJsonNull()) return def;
+		try {
+			return el.getAsBoolean();
+		} catch (Exception ignored) {
+			return def;
+		}
+	}
+
+	private void postGameRunnable(Runnable task) {
+		if (Gdx.app != null) {
+			Gdx.app.postRunnable(task);
+		} else {
+			task.run();
+		}
+	}
+
+	private void sendResult(String resultType, String requestId, boolean success,
+	                        String error, String chatter, Consumer<JsonObject> detailFiller) {
+		JsonObject resp = new JsonObject();
+		resp.addProperty("type", resultType);
+		if (requestId != null && !requestId.isEmpty()) {
+			resp.addProperty("request_id", requestId);
+		}
+		resp.addProperty("success", success);
+		if (success) {
+			if (detailFiller != null) {
+				detailFiller.accept(resp);
+			}
+		} else {
+			resp.addProperty("error", (error != null && !error.isEmpty()) ? error : "Unknown error");
+		}
+		addChatter(resp, chatter);
+		broadcast(resp.toString());
+	}
+
+	private void runErrPrefixedCommand(String cmd, String resultType, String detailKey,
+	                                   String requestId, String usernameFinal, Supplier<String> action) {
+		postGameRunnable(() -> {
+			StreamingCommandHandler.clearLastRoll();
+			long rngSeed = Random.Long();
+			String result;
+			Random.pushGenerator(rngSeed);
+			try {
+				result = action.get();
+			} catch (Throwable t) {
+				String msg = t.getMessage();
+				result = "ERR:" + ((msg != null && !msg.isEmpty()) ? msg : "Unknown error");
+			} finally {
+				Random.popGenerator();
+			}
+			boolean ok = (result != null && !result.startsWith("ERR:"));
+			if (ok) {
+				broadcastChatMirror(cmd, usernameFinal, null, 0, null, -1, rngSeed);
+			}
+			String detail = ok ? result : null;
+			String err = (result != null && result.startsWith("ERR:"))
+					? result.substring(4)
+					: (ok ? null : "Unknown error");
+			sendResult(resultType, requestId, ok, err, usernameFinal, resp -> {
+				if (detailKey != null && detail != null) {
+					resp.addProperty(detailKey, detail);
+				}
+			});
+		});
+	}
+
+	private void runStreamerDebugCommand(String requestId, String usernameFinal, Supplier<String> action) {
+		postGameRunnable(() -> {
+			String result;
+			try {
+				result = action.get();
+			} catch (Throwable t) {
+				String msg = t.getMessage();
+				result = "ERR:" + ((msg != null && !msg.isEmpty()) ? msg : "Unknown error");
+			}
+			boolean ok = (result != null && !result.startsWith("ERR:"));
+			String detail = ok ? result : null;
+			String err = (result != null && result.startsWith("ERR:"))
+					? result.substring(4)
+					: (ok ? null : "Unknown error");
+			sendResult("streamer_debug_result", requestId, ok, err, usernameFinal, resp -> {
+				if (detail != null) {
+					resp.addProperty("detail", detail);
+				}
+			});
+		});
+	}
+
 	@Override
 	public void onMessage(org.java_websocket.WebSocket conn, String message) {
+		handleCommandMessage(message);
+	}
+
+	void handleCommandMessage(String message) {
 		try {
-			JsonObject obj = new Gson().fromJson(message, JsonObject.class);
+			JsonObject obj = JsonParser.parseString(message).getAsJsonObject();
 			if (obj == null) return;
-			String cmd = obj.has("command") ? obj.get("command").getAsString() : null;
-			String requestId = obj.has("request_id") ? obj.get("request_id").getAsString() : null;
-			String username = obj.has("username") ? obj.get("username").getAsString() : null;
+			String cmd = optString(obj, "command");
+			String requestId = optString(obj, "request_id");
+			String username = optString(obj, "username");
 			String usernameFinal = (username != null && !username.isEmpty()) ? username.trim() : null;
 
 			if ("ping".equals(cmd)) {
-				if (requestId != null && !requestId.isEmpty()) {
-					JsonObject resp = new JsonObject();
-					resp.addProperty("type", "ping_result");
-					resp.addProperty("request_id", requestId);
-					resp.addProperty("success", true);
-					String ver = Game.version != null ? Game.version : "unknown";
-					resp.addProperty("version", ver.contains("-QoL") ? ver : "QoL-" + ver);
-					addChatter(resp, usernameFinal);
-					broadcast(resp.toString());
-				}
+				String ver = Game.version != null ? Game.version : "unknown";
+				String fullVer = ver.contains("-QoL") ? ver : "QoL-" + ver;
+				sendResult("ping_result", requestId, true, null, usernameFinal,
+						resp -> resp.addProperty("version", fullVer));
 			} else if ("play_along_catchup_config".equals(cmd)) {
-				final String raw = obj.has("play_along_catchup") ? obj.get("play_along_catchup").toString() : "";
-				Gdx.app.postRunnable(() -> {
+				if (!obj.has("play_along_catchup") || !obj.get("play_along_catchup").isJsonObject()) {
+					sendResult("catchup_result", requestId, false, "Missing play_along_catchup object", null, null);
+					return;
+				}
+				final String raw = obj.get("play_along_catchup").toString();
+				postGameRunnable(() -> {
 					String err = null;
 					try {
 						com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongCatchup.applyConfigJson(raw);
 					} catch (Throwable t) {
 						err = (t.getMessage() != null) ? t.getMessage() : "Invalid play_along_catchup";
 					}
-					JsonObject resp = new JsonObject();
-					resp.addProperty("type", "catchup_result");
-					if (requestId != null && !requestId.isEmpty()) resp.addProperty("request_id", requestId);
-					resp.addProperty("success", err == null);
-					if (err != null) resp.addProperty("error", err);
-					else resp.addProperty("message", "catch-up config live");
-					broadcast(resp.toString());
+					sendResult("catchup_result", requestId, err == null, err, null,
+							resp -> resp.addProperty("message", "catch-up config live"));
 				});
 			} else if ("catchup_describe".equals(cmd)) {
-				Gdx.app.postRunnable(() -> {
-					String text = com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongCatchup.describeForCommand();
-					JsonObject resp = new JsonObject();
-					resp.addProperty("type", "catchup_result");
-					if (requestId != null && !requestId.isEmpty()) resp.addProperty("request_id", requestId);
-					resp.addProperty("success", true);
-					resp.addProperty("message", text);
-					broadcast(resp.toString());
+				postGameRunnable(() -> {
+					try {
+						String text = com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongCatchup.describeForCommand();
+						sendResult("catchup_result", requestId, true, null, null,
+								resp -> resp.addProperty("message", text != null ? text : ""));
+					} catch (Throwable t) {
+						String err = (t.getMessage() != null) ? t.getMessage() : "Failed to describe catch-up";
+						sendResult("catchup_result", requestId, false, err, null, null);
+					}
 				});
 			} else if ("catchup_catalog".equals(cmd)) {
-				Gdx.app.postRunnable(() -> {
-					java.util.List<String> names = com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongCatchupItems.knownNames();
-					JsonObject resp = new JsonObject();
-					resp.addProperty("type", "catchup_catalog_result");
-					if (requestId != null && !requestId.isEmpty()) resp.addProperty("request_id", requestId);
-					resp.addProperty("success", true);
-					com.google.gson.JsonArray arr = new com.google.gson.JsonArray();
-					for (String name : names) arr.add(name);
-					resp.add("names", arr);
-					broadcast(resp.toString());
+				postGameRunnable(() -> {
+					try {
+						List<String> names = com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongCatchupItems.knownNames();
+						JsonArray arr = new JsonArray();
+						if (names != null) {
+							for (String name : names) arr.add(name);
+						}
+						sendResult("catchup_catalog_result", requestId, true, null, null,
+								resp -> resp.add("names", arr));
+					} catch (Throwable t) {
+						String err = (t.getMessage() != null) ? t.getMessage() : "Failed to load catch-up catalog";
+						sendResult("catchup_catalog_result", requestId, false, err, null, null);
+					}
 				});
 			} else if ("catchup_validate".equals(cmd)) {
-				final String items = obj.has("items") ? obj.get("items").getAsString() : "";
-				final boolean allowArtifacts = obj.has("allow_artifacts") && obj.get("allow_artifacts").getAsBoolean();
-				Gdx.app.postRunnable(() -> {
-					java.util.List<com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongCatchupItems.Parsed> parsed =
-							com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongCatchupItems.parse(items, allowArtifacts);
-					com.google.gson.JsonArray unknown = new com.google.gson.JsonArray();
-					com.google.gson.JsonArray capped = new com.google.gson.JsonArray();
-					for (com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongCatchupItems.Parsed p : parsed) {
-						if (p.skipped && "unknown item".equals(p.reason)) unknown.add(p.token);
-						else if ("capped".equals(p.reason)) capped.add(p.token);
+				String itemsRaw = optString(obj, "items");
+				final String items = itemsRaw != null ? itemsRaw : "";
+				final boolean allowArtifacts = optBoolean(obj, "allow_artifacts", false);
+				postGameRunnable(() -> {
+					try {
+						List<com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongCatchupItems.Parsed> parsed =
+								com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongCatchupItems.parse(items, allowArtifacts);
+						JsonArray unknown = new JsonArray();
+						JsonArray capped = new JsonArray();
+						for (com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongCatchupItems.Parsed p : parsed) {
+							if (p.skipped && "unknown item".equals(p.reason)) unknown.add(p.token);
+							else if ("capped".equals(p.reason)) capped.add(p.token);
+						}
+						sendResult("catchup_validate_result", requestId, true, null, null, resp -> {
+							resp.add("unknown", unknown);
+							resp.add("capped", capped);
+						});
+					} catch (Throwable t) {
+						String err = (t.getMessage() != null) ? t.getMessage() : "Failed to validate catch-up items";
+						sendResult("catchup_validate_result", requestId, false, err, null, null);
 					}
-					JsonObject resp = new JsonObject();
-					resp.addProperty("type", "catchup_validate_result");
-					if (requestId != null && !requestId.isEmpty()) resp.addProperty("request_id", requestId);
-					resp.addProperty("success", true);
-					resp.add("unknown", unknown);
-					resp.add("capped", capped);
-					broadcast(resp.toString());
 				});
 			} else if ("spawn_scale_config".equals(cmd)) {
-				Gdx.app.postRunnable(() -> {
+				postGameRunnable(() -> {
 					String err = null;
 					try {
 						err = StreamingCommandHandler.handleSpawnScaleConfig(obj);
@@ -256,20 +385,16 @@ public class StreamingServer extends WebSocketServer {
 						p.bundleJson = obj.toString();
 						PlayAlongService.broadcastHostChatCommand(p);
 					}
-					JsonObject resp = new JsonObject();
-					resp.addProperty("type", "spawn_scale_config_result");
-					if (requestId != null && !requestId.isEmpty()) {
-						resp.addProperty("request_id", requestId);
-					}
-					resp.addProperty("success", ok);
-					if (err != null) resp.addProperty("error", err);
-					broadcast(resp.toString());
+					sendResult("spawn_scale_config_result", requestId, ok, err, null, null);
 				});
 			} else if ("spawn".equals(cmd)) {
-				String monster = obj.has("monster") ? obj.get("monster").getAsString() : null;
-				if (monster == null || monster.isEmpty()) return;
-				String monsterFinal = monster.trim().toLowerCase();
-				Gdx.app.postRunnable(() -> {
+				String monster = optString(obj, "monster");
+				String monsterFinal = monster != null ? monster.trim().toLowerCase() : "";
+				if (monsterFinal.isEmpty()) {
+					sendResult("spawn_result", requestId, false, "Missing monster", usernameFinal, null);
+					return;
+				}
+				postGameRunnable(() -> {
 					StreamingCommandHandler.clearLastRoll();
 					long rngSeed = Random.Long();
 					String err = null;
@@ -285,22 +410,17 @@ public class StreamingServer extends WebSocketServer {
 					if (ok) {
 						broadcastChatMirror("spawn", usernameFinal, monsterFinal, 0, null, -1, rngSeed);
 					}
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "spawn_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (err != null) resp.addProperty("error", err);
-						if (ok) resp.addProperty("monster", monsterFinal);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
+					sendResult("spawn_result", requestId, ok, err, usernameFinal,
+							resp -> resp.addProperty("monster", monsterFinal));
 				});
 			} else if ("champion".equals(cmd)) {
-				String monster = obj.has("monster") ? obj.get("monster").getAsString() : null;
-				if (monster == null || monster.isEmpty()) return;
-				String monsterFinal = monster.trim().toLowerCase();
-				Gdx.app.postRunnable(() -> {
+				String monster = optString(obj, "monster");
+				String monsterFinal = monster != null ? monster.trim().toLowerCase() : "";
+				if (monsterFinal.isEmpty()) {
+					sendResult("champion_result", requestId, false, "Missing monster", usernameFinal, null);
+					return;
+				}
+				postGameRunnable(() -> {
 					StreamingCommandHandler.clearLastRoll();
 					long rngSeed = Random.Long();
 					String err = null;
@@ -316,21 +436,21 @@ public class StreamingServer extends WebSocketServer {
 					if (ok) {
 						broadcastChatMirror("champion", usernameFinal, monsterFinal, 0, null, -1, rngSeed);
 					}
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "champion_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (err != null) resp.addProperty("error", err);
-						if (ok) resp.addProperty("monster", monsterFinal);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
+					sendResult("champion_result", requestId, ok, err, usernameFinal,
+							resp -> resp.addProperty("monster", monsterFinal));
 				});
 			} else if ("gold".equals(cmd)) {
-				int amount = obj.has("amount") ? obj.get("amount").getAsInt() : 5;
+				int amount = 5;
+				if (obj.has("amount") && !obj.get("amount").isJsonNull()) {
+					try {
+						amount = obj.get("amount").getAsInt();
+					} catch (Exception e) {
+						sendResult("gold_result", requestId, false, "Invalid amount", usernameFinal, null);
+						return;
+					}
+				}
 				final int amountFinal = amount;
-				Gdx.app.postRunnable(() -> {
+				postGameRunnable(() -> {
 					StreamingCommandHandler.clearLastRoll();
 					long rngSeed = Random.Long();
 					String err = null;
@@ -350,68 +470,32 @@ public class StreamingServer extends WebSocketServer {
 					if (ok) {
 						broadcastChatMirror("gold", usernameFinal, null, amountFinal, null, -1, rngSeed);
 					}
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "gold_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
+					sendResult("gold_result", requestId, ok, err, usernameFinal, null);
 				});
 			} else if ("gas".equals(cmd)) {
-				Gdx.app.postRunnable(() -> {
-					StreamingCommandHandler.clearLastRoll();
-					long rngSeed = Random.Long();
-					String result;
-					Random.pushGenerator(rngSeed);
-					try {
-						result = StreamingCommandHandler.handleSpawnGas(usernameFinal);
-					} finally {
-						Random.popGenerator();
-					}
-					boolean ok = (result != null && !result.startsWith("ERR:"));
-					if (ok) {
-						broadcastChatMirror("gas", usernameFinal, null, 0, null, -1, rngSeed);
-					}
-					String gasName = ok ? result : null;
-					String err = (result != null && result.startsWith("ERR:")) ? result.substring(4) : null;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "gas_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (gasName != null) resp.addProperty("gas_name", gasName);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
-				});
+				runErrPrefixedCommand("gas", "gas_result", "gas_name", requestId, usernameFinal,
+						() -> StreamingCommandHandler.handleSpawnGas(usernameFinal));
 			} else if ("curse".equals(cmd)) {
-				String slot = obj.has("slot") ? obj.get("slot").getAsString() : null;
+				String slot = optString(obj, "slot");
 				String slotFinal = (slot != null) ? slot.trim().toLowerCase() : "";
-				int classKitDuration = 100;
-				if (obj.has("class_kit_curse_duration_turns")) {
-					try {
-						classKitDuration = obj.get("class_kit_curse_duration_turns").getAsInt();
-					} catch (Exception ignored) {}
-				}
-				final int classKitDurationFinal = classKitDuration;
-				Gdx.app.postRunnable(() -> {
+				final int classKitDurationFinal = optInt(obj, "class_kit_curse_duration_turns", 100);
+				postGameRunnable(() -> {
 					StreamingCommandHandler.clearLastRoll();
 					long rngSeed = Random.Long();
 					boolean wasRandom = slotFinal.isEmpty();
-					StreamingCommandHandler.CurseStreamResult result;
+					StreamingCommandHandler.CurseStreamResult result = null;
+					String unexpectedErr = null;
 					Random.pushGenerator(rngSeed);
 					try {
 						result = wasRandom
 								? StreamingCommandHandler.curseEquippedRandom(usernameFinal, classKitDurationFinal)
 								: StreamingCommandHandler.curseEquipped(slotFinal, usernameFinal, classKitDurationFinal);
+					} catch (Throwable t) {
+						unexpectedErr = (t.getMessage() != null) ? t.getMessage() : "Unknown error";
 					} finally {
 						Random.popGenerator();
 					}
-					boolean ok = (result.errorMessage == null);
+					boolean ok = (unexpectedErr == null && result != null && result.errorMessage == null);
 					if (ok) {
 						PlayAlongProtocol.ChatCommandPayload p = new PlayAlongProtocol.ChatCommandPayload();
 						p.command = "curse";
@@ -422,717 +506,173 @@ public class StreamingServer extends WebSocketServer {
 						p.rngSeed = rngSeed;
 						PlayAlongService.broadcastHostChatCommand(p);
 					}
-					String itemName = ok ? result.itemName : null;
-					String err = result.errorMessage;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "curse_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (itemName != null) resp.addProperty("item_name", itemName);
-						if (ok && result.temporary) {
-							resp.addProperty("temporary", true);
-							resp.addProperty("duration_turns", result.durationTurns);
+					final StreamingCommandHandler.CurseStreamResult finalResult = result;
+					String err = unexpectedErr != null ? unexpectedErr
+							: (result != null ? result.errorMessage : "Unknown error");
+					sendResult("curse_result", requestId, ok, err, usernameFinal, resp -> {
+						if (finalResult.itemName != null) {
+							resp.addProperty("item_name", finalResult.itemName);
 						}
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
+						resp.addProperty("temporary", finalResult.temporary);
+						resp.addProperty("duration_turns", finalResult.durationTurns);
+					});
 				});
 			} else if ("scroll".equals(cmd)) {
-				Gdx.app.postRunnable(() -> {
-					StreamingCommandHandler.clearLastRoll();
-					long rngSeed = Random.Long();
-					String result;
-					Random.pushGenerator(rngSeed);
-					try {
-						result = StreamingCommandHandler.handleRandomScroll(usernameFinal);
-					} finally {
-						Random.popGenerator();
-					}
-					boolean ok = (result != null && !result.startsWith("ERR:"));
-					if (ok) {
-						broadcastChatMirror("scroll", usernameFinal, null, 0, null, -1, rngSeed);
-					}
-					String scrollName = ok ? result : null;
-					String err = (result != null && result.startsWith("ERR:")) ? result.substring(4) : null;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "scroll_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (scrollName != null) resp.addProperty("scroll_name", scrollName);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
-				});
+				runErrPrefixedCommand("scroll", "scroll_result", "scroll_name", requestId, usernameFinal,
+						() -> StreamingCommandHandler.handleRandomScroll(usernameFinal));
 			} else if ("wand".equals(cmd)) {
-				int tier = -1;
-				if (obj.has("tier")) {
-					try {
-						tier = obj.get("tier").getAsInt();
-						if (tier < 0 || tier > 3) tier = -1;
-					} catch (Exception ignored) {}
-				}
+				int tier = optInt(obj, "tier", -1);
+				if (tier < 0 || tier > 3) tier = -1;
 				final int tierFinal = tier;
-				Gdx.app.postRunnable(() -> {
+				postGameRunnable(() -> {
 					StreamingCommandHandler.clearLastRoll();
 					long rngSeed = Random.Long();
 					Random.pushGenerator(rngSeed);
 					try {
-						StreamingCommandHandler.handleCursedWand(usernameFinal, tierFinal, null, null, rngSeed, (ok, effectName, rarity, err) -> {
-							if (ok) {
-								broadcastChatMirror("wand", usernameFinal, null, 0, null, tierFinal, rngSeed);
-							}
-							if (requestId != null && !requestId.isEmpty()) {
-								JsonObject resp = new JsonObject();
-								resp.addProperty("type", "wand_result");
-								resp.addProperty("request_id", requestId);
-								resp.addProperty("success", ok);
-								if (effectName != null) resp.addProperty("effect_name", effectName);
-								resp.addProperty("rarity", rarity);
-								if (err != null) resp.addProperty("error", err);
-								addChatter(resp, usernameFinal);
-								broadcast(resp.toString());
-							}
-						});
+						StreamingCommandHandler.handleCursedWand(usernameFinal, tierFinal, null, null, rngSeed,
+								(ok, effectName, rarity, err) -> {
+									if (ok) {
+										broadcastChatMirror("wand", usernameFinal, null, 0, null, tierFinal, rngSeed);
+									}
+									sendResult("wand_result", requestId, ok, err, usernameFinal, resp -> {
+										if (effectName != null) resp.addProperty("effect_name", effectName);
+										resp.addProperty("rarity", rarity);
+									});
+								});
+					} catch (Throwable t) {
+						String err = (t.getMessage() != null) ? t.getMessage() : "Unknown error";
+						sendResult("wand_result", requestId, false, err, usernameFinal, null);
 					} finally {
 						Random.popGenerator();
 					}
 				});
 			} else if ("buff".equals(cmd)) {
-				Gdx.app.postRunnable(() -> {
-					StreamingCommandHandler.clearLastRoll();
-					long rngSeed = Random.Long();
-					String result;
-					Random.pushGenerator(rngSeed);
-					try {
-						result = StreamingCommandHandler.handleChatBuff(usernameFinal);
-					} finally {
-						Random.popGenerator();
-					}
-					boolean ok = (result != null && !result.startsWith("ERR:"));
-					if (ok) {
-						broadcastChatMirror("buff", usernameFinal, null, 0, null, -1, rngSeed);
-					}
-					String buffName = ok ? result : null;
-					String err = (result != null && result.startsWith("ERR:")) ? result.substring(4) : null;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "buff_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (buffName != null) resp.addProperty("buff_name", buffName);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
-				});
+				runErrPrefixedCommand("buff", "buff_result", "buff_name", requestId, usernameFinal,
+						() -> StreamingCommandHandler.handleChatBuff(usernameFinal));
 			} else if ("debuff".equals(cmd)) {
-				Gdx.app.postRunnable(() -> {
-					StreamingCommandHandler.clearLastRoll();
-					long rngSeed = Random.Long();
-					String result;
-					Random.pushGenerator(rngSeed);
-					try {
-						result = StreamingCommandHandler.handleChatDebuff(usernameFinal);
-					} finally {
-						Random.popGenerator();
-					}
-					boolean ok = (result != null && !result.startsWith("ERR:"));
-					if (ok) {
-						broadcastChatMirror("debuff", usernameFinal, null, 0, null, -1, rngSeed);
-					}
-					String debuffName = ok ? result : null;
-					String err = (result != null && result.startsWith("ERR:")) ? result.substring(4) : null;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "debuff_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (debuffName != null) resp.addProperty("debuff_name", debuffName);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
-				});
+				runErrPrefixedCommand("debuff", "debuff_result", "debuff_name", requestId, usernameFinal,
+						() -> StreamingCommandHandler.handleChatDebuff(usernameFinal));
 			} else if ("trap".equals(cmd)) {
-				Gdx.app.postRunnable(() -> {
-					StreamingCommandHandler.clearLastRoll();
-					long rngSeed = Random.Long();
-					String result;
-					Random.pushGenerator(rngSeed);
-					try {
-						result = StreamingCommandHandler.handleSpawnTrap(usernameFinal);
-					} finally {
-						Random.popGenerator();
-					}
-					boolean ok = (result != null && !result.startsWith("ERR:"));
-					if (ok) {
-						broadcastChatMirror("trap", usernameFinal, null, 0, null, -1, rngSeed);
-					}
-					String trapName = ok ? result : null;
-					String err = (result != null && result.startsWith("ERR:")) ? result.substring(4) : null;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "trap_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (trapName != null) resp.addProperty("trap_name", trapName);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
-				});
+				runErrPrefixedCommand("trap", "trap_result", "trap_name", requestId, usernameFinal,
+						() -> StreamingCommandHandler.handleSpawnTrap(usernameFinal));
 			} else if ("plant".equals(cmd)) {
-				Gdx.app.postRunnable(() -> {
-					StreamingCommandHandler.clearLastRoll();
-					long rngSeed = Random.Long();
-					String result;
-					Random.pushGenerator(rngSeed);
-					try {
-						result = StreamingCommandHandler.handlePlantRandom(usernameFinal);
-					} finally {
-						Random.popGenerator();
-					}
-					boolean ok = (result != null && !result.startsWith("ERR:"));
-					if (ok) {
-						broadcastChatMirror("plant", usernameFinal, null, 0, null, -1, rngSeed);
-					}
-					String plantName = ok ? result : null;
-					String err = (result != null && result.startsWith("ERR:")) ? result.substring(4) : null;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "plant_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (plantName != null) resp.addProperty("plant_name", plantName);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
-				});
+				runErrPrefixedCommand("plant", "plant_result", "plant_name", requestId, usernameFinal,
+						() -> StreamingCommandHandler.handlePlantRandom(usernameFinal));
 			} else if ("bomb".equals(cmd)) {
-				Gdx.app.postRunnable(() -> {
-					StreamingCommandHandler.clearLastRoll();
-					long rngSeed = Random.Long();
-					String result;
-					Random.pushGenerator(rngSeed);
-					try {
-						result = StreamingCommandHandler.handleSpawnBomb(usernameFinal);
-					} finally {
-						Random.popGenerator();
-					}
-					boolean ok = (result != null && !result.startsWith("ERR:"));
-					if (ok) {
-						broadcastChatMirror("bomb", usernameFinal, null, 0, null, -1, rngSeed);
-					}
-					String bombName = ok ? result : null;
-					String err = (result != null && result.startsWith("ERR:")) ? result.substring(4) : null;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "bomb_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (bombName != null) resp.addProperty("bomb_name", bombName);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
-				});
+				runErrPrefixedCommand("bomb", "bomb_result", "bomb_name", requestId, usernameFinal,
+						() -> StreamingCommandHandler.handleSpawnBomb(usernameFinal));
 			} else if ("transmute".equals(cmd)) {
-				Gdx.app.postRunnable(() -> {
+				postGameRunnable(() -> {
 					StreamingCommandHandler.clearLastRoll();
 					long rngSeed = Random.Long();
-					StreamingCommandHandler.TransmuteStreamResult tr;
+					StreamingCommandHandler.TransmuteStreamResult tr = null;
+					String unexpectedErr = null;
 					Random.pushGenerator(rngSeed);
 					try {
 						tr = StreamingCommandHandler.transmuteForStream(usernameFinal);
+					} catch (Throwable t) {
+						unexpectedErr = (t.getMessage() != null) ? t.getMessage() : "Unknown error";
 					} finally {
 						Random.popGenerator();
 					}
-					boolean ok = (tr.errorMessage == null);
+					boolean ok = (unexpectedErr == null && tr != null && tr.errorMessage == null);
 					if (ok) {
 						broadcastChatMirror("transmute", usernameFinal, null, 0, null, -1, rngSeed);
 					}
-					String err = tr.errorMessage;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "transmute_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (ok && tr.resultName != null) resp.addProperty("item_name", tr.resultName);
-						if (ok && tr.originalName != null) resp.addProperty("original_item_name", tr.originalName);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
+					final StreamingCommandHandler.TransmuteStreamResult finalTr = tr;
+					String err = unexpectedErr != null ? unexpectedErr
+							: (tr != null ? tr.errorMessage : "Unknown error");
+					sendResult("transmute_result", requestId, ok, err, usernameFinal, resp -> {
+						if (finalTr.resultName != null) resp.addProperty("item_name", finalTr.resultName);
+						if (finalTr.originalName != null) resp.addProperty("original_item_name", finalTr.originalName);
+					});
 				});
 			} else if ("summon_bee".equals(cmd)) {
-				Gdx.app.postRunnable(() -> {
-					StreamingCommandHandler.clearLastRoll();
-					long rngSeed = Random.Long();
-					String result;
-					Random.pushGenerator(rngSeed);
-					try {
-						result = StreamingCommandHandler.handleSummonBee(usernameFinal);
-					} finally {
-						Random.popGenerator();
-					}
-					boolean ok = (result != null && !result.startsWith("ERR:"));
-					if (ok) {
-						broadcastChatMirror("summon_bee", usernameFinal, null, 0, null, -1, rngSeed);
-					}
-					String allyName = ok ? result : null;
-					String err = (result != null && result.startsWith("ERR:")) ? result.substring(4) : null;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "summon_bee_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (allyName != null) resp.addProperty("ally_name", allyName);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
-				});
+				runErrPrefixedCommand("summon_bee", "summon_bee_result", "ally_name", requestId, usernameFinal,
+						() -> StreamingCommandHandler.handleSummonBee(usernameFinal));
 			} else if ("ward".equals(cmd)) {
-				Gdx.app.postRunnable(() -> {
-					StreamingCommandHandler.clearLastRoll();
-					long rngSeed = Random.Long();
-					String result;
-					Random.pushGenerator(rngSeed);
-					try {
-						result = StreamingCommandHandler.handleSpawnWard(usernameFinal);
-					} finally {
-						Random.popGenerator();
-					}
-					boolean ok = (result != null && !result.startsWith("ERR:"));
-					if (ok) {
-						broadcastChatMirror("ward", usernameFinal, null, 0, null, -1, rngSeed);
-					}
-					String wardName = ok ? result : null;
-					String err = (result != null && result.startsWith("ERR:")) ? result.substring(4) : null;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "ward_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (wardName != null) resp.addProperty("ward_name", wardName);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
-				});
+				runErrPrefixedCommand("ward", "ward_result", "ward_name", requestId, usernameFinal,
+						() -> StreamingCommandHandler.handleSpawnWard(usernameFinal));
 			} else if ("heal".equals(cmd)) {
-				Gdx.app.postRunnable(() -> {
-					StreamingCommandHandler.clearLastRoll();
-					long rngSeed = Random.Long();
-					String result;
-					Random.pushGenerator(rngSeed);
-					try {
-						result = StreamingCommandHandler.handleChatHeal(usernameFinal);
-					} finally {
-						Random.popGenerator();
-					}
-					boolean ok = (result != null && !result.startsWith("ERR:"));
-					if (ok) {
-						broadcastChatMirror("heal", usernameFinal, null, 0, null, -1, rngSeed);
-					}
-					String buffName = ok ? result : null;
-					String err = (result != null && result.startsWith("ERR:")) ? result.substring(4) : null;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "heal_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (buffName != null) resp.addProperty("buff_name", buffName);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
-				});
+				runErrPrefixedCommand("heal", "heal_result", "buff_name", requestId, usernameFinal,
+						() -> StreamingCommandHandler.handleChatHeal(usernameFinal));
 			} else if ("cleanse".equals(cmd)) {
-				Gdx.app.postRunnable(() -> {
-					StreamingCommandHandler.clearLastRoll();
-					long rngSeed = Random.Long();
-					String result;
-					Random.pushGenerator(rngSeed);
-					try {
-						result = StreamingCommandHandler.handleChatCleanse(usernameFinal);
-					} finally {
-						Random.popGenerator();
-					}
-					boolean ok = (result != null && !result.startsWith("ERR:"));
-					if (ok) {
-						broadcastChatMirror("cleanse", usernameFinal, null, 0, null, -1, rngSeed);
-					}
-					String buffName = ok ? result : null;
-					String err = (result != null && result.startsWith("ERR:")) ? result.substring(4) : null;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "cleanse_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (buffName != null) resp.addProperty("buff_name", buffName);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
-				});
+				runErrPrefixedCommand("cleanse", "cleanse_result", "buff_name", requestId, usernameFinal,
+						() -> StreamingCommandHandler.handleChatCleanse(usernameFinal));
 			} else if ("dew".equals(cmd)) {
-				Gdx.app.postRunnable(() -> {
-					StreamingCommandHandler.clearLastRoll();
-					long rngSeed = Random.Long();
-					String result;
-					Random.pushGenerator(rngSeed);
-					try {
-						result = StreamingCommandHandler.handleChatDew(usernameFinal);
-					} finally {
-						Random.popGenerator();
-					}
-					boolean ok = (result != null && !result.startsWith("ERR:"));
-					if (ok) {
-						broadcastChatMirror("dew", usernameFinal, null, 0, null, -1, rngSeed);
-					}
-					String itemName = ok ? result : null;
-					String err = (result != null && result.startsWith("ERR:")) ? result.substring(4) : null;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "dew_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (itemName != null) resp.addProperty("item_name", itemName);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
-				});
+				runErrPrefixedCommand("dew", "dew_result", "item_name", requestId, usernameFinal,
+						() -> StreamingCommandHandler.handleChatDew(usernameFinal));
 			} else if ("corrupt_ally".equals(cmd)) {
-				Gdx.app.postRunnable(() -> {
-					StreamingCommandHandler.clearLastRoll();
-					long rngSeed = Random.Long();
-					String result;
-					Random.pushGenerator(rngSeed);
-					try {
-						result = StreamingCommandHandler.handleChatCorruptAlly(usernameFinal);
-					} finally {
-						Random.popGenerator();
-					}
-					boolean ok = (result != null && !result.startsWith("ERR:"));
-					if (ok) {
-						broadcastChatMirror("corrupt_ally", usernameFinal, null, 0, null, -1, rngSeed);
-					}
-					String mobName = ok ? result : null;
-					String err = (result != null && result.startsWith("ERR:")) ? result.substring(4) : null;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "corrupt_ally_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (mobName != null) resp.addProperty("mob_name", mobName);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
-				});
+				runErrPrefixedCommand("corrupt_ally", "corrupt_ally_result", "mob_name", requestId, usernameFinal,
+						() -> StreamingCommandHandler.handleChatCorruptAlly(usernameFinal));
 			} else if ("hex".equals(cmd)) {
-				Gdx.app.postRunnable(() -> {
-					StreamingCommandHandler.clearLastRoll();
-					long rngSeed = Random.Long();
-					String result;
-					Random.pushGenerator(rngSeed);
-					try {
-						result = StreamingCommandHandler.handleChatHex(usernameFinal);
-					} finally {
-						Random.popGenerator();
-					}
-					boolean ok = (result != null && !result.startsWith("ERR:"));
-					if (ok) {
-						broadcastChatMirror("hex", usernameFinal, null, 0, null, -1, rngSeed);
-					}
-					String debuffName = ok ? result : null;
-					String err = (result != null && result.startsWith("ERR:")) ? result.substring(4) : null;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "hex_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (debuffName != null) resp.addProperty("debuff_name", debuffName);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
-				});
+				runErrPrefixedCommand("hex", "hex_result", "debuff_name", requestId, usernameFinal,
+						() -> StreamingCommandHandler.handleChatHex(usernameFinal));
 			} else if ("degrade".equals(cmd)) {
-				Gdx.app.postRunnable(() -> {
-					StreamingCommandHandler.clearLastRoll();
-					long rngSeed = Random.Long();
-					String result;
-					Random.pushGenerator(rngSeed);
-					try {
-						result = StreamingCommandHandler.handleChatDegrade(usernameFinal);
-					} finally {
-						Random.popGenerator();
-					}
-					boolean ok = (result != null && !result.startsWith("ERR:"));
-					if (ok) {
-						broadcastChatMirror("degrade", usernameFinal, null, 0, null, -1, rngSeed);
-					}
-					String debuffName = ok ? result : null;
-					String err = (result != null && result.startsWith("ERR:")) ? result.substring(4) : null;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "degrade_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (debuffName != null) resp.addProperty("debuff_name", debuffName);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
-				});
+				runErrPrefixedCommand("degrade", "degrade_result", "debuff_name", requestId, usernameFinal,
+						() -> StreamingCommandHandler.handleChatDegrade(usernameFinal));
 			} else if ("sabotage".equals(cmd)) {
-				Gdx.app.postRunnable(() -> {
-					StreamingCommandHandler.clearLastRoll();
-					long rngSeed = Random.Long();
-					String result;
-					Random.pushGenerator(rngSeed);
-					try {
-						result = StreamingCommandHandler.handleChatSabotage(usernameFinal);
-					} finally {
-						Random.popGenerator();
-					}
-					boolean ok = (result != null && !result.startsWith("ERR:"));
-					if (ok) {
-						broadcastChatMirror("sabotage", usernameFinal, null, 0, null, -1, rngSeed);
-					}
-					String buffName = ok ? result : null;
-					String err = (result != null && result.startsWith("ERR:")) ? result.substring(4) : null;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "sabotage_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (buffName != null) resp.addProperty("buff_name", buffName);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
-				});
+				runErrPrefixedCommand("sabotage", "sabotage_result", "buff_name", requestId, usernameFinal,
+						() -> StreamingCommandHandler.handleChatSabotage(usernameFinal));
 			} else if ("ring_of_wealth".equals(cmd)) {
-				Gdx.app.postRunnable(() -> {
-					StreamingCommandHandler.clearLastRoll();
-					long rngSeed = Random.Long();
-					String result;
-					Random.pushGenerator(rngSeed);
-					try {
-						result = StreamingCommandHandler.handleRingOfWealthDrop(usernameFinal);
-					} finally {
-						Random.popGenerator();
-					}
-					boolean ok = (result != null && !result.startsWith("ERR:"));
-					if (ok) {
-						broadcastChatMirror("ring_of_wealth", usernameFinal, null, 0, null, -1, rngSeed);
-					}
-					String detail = ok ? result : null;
-					String err = (result != null && result.startsWith("ERR:")) ? result.substring(4) : null;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "ring_of_wealth_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (detail != null) resp.addProperty("detail", detail);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
-				});
+				runErrPrefixedCommand("ring_of_wealth", "ring_of_wealth_result", "detail", requestId, usernameFinal,
+						() -> StreamingCommandHandler.handleRingOfWealthDrop(usernameFinal));
 			} else if ("streamer_search_items".equals(cmd)) {
-				String query = obj.has("query") ? obj.get("query").getAsString() : null;
-				int limit = 12;
-				if (obj.has("limit")) {
-					try { limit = obj.get("limit").getAsInt(); } catch (Exception ignored) {}
-				}
-				final String queryFinal = query;
-				final int limitFinal = limit;
-				Gdx.app.postRunnable(() -> {
-					String result = StreamingCommandHandler.handleStreamerSearchItems(queryFinal, limitFinal);
-					boolean ok = (result != null && !result.startsWith("ERR:"));
-					String detail = ok ? result : null;
-					String err = (result != null && result.startsWith("ERR:")) ? result.substring(4) : null;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "streamer_debug_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (detail != null) resp.addProperty("detail", detail);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
-				});
+				final String queryFinal = optString(obj, "query");
+				final int limitFinal = optInt(obj, "limit", 12);
+				runStreamerDebugCommand(requestId, usernameFinal,
+						() -> StreamingCommandHandler.handleStreamerSearchItems(queryFinal, limitFinal));
 			} else if ("streamer_apply_buff".equals(cmd)) {
-				String buffName = obj.has("buff") ? obj.get("buff").getAsString() : null;
-				float duration = 0f;
-				if (obj.has("duration")) {
-					try { duration = obj.get("duration").getAsFloat(); } catch (Exception ignored) {}
-				}
-				final String buffNameFinal = buffName;
-				final float durationFinal = duration;
-				Gdx.app.postRunnable(() -> {
-					String result = StreamingCommandHandler.handleStreamerApplyBuff(
-							buffNameFinal, durationFinal, usernameFinal);
-					boolean ok = (result != null && !result.startsWith("ERR:"));
-					String detail = ok ? result : null;
-					String err = (result != null && result.startsWith("ERR:")) ? result.substring(4) : null;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "streamer_debug_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (detail != null) resp.addProperty("detail", detail);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
-				});
+				final String buffNameFinal = optString(obj, "buff");
+				final float durationFinal = optFloat(obj, "duration", 0f);
+				runStreamerDebugCommand(requestId, usernameFinal,
+						() -> StreamingCommandHandler.handleStreamerApplyBuff(buffNameFinal, durationFinal, usernameFinal));
 			} else if ("streamer_apply_debuff".equals(cmd)) {
-				String debuffName = obj.has("debuff") ? obj.get("debuff").getAsString() : null;
-				float duration = 0f;
-				if (obj.has("duration")) {
-					try { duration = obj.get("duration").getAsFloat(); } catch (Exception ignored) {}
-				}
-				final String debuffNameFinal = debuffName;
-				final float durationFinal = duration;
-				Gdx.app.postRunnable(() -> {
-					String result = StreamingCommandHandler.handleStreamerApplyDebuff(
-							debuffNameFinal, durationFinal, usernameFinal);
-					boolean ok = (result != null && !result.startsWith("ERR:"));
-					String detail = ok ? result : null;
-					String err = (result != null && result.startsWith("ERR:")) ? result.substring(4) : null;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "streamer_debug_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (detail != null) resp.addProperty("detail", detail);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
-				});
+				final String debuffNameFinal = optString(obj, "debuff");
+				final float durationFinal = optFloat(obj, "duration", 0f);
+				runStreamerDebugCommand(requestId, usernameFinal,
+						() -> StreamingCommandHandler.handleStreamerApplyDebuff(debuffNameFinal, durationFinal, usernameFinal));
 			} else if ("streamer_set_hero_level".equals(cmd)) {
-				int level = 1;
-				if (obj.has("level")) {
-					try { level = obj.get("level").getAsInt(); } catch (Exception ignored) {}
-				}
-				final int levelFinal = level;
-				Gdx.app.postRunnable(() -> {
-					String result = StreamingCommandHandler.handleStreamerSetHeroLevel(levelFinal, usernameFinal);
-					boolean ok = (result != null && !result.startsWith("ERR:"));
-					String detail = ok ? result : null;
-					String err = (result != null && result.startsWith("ERR:")) ? result.substring(4) : null;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "streamer_debug_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (detail != null) resp.addProperty("detail", detail);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
-				});
+				final int levelFinal = optInt(obj, "level", 1);
+				runStreamerDebugCommand(requestId, usernameFinal,
+						() -> StreamingCommandHandler.handleStreamerSetHeroLevel(levelFinal, usernameFinal));
 			} else if ("streamer_goto_floor".equals(cmd)) {
-				int depth = 1;
-				if (obj.has("depth")) {
-					try { depth = obj.get("depth").getAsInt(); } catch (Exception ignored) {}
-				}
-				final int depthFinal = depth;
-				Gdx.app.postRunnable(() -> {
-					String result = StreamingCommandHandler.handleStreamerGotoFloor(depthFinal, usernameFinal);
-					boolean ok = (result != null && !result.startsWith("ERR:"));
-					String detail = ok ? result : null;
-					String err = (result != null && result.startsWith("ERR:")) ? result.substring(4) : null;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "streamer_debug_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (detail != null) resp.addProperty("detail", detail);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
-				});
+				final int depthFinal = optInt(obj, "depth", 1);
+				runStreamerDebugCommand(requestId, usernameFinal,
+						() -> StreamingCommandHandler.handleStreamerGotoFloor(depthFinal, usernameFinal));
 			} else if ("streamer_give_item".equals(cmd)) {
-				String itemName = obj.has("item") ? obj.get("item").getAsString() : null;
-				int quantity = 1;
-				int level = 0;
-				if (obj.has("quantity")) {
-					try { quantity = obj.get("quantity").getAsInt(); } catch (Exception ignored) {}
-				}
-				if (obj.has("level")) {
-					try { level = obj.get("level").getAsInt(); } catch (Exception ignored) {}
-				}
-				final String itemNameFinal = itemName;
-				final int quantityFinal = quantity;
-				final int levelFinal = level;
-				Gdx.app.postRunnable(() -> {
-					String result = StreamingCommandHandler.handleStreamerGiveItem(
-							itemNameFinal, quantityFinal, levelFinal, usernameFinal);
-					boolean ok = (result != null && !result.startsWith("ERR:"));
-					String detail = ok ? result : null;
-					String err = (result != null && result.startsWith("ERR:")) ? result.substring(4) : null;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "streamer_debug_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (detail != null) resp.addProperty("detail", detail);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
-				});
+				final String itemNameFinal = optString(obj, "item");
+				final int quantityFinal = optInt(obj, "quantity", 1);
+				final int levelFinal = optInt(obj, "level", 0);
+				runStreamerDebugCommand(requestId, usernameFinal,
+						() -> StreamingCommandHandler.handleStreamerGiveItem(
+								itemNameFinal, quantityFinal, levelFinal, usernameFinal));
 			} else if ("set_hero_name".equals(cmd)) {
-				String name = obj.has("name") ? obj.get("name").getAsString() : null;
-				String nameFinal = name != null ? name : "";
-				Gdx.app.postRunnable(() -> {
-					String result = StreamingCommandHandler.handleSetHeroName(nameFinal);
+				String name = optString(obj, "name");
+				final String nameFinal = name != null ? name : "";
+				postGameRunnable(() -> {
+					String result;
+					try {
+						result = StreamingCommandHandler.handleSetHeroName(nameFinal);
+					} catch (Throwable t) {
+						String msg = t.getMessage();
+						result = "ERR:" + ((msg != null && !msg.isEmpty()) ? msg : "Unknown error");
+					}
 					boolean ok = (result != null && !result.startsWith("ERR:"));
 					String applied = ok ? result : null;
-					String err = (result != null && result.startsWith("ERR:")) ? result.substring(4) : null;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "set_hero_name_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
+					String err = (result != null && result.startsWith("ERR:"))
+							? result.substring(4)
+							: (ok ? null : "Unknown error");
+					sendResult("set_hero_name_result", requestId, ok, err, null, resp -> {
 						if (applied != null) resp.addProperty("name", applied);
-						if (err != null) resp.addProperty("error", err);
-						broadcast(resp.toString());
-					}
+					});
 				});
 			} else if (cmd != null && cmd.startsWith("streamer_")) {
 				final String cmdFinal = cmd;
-				Gdx.app.postRunnable(() -> {
-					String result = StreamingCommandHandler.handleStreamerDebug(cmdFinal, usernameFinal);
-					boolean ok = (result != null && !result.startsWith("ERR:"));
-					String detail = ok ? result : null;
-					String err = (result != null && result.startsWith("ERR:")) ? result.substring(4) : null;
-					if (requestId != null && !requestId.isEmpty()) {
-						JsonObject resp = new JsonObject();
-						resp.addProperty("type", "streamer_debug_result");
-						resp.addProperty("request_id", requestId);
-						resp.addProperty("success", ok);
-						if (detail != null) resp.addProperty("detail", detail);
-						if (err != null) resp.addProperty("error", err);
-						addChatter(resp, usernameFinal);
-						broadcast(resp.toString());
-					}
-				});
+				runStreamerDebugCommand(requestId, usernameFinal,
+						() -> StreamingCommandHandler.handleStreamerDebug(cmdFinal, usernameFinal));
+			} else if (cmd != null && !cmd.isEmpty() && requestId != null && !requestId.isEmpty()) {
+				sendResult(cmd + "_result", requestId, false, "Unknown command: " + cmd, usernameFinal, null);
 			}
 		} catch (Exception ignored) {}
 	}

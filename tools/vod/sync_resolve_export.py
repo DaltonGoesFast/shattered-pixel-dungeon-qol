@@ -2,7 +2,7 @@
 sync_resolve_export.py — Remap markers + captions onto an edited Resolve FCP7 XML.
 
 Usage:
-  python scripts/sync_resolve_export.py <session_folder> [edited.xml]
+  python tools/vod/sync_resolve_export.py <session_folder> [edited.xml]
 
 Defaults to <session_folder>/mycut.xml.
 Writes:
@@ -21,7 +21,8 @@ from xml.etree import ElementTree as ET
 from xml.dom import minidom
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, SCRIPT_DIR)
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
 
 from generate_resolve_xml import generate_cuts_from_story  # noqa: E402
 from process_stream import write_timeline_captions_srt  # noqa: E402
@@ -132,8 +133,8 @@ def main():
         print("Usage: python sync_resolve_export.py <session_folder> [edited.xml]")
         sys.exit(2)
 
-    session = os.path.abspath(sys.argv[1])
-    xml_path = os.path.abspath(sys.argv[2]) if len(sys.argv) >= 3 else os.path.join(session, "mycut.xml")
+    session = os.path.abspath(os.path.expanduser(sys.argv[1]))
+    xml_path = os.path.abspath(os.path.expanduser(sys.argv[2])) if len(sys.argv) >= 3 else os.path.join(session, "mycut.xml")
     story_path = os.path.join(session, "session_story.json")
     if not os.path.exists(xml_path):
         raise SystemExit(f"Missing XML: {xml_path}")

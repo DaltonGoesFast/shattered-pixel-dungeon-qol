@@ -39,12 +39,9 @@ var _active_command_icon_layout: String = "none"
 
 
 func _ready() -> void:
-	GameWebSocketClient.command_result.connect(_on_command_result)
-	GameWebSocketClient.typed_message_received.connect(_on_typed_message_received)
-	StreamerBotUdp.command_attempt.connect(_on_streamerbot_command)
-	get_node("/root/SpawnResultFileBridge").spawn_result_file_parsed.connect(
-		_on_spawn_result_file_parsed
-	)
+	HubClient.command_result_received.connect(_on_command_result)
+	HubClient.command_pending_received.connect(_on_command_pending)
+	HubClient.playalong_event_received.connect(_on_playalong_event)
 	get_viewport().size_changed.connect(_on_viewport_size_changed)
 	CompanionConfig.settings_saved.connect(_on_settings_saved)
 	_row.modulate.a = 0.0
@@ -328,22 +325,28 @@ func _configure_particles() -> void:
 	_particles.scale_amount_max = 5.0
 
 
-func _on_command_result(success: bool, type_name: String, data: Dictionary) -> void:
+func _on_command_result(data: Dictionary) -> void:
+	var success: bool = bool(data.get("success", false))
+	var type_name: String = str(data.get("result_type", "")).strip_edges()
+	if type_name.is_empty():
+		var raw_cmd := str(data.get("command", "")).strip_edges().to_lower()
+		type_name = (raw_cmd + "_result") if not raw_cmd.is_empty() else "command_result"
+	var row := _pop_pending_row_for_request(data.get("request_id", null))
 	if type_name == "ping_result" and not CompanionConfig.show_ping_alerts:
 		return
 	if not success and not CompanionConfig.show_failed_command_alerts:
 		return
-	var row := _pop_pending_row_for_request(data.get("request_id", null))
 	var who_key := str(row.get("username", "")).strip_edges()
 	if who_key.is_empty():
 		for k in ["username", "chatter", "user", "display_name", "login"]:
-			if data.has(k):
+			if data.has(k) and data[k] != null:
 				var v := str(data[k]).strip_edges()
 				if v != "":
 					who_key = v
 					break
 	var who := _spectator_label(who_key)
-	var err: String = str(data.get("error", "Unknown error"))
+	var err_val: Variant = data.get("error", null)
+	var err: String = str(err_val) if err_val != null and not str(err_val).strip_edges().is_empty() else "Unknown error"
 	var headline := ""
 	var subtitle := ""
 	if success:
@@ -356,7 +359,7 @@ func _on_command_result(success: bool, type_name: String, data: Dictionary) -> v
 	var mob_frames: Array[Texture2D] = []
 	if type_name == "scroll_result":
 		var pair: Dictionary = _ScrollArt.rune_and_item_for_scroll_result(
-			data, row, GameWebSocketClient.last_game_snapshot
+			data, row, HubClient.last_game_snapshot
 		)
 		icon_rune = pair.get("rune", null) as Texture2D
 		icon_item = pair.get("item", null) as Texture2D
@@ -364,78 +367,23 @@ func _on_command_result(success: bool, type_name: String, data: Dictionary) -> v
 		mob_frames = _mob_idle_frames_for_result(type_name, data, row)
 		if mob_frames.size() > 0:
 			icon_item = mob_frames[0]
-	var cmd_name := ""
-	if type_name.ends_with("_result"):
+	var cmd_name := str(data.get("command", "")).strip_edges().to_lower()
+	if cmd_name.is_empty() and type_name.ends_with("_result"):
 		cmd_name = type_name.trim_suffix("_result")
+	var monster_hint := str(row.get("monster_hint", "")).strip_edges()
+	if monster_hint.is_empty() and data.get("monster", null) != null:
+		monster_hint = str(data.get("monster", "")).strip_edges()
 	_enqueue(
 		{
 			"kind": kind,
 			"headline": headline,
 			"subtitle": subtitle,
 			"command": cmd_name,
-			"monster_hint": str(row.get("monster_hint", "")).strip_edges(),
+			"monster_hint": monster_hint,
+			"is_free": bool(data.get("is_free", false)),
 			"command_icon_rune": icon_rune,
 			"command_icon_item": icon_item,
 			"mob_idle_frames": mob_frames,
-		}
-	)
-
-
-func _is_trivial_spawn_file_ack_headline(headline: String) -> bool:
-	var h: String = headline.strip_edges().to_lower()
-	if h.is_empty():
-		return false
-	return (
-		h == "ok"
-		or h == "success"
-		or h == "true"
-		or h == "1"
-		or h == "done"
-		or h == "yes"
-	)
-
-
-func _on_spawn_result_file_parsed(spawn_text: String, item_name: String, points: String) -> void:
-	var headline: String = spawn_text.strip_edges()
-	var iname: String = item_name.strip_edges()
-	var pts: String = points.strip_edges()
-	if headline.is_empty() and iname.is_empty():
-		return
-	## Streamer.bot / file bridge often writes `ok|anything|points` as an ack while the real result already
-	## came from WebSocket. Skipping **only** when the middle segment was empty missed `ok|leftovers|123`,
-	## which still flashed "ok" + "Points remaining" under rapid successive commands.
-	if headline.is_empty():
-		headline = iname
-	if headline.is_empty():
-		return
-	if _is_trivial_spawn_file_ack_headline(headline):
-		return
-	var subtitle: String = ""
-	if pts != "":
-		subtitle = "Points remaining: %s" % pts
-	var icon_rune: Texture2D = null
-	var icon_item: Texture2D = null
-	var mob_frames_sb: Array[Texture2D] = []
-	if CompanionConfig.spawn_result_file_icons and iname != "":
-		var pair2: Dictionary = _ScrollArt.rune_and_item_for_scroll_hint(
-			iname, GameWebSocketClient.last_game_snapshot
-		)
-		icon_rune = pair2.get("rune", null) as Texture2D
-		icon_item = pair2.get("item", null) as Texture2D
-	else:
-		mob_frames_sb = _MobArt.idle_frames_for_monster_label(iname)
-		if mob_frames_sb.size() > 0:
-			icon_item = mob_frames_sb[0]
-	_enqueue(
-		{
-			"kind": "confirm",
-			"headline": headline,
-			"subtitle": subtitle,
-			"command": "",
-			"monster_hint": iname,
-			"command_icon_rune": icon_rune,
-			"command_icon_item": icon_item,
-			"mob_idle_frames": mob_frames_sb,
 		}
 	)
 
@@ -511,6 +459,9 @@ func _narration_success(who: String, type_name: String, data: Dictionary, row: D
 	if type_name == "trap_result":
 		var t := str(data.get("trap_name", "a trap")).strip_edges()
 		return "%s placed %s" % [who, _with_article(t)]
+	if type_name == "plant_result":
+		var pl := str(data.get("plant_name", "a plant")).strip_edges()
+		return "%s planted %s" % [who, _with_article(pl)]
 	if type_name == "bomb_result":
 		var b2 := str(data.get("bomb_name", "a bomb")).strip_edges()
 		return "%s dropped %s" % [who, _with_article(b2)]
@@ -636,28 +587,27 @@ func _pretty_result_type(type_name: String) -> String:
 	return stem.replace("_", " ").capitalize()
 
 
-func _on_streamerbot_command(data: Dictionary) -> void:
-	if not CompanionConfig.show_pending_udp_alerts:
-		return
+func _on_command_pending(data: Dictionary) -> void:
+	# Track command_pending metadata so command_result always has username/hints/icons,
+	# without showing a premature "waiting for game..." toast between commands.
 	var cmd := str(data.get("command", "")).to_lower()
 	if cmd == "":
 		if not data.has("text") or str(data["text"]).strip_edges() == "":
 			return
-	var headline := _headline_from_streamerbot(data)
+	var headline := _headline_from_command(data)
 	var who_raw := str(data.get("username", data.get("user", "")))
-	var who := _spectator_label(who_raw)
 	var rid: Variant = data.get("request_id", null)
 	var monster_hint := ""
 	var scroll_hint := ""
 	if cmd == "scroll":
-		if data.has("monster") and str(data["monster"]).strip_edges() != "":
+		if data.has("monster") and data["monster"] != null and str(data["monster"]).strip_edges() != "":
 			scroll_hint = str(data["monster"]).strip_edges()
 		else:
 			var args_s = data.get("args", null)
 			if args_s is Array and args_s.size() > 0:
 				scroll_hint = str(args_s[0]).strip_edges()
 	else:
-		if data.has("monster") and str(data["monster"]).strip_edges() != "":
+		if data.has("monster") and data["monster"] != null and str(data["monster"]).strip_edges() != "":
 			monster_hint = str(data["monster"]).strip_edges()
 		else:
 			var args0 = data.get("args", null)
@@ -680,37 +630,9 @@ func _on_streamerbot_command(data: Dictionary) -> void:
 	)
 	while _pending_tracker.size() > 32:
 		_pending_tracker.pop_front()
-	var sub := "Waiting for game…"
-	if who != "Someone":
-		sub = "%s — waiting for game…" % who
-	var icon_rune: Texture2D = null
-	var icon_item: Texture2D = null
-	var mob_pending: Array[Texture2D] = []
-	if cmd == "scroll":
-		var pair3: Dictionary = _ScrollArt.rune_and_item_for_scroll_hint(
-			scroll_hint, GameWebSocketClient.last_game_snapshot
-		)
-		icon_rune = pair3.get("rune", null) as Texture2D
-		icon_item = pair3.get("item", null) as Texture2D
-	elif cmd == "spawn" or cmd == "champion":
-		mob_pending = _MobArt.idle_frames_for_monster_label(monster_hint)
-		if mob_pending.size() > 0:
-			icon_item = mob_pending[0]
-	_enqueue(
-		{
-			"kind": "pending",
-			"headline": headline,
-			"subtitle": sub,
-			"command": cmd,
-			"monster_hint": monster_hint,
-			"command_icon_rune": icon_rune,
-			"command_icon_item": icon_item,
-			"mob_idle_frames": mob_pending,
-		}
-	)
 
 
-func _headline_from_streamerbot(data: Dictionary) -> String:
+func _headline_from_command(data: Dictionary) -> String:
 	var cmd := str(data.get("command", "")).to_lower()
 	match cmd:
 		"spawn", "champion":
@@ -807,6 +729,8 @@ func _toast_timing_for_item(item: Dictionary) -> Dictionary:
 
 
 func _item_matches_free_promo(item: Dictionary) -> bool:
+	if bool(item.get("is_free", false)):
+		return true
 	var cmd := str(item.get("command", "")).strip_edges().to_lower()
 	var monster := str(item.get("monster_hint", "")).strip_edges()
 	if cmd.is_empty():
@@ -980,7 +904,7 @@ func _burst_fx(_kind: String) -> void:
 	return
 
 
-func _on_typed_message_received(type_name: String, data: Dictionary) -> void:
+func _on_playalong_event(type_name: String, data: Dictionary) -> void:
 	if type_name == "playalong_wipe":
 		CompanionAudio.play_shatter(true)
 		var victims := int(data.get("victims", 0))

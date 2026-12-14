@@ -197,10 +197,10 @@ Replaces ~40 loose `.txt` / `.json` / `.jsonl` / `.lock` files with 9 clean tabl
    - `Lastest UI/companion_settings_remote.json` (or `user://companion_settings.cfg`) → `companion_profiles`
    - `Lastest UI/obs_inv_layout.json` + `obs_ui_actions.json` → `obs_ui_rules`
 2. **External Assets → `stack/assets/` & `companion/assets/sounds/`:**
-   - `C:/Users/dalto/Pictures/!Stream Assets/game maks.png` & `mask inv 1.png`
-   - `C:/Users/dalto/Documents/My Games/SPD assets/assets/music/`
-   - `C:/Users/dalto/Documents/Sounds/fart-with-reverb.mp3` & `C:/Users/dalto/Documents/My Games/SPD assets/assets/sounds/teleport.mp3`
-   - Optional review of `mrbeast.png` & the 2 `Videos/Screenshot*.png` references in `New_for_32.json`
+   - `<user-assets>/game maks.png` & `mask inv 1.png`
+   - `<user-assets>/music/`
+   - `<user-assets>/sounds/fart-with-reverb.mp3` & `teleport.mp3`
+   - Optional review of `mrbeast.png` & the 2 `Screenshot*.png` references in `New_for_32.json`
 3. **OBS Sanitization → `stack/obs/`:**
    - Copies `OBS-Studio-32.2.2-Windows-x64/config/obs-studio/basic/scenes/New_for_32.json` and `basic/profiles/SPD/` (excluding `service.json` stream keys!)
    - Replaces absolute asset paths with `{{ROOT}}/stack/assets/...`

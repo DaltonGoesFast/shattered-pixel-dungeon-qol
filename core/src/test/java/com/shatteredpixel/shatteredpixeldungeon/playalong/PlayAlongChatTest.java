@@ -103,20 +103,25 @@ public class PlayAlongChatTest {
 
 	@Test
 	public void streamRoomForChatChecksLiveRoomAndRelayFlag() {
-		// Live relay room code overrides saved relay settings.
-		assertFalse(PlayAlongChat.isStreamRoomForChat(true, "K7MQ", "dalton"));
-		assertFalse(PlayAlongChat.isStreamRoomForChat(true, "freddy", "dalton"));
-		assertTrue(PlayAlongChat.isStreamRoomForChat(true, "dalton", null));
-		assertTrue(PlayAlongChat.isStreamRoomForChat(false, "dalton", null));
+		PlayAlongConfig.ignoreRuntimeFilesForTest = true;
+		try {
+			// Live relay room code overrides saved relay settings.
+			assertFalse(PlayAlongChat.isStreamRoomForChat(true, "K7MQ", "dalton"));
+			assertFalse(PlayAlongChat.isStreamRoomForChat(true, "freddy", "dalton"));
+			assertTrue(PlayAlongChat.isStreamRoomForChat(true, "dalton", null));
+			assertTrue(PlayAlongChat.isStreamRoomForChat(false, "dalton", null));
 
-		// Direct hosting (relay off, no live room code) is never treated as the stream room.
-		assertFalse(PlayAlongChat.isStreamRoomForChat(false, null, "dalton"));
-		assertFalse(PlayAlongChat.isStreamRoomForChat(false, "", "dalton"));
+			// Direct hosting (relay off, no live room code) is never treated as the stream room.
+			assertFalse(PlayAlongChat.isStreamRoomForChat(false, null, "dalton"));
+			assertFalse(PlayAlongChat.isStreamRoomForChat(false, "", "dalton"));
 
-		// Before a relay room code arrives, configured reserved room counts only when relay is enabled.
-		assertTrue(PlayAlongChat.isStreamRoomForChat(true, null, "dalton"));
-		assertFalse(PlayAlongChat.isStreamRoomForChat(true, null, null));
-		assertFalse(PlayAlongChat.isStreamRoomForChat(true, null, "freddy"));
+			// Before a relay room code arrives, configured reserved room counts only when relay is enabled.
+			assertTrue(PlayAlongChat.isStreamRoomForChat(true, null, "dalton"));
+			assertFalse(PlayAlongChat.isStreamRoomForChat(true, null, null));
+			assertFalse(PlayAlongChat.isStreamRoomForChat(true, null, "freddy"));
+		} finally {
+			PlayAlongConfig.ignoreRuntimeFilesForTest = false;
+		}
 	}
 
 	@Test
@@ -246,7 +251,7 @@ public class PlayAlongChatTest {
 			// Living racer sends a message with spoofed username and fromHost=true; server must overwrite both.
 			WireMessage spoofed = new WireMessage();
 			spoofed.type = "room_chat";
-			spoofed.username = "Dalton";
+			spoofed.username = "HostPlayer";
 			spoofed.fromHost = true;
 			spoofed.message = "  hello\nfrom alice  ";
 			alice.send(spoofed);

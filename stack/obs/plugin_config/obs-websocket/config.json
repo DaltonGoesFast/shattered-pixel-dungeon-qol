@@ -1,0 +1,8 @@
+{
+    "alerts_enabled": false,
+    "auth_required": false,
+    "first_load": false,
+    "server_enabled": true,
+    "server_password": "{{OBS_WS_PASSWORD}}",
+    "server_port": 4456
+}

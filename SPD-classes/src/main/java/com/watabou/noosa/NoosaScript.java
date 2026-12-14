@@ -180,8 +180,8 @@ public class NoosaScript extends Script {
 				//This fixes pixel scaling issues on some hidpi displays (mainly on macOS)
 				// because for some reason all other openGL operations work on virtual pixels
 				// but glScissor operations work on real pixels
-				float xScale = DeviceCompat.getRealPixelScaleX();
-				float yScale = DeviceCompat.getRealPixelScaleY();
+				float xScale = Camera.isProjectionSurfaceOverridden() ? 1f : DeviceCompat.getRealPixelScaleX();
+				float yScale = Camera.isProjectionSurfaceOverridden() ? 1f : DeviceCompat.getRealPixelScaleY();
 
 				Gdx.gl20.glScissor(
 						Math.round(camera.x * xScale),

@@ -1,5 +1,5 @@
 extends Control
-## Streamer.bot UDP overlays: YouTube superchat / gifted membership, Twitch sub / highlight.
+## Hub paid-notice overlays: YouTube superchat/membership, Twitch sub/resub/bits, TikTok gifts.
 
 const _SpdUi := preload("res://scripts/spd_ui_art.gd")
 const _FONT := preload("res://assets/fonts/pixel_font.ttf")
@@ -9,6 +9,8 @@ const KIND_GIFTED := "gifted_membership"
 const KIND_GIFTED_SUBS := "gifted_subs"
 const KIND_MEMBERSHIP := "membership"
 const KIND_SUB := "sub"
+const KIND_CHEER := "cheer"
+const KIND_TIKTOK_GIFT := "tiktok_gift"
 const KIND_HIGHLIGHT := "highlight"
 
 var _slot: Control
@@ -34,18 +36,15 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build()
-	StreamerBotUdp.ui_event.connect(_on_ui_event)
+	HubClient.paid_notice_received.connect(_on_paid_notice)
+	HubClient.obs_scene_changed.connect(_on_hub_obs_scene_changed)
+	HubClient.disconnected_from_hub.connect(_on_obs_disconnected)
+	_obs_scene_known = HubClient.obs_scene_known
+	_scene_kind = HubClient.obs_scene_kind
 	CompanionConfig.settings_saved.connect(_on_cfg)
 	CompanionConfig.settings_loaded.connect(_on_cfg)
 	CompanionConfig.preview_visibility_changed.connect(_update_layer_visibility)
 	get_viewport().size_changed.connect(_apply_layout)
-	var obs := get_node_or_null("/root/ObsWebSocketClient")
-	if obs:
-		if obs.has_signal("program_scene_kind_changed"):
-			obs.program_scene_kind_changed.connect(_on_obs_scene_kind)
-		else:
-			obs.pause_scene_active_changed.connect(_on_obs_pause)
-		obs.disconnected_from_obs.connect(_on_obs_disconnected)
 	_on_cfg()
 
 
@@ -103,15 +102,13 @@ func _on_cfg() -> void:
 		_render_item(_preview_sample)
 
 
-func _on_obs_scene_kind(kind: StringName) -> void:
-	_obs_scene_known = true
-	_scene_kind = kind
-	_update_layer_visibility()
-
-
-func _on_obs_pause(is_pause: bool) -> void:
-	_obs_scene_known = true
-	_scene_kind = CompanionConfig.SCENE_PAUSE if is_pause else CompanionConfig.SCENE_MAIN
+func _on_hub_obs_scene_changed(_scene_name: String, kind: StringName, obs_connected: bool) -> void:
+	if obs_connected and kind != CompanionConfig.SCENE_UNKNOWN:
+		_obs_scene_known = true
+		_scene_kind = kind
+	else:
+		_obs_scene_known = false
+		_scene_kind = CompanionConfig.SCENE_UNKNOWN
 	_update_layer_visibility()
 
 
@@ -221,7 +218,7 @@ func _apply_layout() -> void:
 		_row.pivot_offset = Vector2(roundf(_row.size.x * 0.5), roundf(_row.size.y * 0.5))
 
 
-func _on_ui_event(data: Dictionary) -> void:
+func _on_paid_notice(data: Dictionary) -> void:
 	if not CompanionConfig.paid_notice_enabled:
 		return
 	var kind := _normalize_kind(data)
@@ -248,7 +245,6 @@ func _normalize_kind(data: Dictionary) -> String:
 		"superchat", "super_chat", "yt_superchat", "youtube_superchat":
 			return KIND_SUPERCHAT
 		"gifted_membership", "gift_membership", "membership_gift", "gifted", "yt_gift":
-			# C03 may still send ui=gifted_membership for Twitch gift subs.
 			var plat_g := str(data.get("platform", data.get("eventSource", ""))).strip_edges().to_lower()
 			if plat_g.contains("twitch"):
 				return KIND_GIFTED_SUBS
@@ -258,15 +254,17 @@ func _normalize_kind(data: Dictionary) -> String:
 		"membership", "member", "new_sponsor", "yt_member", "yt_membership", "sponsor":
 			return KIND_MEMBERSHIP
 		"sub", "subscription", "twitch_sub", "subscribe", "resub":
-			# C02 may still send ui=sub for YouTube New Sponsor; prefer membership copy.
 			var plat := str(data.get("platform", data.get("eventSource", ""))).strip_edges().to_lower()
 			if plat.contains("youtube") or plat == "yt":
 				return KIND_MEMBERSHIP
 			return KIND_SUB
+		"cheer", "bits", "twitch_cheer":
+			return KIND_CHEER
+		"tiktok_gift", "gift", "tiktok_donation":
+			return KIND_TIKTOK_GIFT
 		"highlight", "highlighted_message", "highlight_my_message", "twitch_highlight":
 			return KIND_HIGHLIGHT
 		"paid_notice", "notice":
-			# Require explicit kind when ui is generic.
 			return str(data.get("kind", "")).strip_edges().to_lower()
 		_:
 			return ""
@@ -274,7 +272,7 @@ func _normalize_kind(data: Dictionary) -> String:
 
 func _kind_enabled(kind: String) -> bool:
 	match kind:
-		KIND_SUPERCHAT:
+		KIND_SUPERCHAT, KIND_CHEER, KIND_TIKTOK_GIFT:
 			return CompanionConfig.paid_notice_enable_superchat
 		KIND_GIFTED, KIND_GIFTED_SUBS:
 			return CompanionConfig.paid_notice_enable_gifted_membership
@@ -296,10 +294,15 @@ func _build_item(kind: String, data: Dictionary) -> Dictionary:
 	var message := str(
 		data.get("message", data.get("text", data.get("msg", "")))
 	).strip_edges()
-	var amount := str(data.get("amount", data.get("value", ""))).strip_edges()
+	var amount := str(data.get("amount_display", data.get("amount", data.get("value", "")))).strip_edges()
+	if amount.is_empty() and int(data.get("amount_cents", 0)) > 0:
+		amount = EarningsState.format_usd(int(data.get("amount_cents", 0)))
 	var tier := str(data.get("tier", data.get("sub_tier", ""))).strip_edges()
-	var months := str(data.get("months", data.get("cumulative_months", ""))).strip_edges()
-	var count := str(data.get("count", data.get("gift_count", data.get("total", "")))).strip_edges()
+	var months_int := int(data.get("months", data.get("cumulative_months", 0)))
+	var months := str(months_int) if months_int > 0 else ""
+	var count_int := int(data.get("count", data.get("gift_count", data.get("total", 0))))
+	var count := str(count_int) if count_int > 0 else ""
+	var gift_name := str(data.get("gift_name", "")).strip_edges()
 	var ttl := CompanionConfig.paid_notice_default_ttl_sec
 	if data.has("ttl_sec"):
 		ttl = maxf(0.5, float(data.get("ttl_sec")))
@@ -317,19 +320,35 @@ func _build_item(kind: String, data: Dictionary) -> Dictionary:
 				title = "%s — Super Chat" % user
 			else:
 				title = "%s — Super Chat %s" % [user, amount]
+		KIND_CHEER:
+			if user.is_empty():
+				title = "Cheer %s" % amount if not amount.is_empty() else "Cheer"
+			elif amount.is_empty():
+				title = "%s cheered!" % user
+			else:
+				title = "%s cheered %s!" % [user, amount]
+		KIND_TIKTOK_GIFT:
+			var gift_desc := gift_name if not gift_name.is_empty() else "TikTok Gift"
+			if count_int > 1:
+				gift_desc = "%dx %s" % [count_int, gift_desc]
+			if user.is_empty():
+				title = gift_desc
+			elif amount.is_empty():
+				title = "%s sent %s" % [user, gift_desc]
+			else:
+				title = "%s sent %s (%s)" % [user, gift_desc, amount]
 		KIND_GIFTED:
 			if user.is_empty():
 				title = "Gifted membership"
-			elif count.is_empty():
+			elif count.is_empty() or count_int <= 1:
 				title = "%s gifted a membership" % user
 			else:
 				title = "%s gifted %s memberships" % [user, count]
-			# Do not show YT membership level names (e.g. "Test Level") as body.
 			body = ""
 		KIND_GIFTED_SUBS:
 			if user.is_empty():
 				title = "Gifted subscriptions"
-			elif count.is_empty():
+			elif count.is_empty() or count_int <= 1:
 				title = "%s gifted a subscription" % user
 			else:
 				title = "%s gifted %s subscriptions" % [user, count]
@@ -373,6 +392,10 @@ func _kind_banner(kind: String) -> String:
 	match kind:
 		KIND_SUPERCHAT:
 			return "SUPER CHAT"
+		KIND_CHEER:
+			return "CHEER"
+		KIND_TIKTOK_GIFT:
+			return "TIKTOK GIFT"
 		KIND_GIFTED:
 			return "GIFTED MEMBERSHIP"
 		KIND_GIFTED_SUBS:

@@ -1965,13 +1965,23 @@ public class GameScene extends PixelScene {
 	public static void gameOver() {
 		if (scene == null) return;
 
+		final boolean returnToLobby = PlayAlongService.hostDeathReturnsToLobby();
+
 		Banner gameOver = new Banner( BannerSprites.get( BannerSprites.Type.GAME_OVER ) );
 		gameOver.show( 0x000000, 2f );
 		scene.showBanner( gameOver );
 
-		StyledButton restart = new StyledButton(Chrome.Type.GREY_BUTTON_TR, Messages.get(StartScene.class, "new"), 9){
+		String primaryLabel = returnToLobby
+				? Messages.get(PlayAlongService.class, "btn_return_to_lobby")
+				: Messages.get(StartScene.class, "new");
+		StyledButton restart = new StyledButton(Chrome.Type.GREY_BUTTON_TR, primaryLabel, 9){
 			@Override
 			protected void onClick() {
+				if (PlayAlongService.hostDeathReturnsToLobby()) {
+					com.shatteredpixel.shatteredpixeldungeon.utils.TrainingExport.onSessionEnd();
+					PlayAlongService.returnToLobbyAfterHostDeath();
+					return;
+				}
 				PlayAlongService.disconnect();
 				GamesInProgress.selectedClass = Dungeon.hero.heroClass;
 				GamesInProgress.curSlot = GamesInProgress.firstEmpty();
@@ -2034,9 +2044,17 @@ public class GameScene extends PixelScene {
 		);
 		scene.add(menu);
 
-		StyledButton titleScreen = new StyledButton(Chrome.Type.GREY_BUTTON_TR, Messages.get(WndGame.class, "menu"), 9){
+		String bottomLabel = returnToLobby
+				? Messages.get(WndGame.class, "rankings")
+				: Messages.get(WndGame.class, "menu");
+		StyledButton titleScreen = new StyledButton(Chrome.Type.GREY_BUTTON_TR, bottomLabel, 9){
 			@Override
 			protected void onClick() {
+				if (PlayAlongService.hostDeathReturnsToLobby()) {
+					InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
+					Game.switchScene(RankingsScene.class);
+					return;
+				}
 				try {
 					Dungeon.saveAll();
 				} catch (java.io.IOException e) {
@@ -2053,7 +2071,7 @@ public class GameScene extends PixelScene {
 				super.update();
 			}
 		};
-		titleScreen.icon(Icons.get(Icons.DISPLAY));
+		titleScreen.icon(Icons.get(returnToLobby ? Icons.RANKINGS : Icons.DISPLAY));
 		titleScreen.alpha(0);
 		titleScreen.camera = uiCamera;
 		titleScreen.setSize(Math.max(80, titleScreen.reqWidth()), 20);

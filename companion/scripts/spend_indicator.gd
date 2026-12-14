@@ -1,7 +1,7 @@
 extends HBoxContainer
 
 ## Mirrors WndChallenges rows: RedButton chrome (Chrome.Type.RED_BUTTON) + CheckBox Icons.CHECKED / UNCHECKED on the right.
-## Locked when [code]spend_disabled.txt[/code] exists (spending off).
+## Driven live by Stream Hub `spend_state` (`enabled: bool`).
 
 const _SpdUi := preload("res://scripts/spd_ui_art.gd")
 const _TEX_ON := preload("res://assets/ui_spd/icons/icons_checked.png")
@@ -12,9 +12,7 @@ const _TEX_OFF := preload("res://assets/ui_spd/icons/icons_unchecked.png")
 @onready var _status_label: Label = $RedStrip/RowMargin/HBox/StatusLabel
 @onready var _toggle: TextureRect = $RedStrip/RowMargin/HBox/ToggleTex
 
-var _accum: float = 0.0
-## -1 = not yet polled; 0 = spending disabled (lock file present); 1 = spending allowed (no file).
-var _last_code: int = -1
+var _spend_enabled: bool = true
 
 
 func _ready() -> void:
@@ -22,22 +20,32 @@ func _ready() -> void:
 	CompanionConfig.settings_saved.connect(_on_cfg)
 	CompanionConfig.settings_loaded.connect(_on_cfg)
 	get_viewport().size_changed.connect(_schedule_reposition)
-	_apply_anchor_pins()
-	_apply_chrome()
-	_apply_padding()
-	_apply_label_scale()
-	_apply_visibility()
-	_poll_now(true)
+	if HubClient != null:
+		HubClient.spend_state_changed.connect(_on_spend_state_changed)
+		_spend_enabled = HubClient.spend_enabled
+	_on_cfg()
 
 
 func _on_cfg() -> void:
-	_accum = 0.0
 	_apply_anchor_pins()
 	_apply_chrome()
 	_apply_padding()
 	_apply_label_scale()
+	_apply_spend_visual()
+
+
+func _on_spend_state_changed(enabled: bool) -> void:
+	_spend_enabled = enabled
+	_apply_spend_visual()
+
+
+func _apply_spend_visual() -> void:
+	var locked := not _spend_enabled
+	_toggle.texture = _TEX_OFF if locked else _TEX_ON
+	_toggle.modulate = Color.WHITE
 	_apply_visibility()
-	_poll_now(true)
+	if visible:
+		_schedule_reposition()
 
 
 func _apply_chrome() -> void:
@@ -86,33 +94,15 @@ func _apply_anchor_pins() -> void:
 	offset_bottom = 0.0
 
 
-func _physics_process(delta: float) -> void:
-	if not CompanionConfig.element_enabled(self, "spend_indicator"):
-		return
-	if CompanionConfig.spend_lock_file_path.strip_edges().is_empty():
-		return
-	var step: float = maxf(0.05, CompanionConfig.spend_lock_poll_sec)
-	_accum += delta
-	if _accum < step:
-		return
-	_accum = 0.0
-	_poll_now(false)
-
-
 func _apply_visibility() -> void:
-	var path_ok: bool = not CompanionConfig.spend_lock_file_path.strip_edges().is_empty()
-	var want := CompanionConfig.element_enabled(self, "spend_indicator") and path_ok
+	var want := CompanionConfig.element_enabled(self, "spend_indicator")
 	if want and CompanionConfig.is_vertical_layout(self):
 		var L := CompanionConfig.layout_data_for(self)
-		if L.hide_spend_when_off:
-			var path: String = CompanionConfig.spend_lock_file_path.strip_edges()
-			if FileAccess.file_exists(path):
-				want = false
+		if L.hide_spend_when_off and not _spend_enabled:
+			want = false
 	visible = want
-	if not visible:
-		_last_code = -1
-		return
-	_schedule_reposition()
+	if visible:
+		_schedule_reposition()
 
 
 func _schedule_reposition() -> void:
@@ -146,22 +136,3 @@ func _reposition_to_corner() -> void:
 			x = r.size.x - float(mx) - sz.x
 			y = r.size.y - float(my) - sz.y
 	position = Vector2(x, y)
-
-
-func _poll_now(force: bool) -> void:
-	if not CompanionConfig.element_enabled(self, "spend_indicator"):
-		return
-	var path: String = CompanionConfig.spend_lock_file_path.strip_edges()
-	if path.is_empty():
-		return
-	var locked: bool = FileAccess.file_exists(path)
-	var code: int = 0 if locked else 1
-	if not force and code == _last_code:
-		return
-	_last_code = code
-	_toggle.texture = _TEX_OFF if locked else _TEX_ON
-	_toggle.modulate = Color.WHITE
-	# Vertical may hide entirely while locked; re-evaluate after each poll.
-	_apply_visibility()
-	if visible:
-		_schedule_reposition()

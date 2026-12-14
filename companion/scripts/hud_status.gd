@@ -2,7 +2,7 @@ extends PanelContainer
 
 @onready var _ws: Label = $MarginContainer/VBox/WSRow/Value
 @onready var _obs: Label = $MarginContainer/VBox/OBSRow/Value
-@onready var _udp: Label = $MarginContainer/VBox/UDPRow/Value
+@onready var _bridges: Label = $MarginContainer/VBox/UDPRow/Value
 @onready var _snap: Label = $MarginContainer/VBox/SnapshotRow/Value
 @onready var _summon: Label = $MarginContainer/VBox/SummonMarchRow/Value
 @onready var _settings_btn: Button = $MarginContainer/VBox/HintRow/SettingsBtn
@@ -12,74 +12,93 @@ var _last_snap_keys: int = 0
 
 func _ready() -> void:
 	visible = CompanionConfig.hud_status_panel_visible
-	GameWebSocketClient.connected_to_game.connect(_on_ws_conn)
-	GameWebSocketClient.disconnected_from_game.connect(_on_ws_disc)
-	GameWebSocketClient.snapshot_received.connect(_on_snap)
-	StreamerBotUdp.command_attempt.connect(_on_udp)
-	SummonPollService.connection_restored.connect(_refresh_summon)
-	SummonPollService.connection_lost.connect(_refresh_summon)
-	SummonPollService.summon_received.connect(_on_summon_received)
-	BestiaryPollService.connection_restored.connect(_refresh_summon)
-	BestiaryPollService.connection_lost.connect(_refresh_summon)
+	HubClient.connected_to_hub.connect(_refresh_all)
+	HubClient.disconnected_from_hub.connect(_refresh_all)
+	HubClient.connection_status_changed.connect(_on_connections_changed)
+	HubClient.obs_scene_changed.connect(_on_obs_scene_changed)
+	HubClient.game_snapshot_received.connect(_on_snap)
+	HubClient.summon_march_received.connect(_on_summon_received)
+	HubClient.bestiary_updated.connect(_on_bestiary_updated)
 	CompanionConfig.settings_saved.connect(_on_settings_saved)
 	CompanionConfig.settings_loaded.connect(_on_settings_loaded)
 	_settings_btn.pressed.connect(_on_settings_btn_pressed)
-	var obs := get_node_or_null("/root/ObsWebSocketClient")
-	if obs:
-		obs.connected_to_obs.connect(_refresh_obs)
-		obs.disconnected_from_obs.connect(_refresh_obs)
-		if obs.has_signal("program_scene_kind_changed"):
-			obs.program_scene_kind_changed.connect(_on_obs_scene_kind)
-	_refresh_ws(false)
+	_refresh_all()
+
+
+func _refresh_all() -> void:
+	_refresh_hub()
 	_refresh_obs()
-	_udp.text = "UDP :%d" % CompanionConfig.streamerbot_udp_port
+	_refresh_bridges()
 	_refresh_summon()
+	if not HubClient.last_game_snapshot.is_empty():
+		_on_snap(HubClient.last_game_snapshot)
 
 
-func _on_ws_conn() -> void:
-	_refresh_ws(true)
+func _on_connections_changed(_conns: Dictionary) -> void:
+	_refresh_obs()
+	_refresh_bridges()
 
 
-func _on_ws_disc() -> void:
-	_refresh_ws(false)
-
-
-func _on_obs_scene_kind(_kind: StringName) -> void:
+func _on_obs_scene_changed(_scene_name: String, _kind: StringName, _obs_connected: bool) -> void:
 	_refresh_obs()
 
 
-func _refresh_obs(_a: Variant = null) -> void:
+func _refresh_hub() -> void:
+	if HubClient.is_connected_to_hub:
+		_ws.text = "Connected (%s)" % HubClient.connected_url
+	else:
+		_ws.text = "Reconnecting (%s)..." % CompanionConfig.hub_ws_url
+
+
+func _refresh_obs() -> void:
 	if _obs == null:
 		return
 	if not CompanionConfig.obs_scene_sync_enabled:
-		_obs.text = "disabled"
+		_obs.text = "scene sync disabled"
 		return
-	var client := get_node_or_null("/root/ObsWebSocketClient")
-	var endpoint := "%s:%d" % [CompanionConfig.obs_ws_host, CompanionConfig.obs_ws_port]
-	if client != null and client.has_method("is_connected_to_obs") and client.is_connected_to_obs():
-		var scene := str(client.get("current_scene_name")).strip_edges()
-		_obs.text = "%s  %s" % [endpoint, scene if not scene.is_empty() else "identified"]
+	if not HubClient.is_connected_to_hub:
+		_obs.text = "waiting for Hub"
+		return
+	if HubClient.is_obs_connected():
+		var scene := HubClient.obs_scene_name.strip_edges()
+		_obs.text = scene if not scene.is_empty() else "connected"
 	else:
-		_obs.text = "reconnecting %s" % endpoint
+		_obs.text = "disconnected"
 
 
-func _refresh_ws(connected: bool) -> void:
-	if connected:
-		_ws.text = "WS connected (%s:%d)" % [CompanionConfig.game_ws_host, CompanionConfig.game_ws_port]
-	else:
-		_ws.text = "WS reconnecting…"
+func _refresh_bridges() -> void:
+	if _bridges == null:
+		return
+	if not HubClient.is_connected_to_hub:
+		_bridges.text = "Hub offline"
+		return
+	var parts: PackedStringArray = [
+		"Game:%s" % ("OK" if HubClient.is_game_connected() else "off"),
+		"SB:%s" % ("OK" if HubClient.is_streamerbot_connected() else "off"),
+		"KOI:%s" % ("OK" if HubClient.is_casterlabs_connected() else "off"),
+	]
+	_bridges.text = " · ".join(parts)
 
 
 func _refresh_summon() -> void:
 	if not CompanionConfig.summon_march_enabled and not CompanionConfig.bestiary_hud_enabled:
 		_summon.text = "disabled"
 		return
+	var state_str := "Hub OK" if HubClient.is_connected_to_hub else "Hub off"
 	var parts: PackedStringArray = []
 	if CompanionConfig.summon_march_enabled:
-		parts.append("march:%s" % ("OK" if SummonPollService.is_server_connected else "off"))
+		parts.append("march:%s" % state_str)
 	if CompanionConfig.bestiary_hud_enabled:
-		parts.append("bestiary:%s" % ("OK" if BestiaryPollService.is_server_connected else "off"))
+		var lv := int(HubClient.last_bestiary_payload.get("level", 0))
+		if lv > 0:
+			parts.append("bestiary:Lv%d" % lv)
+		else:
+			parts.append("bestiary:%s" % state_str)
 	_summon.text = " / ".join(parts)
+
+
+func _on_bestiary_updated(_payload: Dictionary) -> void:
+	_refresh_summon()
 
 
 func _on_summon_received(event: Dictionary) -> void:
@@ -88,24 +107,18 @@ func _on_summon_received(event: Dictionary) -> void:
 
 func _on_settings_saved() -> void:
 	visible = CompanionConfig.hud_status_panel_visible
-	_udp.text = "UDP :%d" % CompanionConfig.streamerbot_udp_port
-	_refresh_ws(GameWebSocketClient.is_connected_to_game())
-	_refresh_obs()
-	_refresh_summon()
+	_refresh_all()
 
 
 func _on_settings_loaded() -> void:
 	visible = CompanionConfig.hud_status_panel_visible
+	_refresh_all()
 
 
 func _on_settings_btn_pressed() -> void:
 	var w: Window = get_node_or_null("../../SettingsWindow") as Window
 	if w:
 		w.visible = not w.visible
-
-
-func _on_udp(_data: Dictionary) -> void:
-	_udp.text = "UDP :%d (packet)" % CompanionConfig.streamerbot_udp_port
 
 
 func _on_snap(data: Dictionary) -> void:

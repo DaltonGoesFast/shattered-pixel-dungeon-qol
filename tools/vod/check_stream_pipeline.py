@@ -1,22 +1,35 @@
 """
 check_stream_pipeline.py - Preflight checks before a stream.
 
-PASS/FAIL/WARN for OBS WS, game WS, Gemini key, CUDA, ffmpeg, Videos & telemetry dirs.
-Hard failures (missing ffmpeg / Videos) exit non-zero. Soft warnings do not.
+PASS/FAIL/WARN for Stream Hub, OBS WS, game WS, Gemini key, CUDA, ffmpeg, Videos & telemetry dirs.
+Hard failures (missing ffmpeg / Videos / telemetry dir) exit non-zero. Soft warnings do not.
 """
+
+from __future__ import annotations
 
 import os
 import sys
 import json
 import shutil
 import socket
+from urllib.parse import urlparse
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-UI_DIR = os.path.normpath(os.path.join(SCRIPT_DIR, "..", "Lastest UI"))
-TELEMETRY_DIR = os.path.join(UI_DIR, "telemetry_logs")
-VIDEOS_DIR = os.path.expanduser("~/Videos")
-DEFAULT_OBS_PORTS = [4456, 4455]
-GAME_HOST, GAME_PORT = "127.0.0.1", 5001
+REPO_ROOT = os.path.normpath(os.path.join(SCRIPT_DIR, "..", ".."))
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
+
+RUNTIME_DATA_DIR = os.path.abspath(
+    os.path.expanduser(os.environ.get("HUB_DATA_DIR") or os.path.join(REPO_ROOT, "runtime", "data"))
+)
+CONFIG_PATH = os.path.join(RUNTIME_DATA_DIR, "config.json")
+TELEMETRY_DIR = os.path.abspath(
+    os.path.expanduser(os.environ.get("SPD_TELEMETRY_DIR") or os.path.join(RUNTIME_DATA_DIR, "telemetry_logs"))
+)
+VIDEOS_DIR = os.path.abspath(os.path.expanduser(os.environ.get("SPD_VIDEOS_DIR") or "~/Videos"))
+DEFAULT_OBS_PORTS = [4455, 4456]
+DEFAULT_HUB_HOST, DEFAULT_HUB_PORT = "127.0.0.1", 5000
+DEFAULT_GAME_HOST, DEFAULT_GAME_PORT = "127.0.0.1", 5001
 
 hard_fail = 0
 warns = 0
@@ -49,28 +62,45 @@ def tcp_open(host, port, timeout=1.5) -> bool:
         return False
 
 
-def obs_ports_to_check():
+def _load_hub_config(config_path: str | None = None) -> dict:
+    cfg_path = config_path or CONFIG_PATH
+    if not os.path.exists(cfg_path):
+        return {}
+    try:
+        with open(cfg_path, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _parse_ws_host_port(url: str, default_host: str, default_port: int) -> tuple[str, int]:
+    if not url:
+        return default_host, default_port
+    try:
+        parsed = urlparse(url)
+        host = parsed.hostname or default_host
+        port = parsed.port or default_port
+        return host, int(port)
+    except Exception:
+        return default_host, default_port
+
+
+def obs_ports_to_check(config_path: str | None = None) -> list[int]:
     ports = list(DEFAULT_OBS_PORTS)
-    cfg = os.path.join(UI_DIR, "obs_ui_actions.json")
-    if os.path.exists(cfg):
-        try:
-            with open(cfg, encoding="utf-8") as f:
-                data = json.load(f)
-            url = data.get("obs_ws_url") or ""
-            # ws://127.0.0.1:4456
-            if ":" in url:
-                tail = url.rsplit(":", 1)[-1].rstrip("/")
-                if tail.isdigit():
-                    p = int(tail)
-                    if p not in ports:
-                        ports.insert(0, p)
-        except Exception:
-            pass
+    data = _load_hub_config(config_path)
+    url = str(data.get("obs_ws_url") or "").strip()
+    if url:
+        _, port = _parse_ws_host_port(url, "127.0.0.1", DEFAULT_OBS_PORTS[0])
+        if port not in ports:
+            ports.insert(0, port)
+        elif ports[0] != port:
+            ports.remove(port)
+            ports.insert(0, port)
     return ports
 
 
 def check_gemini_key():
-    sys.path.insert(0, SCRIPT_DIR)
     try:
         from generate_cuts_gemini import load_api_key
         key = load_api_key()
@@ -79,13 +109,21 @@ def check_gemini_key():
     if key.strip():
         ok(f"GEMINI_API_KEY present ({len(key.strip())} chars)")
         return
-    warn("GEMINI_API_KEY missing — process_stream will fail-soft to heuristic cuts")
+    warn("GEMINI_API_KEY / GOOGLE_API_KEY missing (env or runtime/data/secrets.env) — process_stream will fail-soft to heuristic cuts")
 
 
 def main():
     print("=" * 65)
     print("   STREAM PIPELINE PREFLIGHT")
     print("=" * 65)
+
+    cfg = _load_hub_config()
+    hub_host = str(cfg.get("host") or DEFAULT_HUB_HOST)
+    hub_port = int(cfg.get("port") or DEFAULT_HUB_PORT)
+    obs_host, _ = _parse_ws_host_port(str(cfg.get("obs_ws_url") or ""), "127.0.0.1", DEFAULT_OBS_PORTS[0])
+    game_host, game_port = _parse_ws_host_port(
+        str(cfg.get("game_ws_url") or ""), DEFAULT_GAME_HOST, DEFAULT_GAME_PORT
+    )
 
     # ffmpeg / ffprobe
     ffmpeg = shutil.which("ffmpeg")
@@ -103,48 +141,54 @@ def main():
     if os.path.isdir(VIDEOS_DIR):
         test_path = os.path.join(VIDEOS_DIR, ".pipeline_write_test")
         try:
-            with open(test_path, "w") as f:
+            with open(test_path, "w", encoding="utf-8") as f:
                 f.write("ok")
             os.remove(test_path)
-            ok(f"~/Videos writable ({VIDEOS_DIR})")
+            ok(f"Videos dir writable ({VIDEOS_DIR})")
         except Exception as e:
-            fail(f"~/Videos not writable: {e}")
+            fail(f"Videos dir not writable: {e}")
     else:
-        fail(f"~/Videos missing: {VIDEOS_DIR}")
+        fail(f"Videos dir missing: {VIDEOS_DIR}")
 
     # Telemetry dir
     try:
         os.makedirs(TELEMETRY_DIR, exist_ok=True)
         test_path = os.path.join(TELEMETRY_DIR, ".pipeline_write_test")
-        with open(test_path, "w") as f:
+        with open(test_path, "w", encoding="utf-8") as f:
             f.write("ok")
         os.remove(test_path)
         ok(f"telemetry_logs writable ({TELEMETRY_DIR})")
     except Exception as e:
         fail(f"telemetry_logs not writable: {e}")
 
+    # Stream Hub
+    if tcp_open(hub_host, hub_port):
+        ok(f"Stream Hub reachable on {hub_host}:{hub_port}")
+    else:
+        warn(f"Stream Hub not up on {hub_host}:{hub_port} — start with scripts/launch-stream.ps1 before streaming")
+
     # OBS WebSocket
     obs_ok = False
-    for port in obs_ports_to_check():
-        if tcp_open("127.0.0.1", port):
-            ok(f"OBS WebSocket reachable on 127.0.0.1:{port}")
+    obs_ports = obs_ports_to_check()
+    for port in obs_ports:
+        if tcp_open(obs_host, port):
+            ok(f"OBS WebSocket reachable on {obs_host}:{port}")
             obs_ok = True
             break
     if not obs_ok:
-        warn("OBS WebSocket not reachable on 4456/4455 — start OBS + enable WebSocket before recording")
+        warn(f"OBS WebSocket not reachable on {obs_host}:{obs_ports} — start OBS + enable WebSocket before recording")
 
     # Game WebSocket
-    if tcp_open(GAME_HOST, GAME_PORT):
-        ok(f"Game WebSocket reachable on {GAME_HOST}:{GAME_PORT}")
+    if tcp_open(game_host, game_port):
+        ok(f"Game WebSocket reachable on {game_host}:{game_port}")
     else:
-        warn(f"Game WebSocket not up on {GAME_HOST}:{GAME_PORT} — start the jar when streaming (OK if pre-launch)")
+        warn(f"Game WebSocket not up on {game_host}:{game_port} — start the jar when streaming (OK if pre-launch)")
 
     # Gemini
     check_gemini_key()
 
     # CUDA
     try:
-        sys.path.insert(0, SCRIPT_DIR)
         from whisper_cuda import setup_cuda_dlls, cuda_runtime_available
         setup_cuda_dlls()
         if cuda_runtime_available():

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""End-to-end check: one host, two players, plus the reserved dalton room.
+"""Tests for Play Along room-code relay: config, auth, and core forwarding.
 
-Run from the repo root:
+Run with pytest from the repo root:
 
-    python3 relay/test_playalong_relay.py
+    hub\\.venv\\Scripts\\python.exe -m pytest relay/test_playalong_relay.py -v
 """
 
 from __future__ import annotations
@@ -14,10 +14,11 @@ import sys
 import urllib.request
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
+import pytest
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import playalong_relay
 from playalong_relay import Relay, RelayConfig
@@ -46,6 +47,14 @@ def _http_health(port: int) -> str:
         return body
 
 
+def _http_rooms(port: int):
+    with urllib.request.urlopen("http://127.0.0.1:%d/rooms" % port, timeout=2) as resp:
+        body = resp.read().decode("utf-8")
+        if resp.status != 200:
+            raise AssertionError("rooms status %s" % resp.status)
+        return json.loads(body)
+
+
 async def _start(config: RelayConfig):
     relay = Relay(config)
     server = await relay.start()
@@ -54,6 +63,137 @@ async def _start(config: RelayConfig):
     return relay, server, port
 
 
+def test_neutral_defaults(tmp_path: Path):
+    cfg = RelayConfig()
+    assert cfg.host == "127.0.0.1"
+    assert cfg.port == 8765
+    assert cfg.reserved_room == "official"
+    assert cfg.reserved_token == ""
+    assert cfg.max_players == 80
+    assert cfg.max_message_bytes == 8 * 1024 * 1024
+    assert cfg.max_player_message_bytes == 4096
+    assert cfg.reclaim_grace == 120.0
+    assert cfg.empty_grace == 30.0
+
+    missing_env = tmp_path / "missing.env"
+    parsed_cfg = playalong_relay.config_from_env([], environ={}, secrets_file=missing_env)
+    assert parsed_cfg == cfg
+
+    assert "dalton" not in playalong_relay.BLOCKED_PUBLIC_NAMES
+    assert "daltongoesfast" not in playalong_relay.BLOCKED_PUBLIC_NAMES
+    assert "official" in playalong_relay.BLOCKED_PUBLIC_NAMES
+
+
+def test_secrets_env_loading(tmp_path: Path):
+    env_file = tmp_path / "secrets.env"
+    env_file.write_text(
+        "# Local secrets\n"
+        "PLAY_ALONG_TOKEN=\"secret-from-file\"\n"
+        "export PLAY_ALONG_HOST='0.0.0.0'\n"
+        "PLAY_ALONG_PORT=\n"
+        "PLAY_ALONG_RESERVED_ROOM=featured\n"
+        "PLAY_ALONG_MAX_PLAYERS=42\n"
+        "PLAY_ALONG_EMPTY_GRACE=15.5\n",
+        encoding="utf-8",
+    )
+    parsed = playalong_relay.parse_env_file(env_file)
+    assert parsed["PLAY_ALONG_TOKEN"] == "secret-from-file"
+    assert parsed["PLAY_ALONG_HOST"] == "0.0.0.0"
+    assert parsed["PLAY_ALONG_PORT"] == ""
+
+    cfg = playalong_relay.config_from_env([], environ={}, secrets_file=env_file)
+    assert cfg.reserved_token == "secret-from-file"
+    assert cfg.host == "0.0.0.0"
+    # Blank PLAY_ALONG_PORT= in secrets.env falls back cleanly to neutral default.
+    assert cfg.port == 8765
+    assert cfg.reserved_room == "featured"
+    assert cfg.max_players == 42
+    assert cfg.empty_grace == 15.5
+
+
+def test_env_and_cli_precedence(tmp_path: Path):
+    env_file = tmp_path / "secrets.env"
+    env_file.write_text(
+        "PLAY_ALONG_TOKEN=file-token\n"
+        "PLAY_ALONG_HOST=127.0.0.2\n"
+        "PLAY_ALONG_PORT=9001\n"
+        "PLAY_ALONG_RESERVED_ROOM=FileRoom\n",
+        encoding="utf-8",
+    )
+
+    # Env overrides secrets.env (including legacy aliases).
+    environ = {
+        "PLAY_ALONG_SECRETS_FILE": str(env_file),
+        "PLAY_ALONG_TOKEN": "env-token",
+        "PLAYALONG_RELAY_HOST": "127.0.0.3",
+        "PLAYALONG_RELAY_PORT": "9002",
+        "PLAYALONG_RESERVED_ROOM": "EnvRoom",
+    }
+    cfg_env = playalong_relay.config_from_env([], environ=environ)
+    assert cfg_env.reserved_token == "env-token"
+    assert cfg_env.host == "127.0.0.3"
+    assert cfg_env.port == 9002
+    assert cfg_env.reserved_room == "envroom"
+
+    # Primary PLAY_ALONG_* keys beat legacy PLAYALONG_* keys in environ.
+    environ_primary = dict(environ)
+    environ_primary["PLAY_ALONG_HOST"] = "127.0.0.4"
+    environ_primary["PLAY_ALONG_PORT"] = "9003"
+    environ_primary["PLAY_ALONG_RESERVED_ROOM"] = "PrimaryRoom"
+    cfg_primary = playalong_relay.config_from_env([], environ=environ_primary)
+    assert cfg_primary.host == "127.0.0.4"
+    assert cfg_primary.port == 9003
+    assert cfg_primary.reserved_room == "primaryroom"
+
+    # CLI flags override everything, including --secrets-file.
+    other_file = tmp_path / "other.env"
+    other_file.write_text("PLAY_ALONG_TOKEN=other-file-token\n", encoding="utf-8")
+    cfg_cli = playalong_relay.config_from_env(
+        [
+            "--secrets-file", str(other_file),
+            "--host", "127.0.0.5",
+            "--port", "9004",
+            "--reserved-room", "CliRoom",
+            "--token", "cli-token",
+        ],
+        environ={},
+    )
+    assert cfg_cli.reserved_token == "cli-token"
+    assert cfg_cli.host == "127.0.0.5"
+    assert cfg_cli.port == 9004
+    assert cfg_cli.reserved_room == "cliroom"
+
+    # --secrets-file works when --token is omitted on CLI.
+    cfg_cli_file = playalong_relay.config_from_env(
+        ["--secrets-file", str(other_file)],
+        environ={},
+    )
+    assert cfg_cli_file.reserved_token == "other-file-token"
+
+    with pytest.raises(ValueError):
+        playalong_relay.config_from_env(["--port", "70000"], environ={}, secrets_file=other_file)
+
+
+def test_blocked_public_names_and_custom_reserved_room():
+    assert playalong_relay.is_blocked_public_name("official")
+    assert playalong_relay.is_blocked_public_name("official-host")
+    assert playalong_relay.is_blocked_public_name("admin")
+    assert playalong_relay.is_blocked_public_name("playalong")
+    assert not playalong_relay.is_blocked_public_name("freddy")
+    assert not playalong_relay.is_blocked_public_name("alex")
+
+    assert not playalong_relay.is_public_room_name("official")
+    assert playalong_relay.is_public_room_name("freddy")
+    assert playalong_relay.is_public_room_name("team_alpha-1")
+
+    # Custom reserved room and its lookalikes are blocked from custom public claims.
+    assert playalong_relay.is_blocked_public_name("mychannel", "mychannel")
+    assert playalong_relay.is_blocked_public_name("mychannel_live", "mychannel")
+    assert not playalong_relay.is_public_room_name("mychannel_live", "mychannel")
+    assert playalong_relay.is_public_room_name("otherhost", "mychannel")
+
+
+@pytest.mark.asyncio
 async def test_host_and_two_players():
     config = RelayConfig(host="127.0.0.1", port=0, reserved_token="test-secret", max_players=2)
     _relay, server, port = await _start(config)
@@ -81,7 +221,7 @@ async def test_host_and_two_players():
         id_b = opened_b["c"]
         assert id_a != id_b
 
-        wire_a = '{"type":"status_ping","protocolVersion":1}'
+        wire_a = '{"type":"status_ping","protocolVersion":2}'
         wire_b = '{"type":"player_state","username":"Ada"}'
         await player_a.send(wire_a)
         await player_b.send(wire_b)
@@ -133,38 +273,85 @@ async def test_host_and_two_players():
         await server.wait_closed()
 
 
+@pytest.mark.asyncio
+async def test_reserved_room_disabled_when_token_empty():
+    config = RelayConfig(host="127.0.0.1", port=0, reserved_room="official", reserved_token="")
+    relay, server, port = await _start(config)
+    base = "ws://127.0.0.1:%d" % port
+    try:
+        host = await connect(base + "/host/official", open_timeout=2)
+        closed = await _expect_closed(host)
+        assert closed.rcvd is not None and closed.rcvd.code == 1011
+        assert "official" not in relay.rooms
+    finally:
+        server.close()
+        await server.wait_closed()
+
+
+@pytest.mark.asyncio
+async def test_reserved_room_auth_timeout_and_malformed_frame():
+    config = RelayConfig(
+        host="127.0.0.1",
+        port=0,
+        reserved_room="official",
+        reserved_token="s3cret-token",
+        auth_timeout=0.2,
+    )
+    _relay, server, port = await _start(config)
+    base = "ws://127.0.0.1:%d" % port
+    try:
+        silent = await connect(base + "/host/official", open_timeout=2)
+        closed_timeout = await _expect_closed(silent, timeout=2.0)
+        assert closed_timeout.rcvd is not None and closed_timeout.rcvd.code == 4001
+
+        malformed = await connect(base + "/host/official", open_timeout=2)
+        await malformed.send("not-json")
+        closed_json = await _expect_closed(malformed)
+        assert closed_json.rcvd is not None and closed_json.rcvd.code == 4001
+
+        wrong_type = await connect(base + "/host/official", open_timeout=2)
+        await wrong_type.send(json.dumps({"t": "meta", "d": {}}))
+        closed_type = await _expect_closed(wrong_type)
+        assert closed_type.rcvd is not None and closed_type.rcvd.code == 4001
+    finally:
+        server.close()
+        await server.wait_closed()
+
+
+@pytest.mark.asyncio
 async def test_reserved_room():
     config = RelayConfig(
         host="127.0.0.1",
         port=0,
-        reserved_room="dalton",
+        reserved_room="official",
         reserved_token="s3cret-token",
         max_players=8,
     )
     _relay, server, port = await _start(config)
     base = "ws://127.0.0.1:%d" % port
     try:
-        bad = await connect(base + "/host/dalton", open_timeout=2)
+        bad = await connect(base + "/host/official", open_timeout=2)
         await bad.send(json.dumps({"t": "auth", "d": "nope"}))
         closed = await _expect_closed(bad)
         assert closed.rcvd is not None and closed.rcvd.code == 4001
 
         # A bad claim must not create the room.
-        ghost = await connect(base + "/join/DALTON", open_timeout=2)
+        ghost = await connect(base + "/join/OFFICIAL", open_timeout=2)
         missing = await _recv_json(ghost)
         assert missing["type"] == "join_error"
         await _expect_closed(ghost)
 
-        host = await connect(base + "/host/Dalton", open_timeout=2)
+        host = await connect(base + "/host/Official", open_timeout=2)
         await host.send(json.dumps({"t": "auth", "d": "s3cret-token"}))
         room = await _recv_json(host)
-        assert room["t"] == "room" and room["d"] == "dalton", room
+        assert room["t"] == "room" and room["d"] == "official", room
+        assert "k" not in room
 
         # Wrong token does not kick the live host.
-        attacker = await connect(base + "/host/dalton", open_timeout=2)
+        attacker = await connect(base + "/host/official", open_timeout=2)
         await attacker.send(json.dumps({"t": "auth", "d": "other"}))
         await _expect_closed(attacker)
-        player = await connect(base + "/join/dalton", open_timeout=2)
+        player = await connect(base + "/join/official", open_timeout=2)
         opened = await _recv_json(host)
         assert opened["t"] == "open", opened
         await player.send('{"type":"status_ping"}')
@@ -172,14 +359,14 @@ async def test_reserved_room():
         assert msg["t"] == "msg" and msg["d"] == '{"type":"status_ping"}'
 
         # A valid new claim replaces the host. Players of the old socket drop.
-        host2 = await connect(base + "/host/dalton", open_timeout=2)
+        host2 = await connect(base + "/host/official", open_timeout=2)
         await host2.send(json.dumps({"t": "auth", "d": "s3cret-token"}))
         room2 = await _recv_json(host2)
-        assert room2["d"] == "dalton"
+        assert room2["d"] == "official"
         await _expect_closed(host)
         await _expect_closed(player)
 
-        player2 = await connect(base + "/join/dalton", open_timeout=2)
+        player2 = await connect(base + "/join/official", open_timeout=2)
         opened2 = await _recv_json(host2)
         assert opened2["t"] == "open"
         await host2.send(json.dumps({
@@ -196,6 +383,7 @@ async def test_reserved_room():
         await server.wait_closed()
 
 
+@pytest.mark.asyncio
 async def test_rate_limit():
     config = RelayConfig(
         host="127.0.0.1",
@@ -219,6 +407,7 @@ async def test_rate_limit():
         await server.wait_closed()
 
 
+@pytest.mark.asyncio
 async def test_player_frame_limits():
     config = RelayConfig(
         host="127.0.0.1",
@@ -256,8 +445,8 @@ async def test_player_frame_limits():
             await fast.send('{"type":"player_state","n":%d}' % i)
         forwarded = 0
         saw_close = False
-        deadline = asyncio.get_event_loop().time() + 2
-        while asyncio.get_event_loop().time() < deadline and not saw_close:
+        deadline = asyncio.get_running_loop().time() + 2
+        while asyncio.get_running_loop().time() < deadline and not saw_close:
             try:
                 env = await asyncio.wait_for(host.recv(), 0.4)
             except asyncio.TimeoutError:
@@ -276,6 +465,7 @@ async def test_player_frame_limits():
         await server.wait_closed()
 
 
+@pytest.mark.asyncio
 async def test_private_room_reclaim():
     config = RelayConfig(host="127.0.0.1", port=0, reserved_token="t")
     _relay, server, port = await _start(config)
@@ -324,6 +514,7 @@ async def test_private_room_reclaim():
         await server.wait_closed()
 
 
+@pytest.mark.asyncio
 async def test_named_public_room():
     config = RelayConfig(
         host="127.0.0.1",
@@ -389,19 +580,39 @@ async def test_named_public_room():
         await server.wait_closed()
 
 
-def _http_rooms(port: int):
-    with urllib.request.urlopen("http://127.0.0.1:%d/rooms" % port, timeout=2) as resp:
-        body = resp.read().decode("utf-8")
-        if resp.status != 200:
-            raise AssertionError("rooms status %s" % resp.status)
-        return json.loads(body)
+@pytest.mark.asyncio
+async def test_four_char_public_slug_does_not_collide_as_private():
+    """A 4-char public slug made of ALPHABET letters (e.g. 'alex') claims as a named room."""
+    config = RelayConfig(host="127.0.0.1", port=0, reserved_token="t")
+    relay, server, port = await _start(config)
+    base = "ws://127.0.0.1:%d" % port
+    try:
+        assert playalong_relay.is_private_room_code("ALEX")
+        assert playalong_relay.is_public_room_name("alex")
+
+        host = await connect(base + "/host/alex", open_timeout=2)
+        await host.send(json.dumps({"t": "auth", "d": "alex-secret"}))
+        room = await _recv_json(host)
+        assert room["t"] == "room" and room["d"] == "alex"
+
+        relay.invalidate_rooms_cache()
+        listing = await asyncio.to_thread(_http_rooms, port)
+        codes = {row["code"]: row for row in listing}
+        assert "alex" in codes
+        assert codes["alex"]["official"] is False
+
+        await host.close()
+    finally:
+        server.close()
+        await server.wait_closed()
 
 
+@pytest.mark.asyncio
 async def test_rooms_list_meta_and_official():
     config = RelayConfig(
         host="127.0.0.1",
         port=0,
-        reserved_room="dalton",
+        reserved_room="official",
         reserved_token="s3cret-token",
         rooms_cache_seconds=0.5,
         meta_min_interval=0.0,
@@ -444,23 +655,23 @@ async def test_rooms_list_meta_and_official():
         assert codes["freddy"]["inDungeon"] is True
         assert "evilKey" not in codes["freddy"]
 
-        host = await connect(base + "/host/dalton", open_timeout=2)
+        host = await connect(base + "/host/official", open_timeout=2)
         await host.send(json.dumps({"t": "auth", "d": "s3cret-token"}))
-        dalton = await _recv_json(host)
-        assert dalton["d"] == "dalton"
+        official_room = await _recv_json(host)
+        assert official_room["d"] == "official"
         await host.send(json.dumps({
             "t": "meta",
-            "d": {"displayName": "Fake Official", "official": False},
+            "d": {"displayName": "Official Stream", "official": False},
         }))
         await asyncio.sleep(0.05)
         relay.invalidate_rooms_cache()
         listing = await asyncio.to_thread(_http_rooms, port)
         codes = {row["code"]: row for row in listing}
-        assert codes["dalton"]["official"] is True
-        assert codes["dalton"]["displayName"] == "Fake Official"
+        assert codes["official"]["official"] is True
+        assert codes["official"]["displayName"] == "Official Stream"
 
         # Blocked public names refuse host path.
-        blocked = await connect(base + "/host/daltongoesfast", open_timeout=2)
+        blocked = await connect(base + "/host/official-host", open_timeout=2)
         closed = await _expect_closed(blocked)
         assert closed.rcvd is not None and closed.rcvd.code == 1008
 
@@ -472,6 +683,7 @@ async def test_rooms_list_meta_and_official():
         await server.wait_closed()
 
 
+@pytest.mark.asyncio
 async def test_empty_grace_keeps_live_host():
     """A connected host stays joinable after the last player leaves."""
     config = RelayConfig(
@@ -525,6 +737,7 @@ async def test_empty_grace_keeps_live_host():
         await server.wait_closed()
 
 
+@pytest.mark.asyncio
 async def test_named_room_frees_after_reclaim():
     config = RelayConfig(
         host="127.0.0.1",
@@ -562,6 +775,7 @@ async def test_named_room_frees_after_reclaim():
         await server.wait_closed()
 
 
+@pytest.mark.asyncio
 async def test_slow_player_does_not_stall_room():
     """A player that never reads must not block frames for everyone else."""
     config = RelayConfig(host="127.0.0.1", port=0, reserved_token="t")
@@ -605,6 +819,7 @@ async def test_slow_player_does_not_stall_room():
         await server.wait_closed()
 
 
+@pytest.mark.asyncio
 async def test_outbound_queue_bounds_bytes():
     """Huge host frames are not copied onto player queues."""
     relay, server, port = await _start(RelayConfig(host="127.0.0.1", port=0, reserved_token="t"))
@@ -638,9 +853,9 @@ async def test_outbound_queue_bounds_bytes():
         }))
         # Drain whatever is already buffered, then the snapshot must arrive
         # without the dropped oversized frame in front of it forever.
-        deadline = asyncio.get_event_loop().time() + 2
+        deadline = asyncio.get_running_loop().time() + 2
         saw_state = False
-        while asyncio.get_event_loop().time() < deadline:
+        while asyncio.get_running_loop().time() < deadline:
             try:
                 got = await asyncio.wait_for(slow.recv(), 0.5)
             except asyncio.TimeoutError:
@@ -657,25 +872,5 @@ async def test_outbound_queue_bounds_bytes():
         await server.wait_closed()
 
 
-async def main():
-    await test_host_and_two_players()
-    await test_reserved_room()
-    await test_rate_limit()
-    await test_player_frame_limits()
-    await test_private_room_reclaim()
-    await test_named_public_room()
-    await test_rooms_list_meta_and_official()
-    await test_empty_grace_keeps_live_host()
-    await test_named_room_frees_after_reclaim()
-    await test_slow_player_does_not_stall_room()
-    await test_outbound_queue_bounds_bytes()
-    print("playalong relay tests passed")
-
-
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except Exception:
-        import traceback
-        traceback.print_exc()
-        sys.exit(1)
+    sys.exit(pytest.main([__file__, "-v"]))

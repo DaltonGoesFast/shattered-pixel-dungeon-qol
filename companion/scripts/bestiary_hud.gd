@@ -27,15 +27,15 @@ var _panel_inset_h_px: int = 0
 
 func _ready() -> void:
 	_build()
-	BestiaryPollService.state_updated.connect(_on_state)
-	BestiaryPollService.level_up.connect(_on_level_up)
+	HubClient.bestiary_updated.connect(_on_state)
+	HubClient.bestiary_level_up.connect(_on_level_up)
 	CompanionConfig.settings_saved.connect(_on_cfg)
 	CompanionConfig.settings_loaded.connect(_on_cfg)
 	get_viewport().size_changed.connect(_apply_layout)
 	_apply_layout()
 	_apply_visibility()
-	if not BestiaryPollService.last_payload.is_empty():
-		_on_state(BestiaryPollService.last_payload)
+	if not HubClient.last_bestiary_payload.is_empty():
+		_on_state(HubClient.last_bestiary_payload)
 
 
 func _on_cfg() -> void:
@@ -352,7 +352,12 @@ func _layout_exp_bar(_unused: Variant = null) -> void:
 	var y_off := (holder_h - bar_h) * 0.5
 	var frac := 0.0
 	if not _last_payload.is_empty():
-		frac = clampf(float(_last_payload.get("bar_fraction", 0.0)), 0.0, 1.0)
+		if _last_payload.has("bar_fraction"):
+			frac = clampf(float(_last_payload.get("bar_fraction", 0.0)), 0.0, 1.0)
+		else:
+			var bx := float(_last_payload.get("bar_xp", 0))
+			var bt := float(_last_payload.get("bar_threshold", 0))
+			frac = clampf(bx / bt, 0.0, 1.0) if bt > 0.0 else 0.0
 
 	_exp_track.position = Vector2(0.0, y_off)
 	_exp_track.size = Vector2(bar_w, bar_h)

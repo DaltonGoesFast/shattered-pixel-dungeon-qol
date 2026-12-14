@@ -34,6 +34,7 @@ public class Camera extends Gizmo {
 	
 	protected static float invW2;
 	protected static float invH2;
+	private static boolean projectionSurfaceOverridden = false;
 	
 	public static Camera main;
 
@@ -69,6 +70,7 @@ public class Camera extends Gizmo {
 	
 	public static synchronized Camera reset( Camera newCamera ) {
 		
+		projectionSurfaceOverridden = false;
 		invW2 = 2f / Game.width;
 		invH2 = 2f / Game.height;
 		
@@ -117,14 +119,20 @@ public class Camera extends Gizmo {
 	 * Used for offscreen / alternate-viewport renders (e.g. portrait broadcast FBO).
 	 * Call {@link #restoreProjectionSurface()} when finished.
 	 */
+	public static boolean isProjectionSurfaceOverridden() {
+		return projectionSurfaceOverridden;
+	}
+
 	public static void setProjectionSurface( int width, int height ) {
 		if (width <= 0 || height <= 0) return;
 		invW2 = 2f / width;
 		invH2 = 2f / height;
+		projectionSurfaceOverridden = true;
 	}
 
 	/** Restore projection surface to the main {@link Game} window size. */
 	public static void restoreProjectionSurface() {
+		projectionSurfaceOverridden = false;
 		if (Game.width > 0 && Game.height > 0) {
 			invW2 = 2f / Game.width;
 			invH2 = 2f / Game.height;

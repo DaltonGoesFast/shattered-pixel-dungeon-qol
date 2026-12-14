@@ -5,6 +5,8 @@ Default: Faster-Whisper → `.srt` only (import/toggle in Resolve; no burn-in).
 Optional `--burn`: also write animated `.ass` and encode `*_captioned.mp4` via NVENC.
 """
 
+from __future__ import annotations
+
 import os
 import sys
 import re
@@ -12,17 +14,14 @@ import wave
 import subprocess
 import tempfile
 import argparse
-import numpy as np
 from typing import List, Dict, Any
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
 
 from whisper_cuda import setup_cuda_dlls
 from game_vocab_utils import whisper_initial_prompt, correct_transcript_with_lexicon
-
-setup_cuda_dlls()
-
-from faster_whisper import WhisperModel
-
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 def format_ass_time(sec: float) -> str:
@@ -61,8 +60,10 @@ def extract_audio(video_path: str, output_wav: str):
     subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
 
 
-def load_audio_wav(wav_path: str) -> np.ndarray:
+def load_audio_wav(wav_path: str) -> Any:
     """Loads 16kHz mono WAV file into float32 numpy array bypassing PyAV."""
+    import numpy as np
+
     with wave.open(wav_path, "rb") as wf:
         frames = wf.readframes(wf.getnframes())
         return np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
@@ -70,6 +71,9 @@ def load_audio_wav(wav_path: str) -> np.ndarray:
 
 def transcribe_words(wav_path: str) -> List[Dict[str, Any]]:
     """Transcribes audio using Faster-Whisper with word-level timestamps."""
+    setup_cuda_dlls()
+    from faster_whisper import WhisperModel
+
     prompt = whisper_initial_prompt()
     audio_data = load_audio_wav(wav_path)
     all_words = []
@@ -308,9 +312,12 @@ def main():
     burn = bool(args.burn) and not args.no_burn
 
     # If no target specified, look for latest session folder
-    target_path = args.target
+    target_path = os.path.expanduser(args.target) if args.target else ""
     if not target_path:
-        sessions_root = os.path.expanduser("~/Videos/Stream_Sessions")
+        videos_dir = os.path.expanduser(os.environ.get("SPD_VIDEOS_DIR") or "~/Videos")
+        sessions_root = os.path.expanduser(
+            os.environ.get("SPD_SESSIONS_DIR") or os.path.join(videos_dir, "Stream_Sessions")
+        )
         if os.path.exists(sessions_root):
             subdirs = [os.path.join(sessions_root, d) for d in os.listdir(sessions_root) if os.path.isdir(os.path.join(sessions_root, d))]
             if subdirs:

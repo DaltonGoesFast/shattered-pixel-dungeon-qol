@@ -14,11 +14,8 @@ import urllib.request
 import urllib.error
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.normpath(os.path.join(SCRIPT_DIR, "..", ".."))
 PROMPT_PATH = os.path.join(SCRIPT_DIR, "editor_agent_prompt.md")
-SECRETS_CANDIDATES = [
-    os.path.normpath(os.path.join(SCRIPT_DIR, "..", "Lastest UI", "secrets.local.json")),
-    os.path.join(SCRIPT_DIR, "secrets.local.json"),
-]
 # Prefer models that currently answer for this API key; skip hang-prone 3.8 first.
 DEFAULT_MODEL = "gemini-3.6-flash"
 MODEL_FALLBACKS = [
@@ -34,6 +31,43 @@ REQUEST_TIMEOUT_SEC = 90
 API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
 
 
+def resolve_runtime_data_dir() -> str:
+    """Resolve runtime/data directory via HUB_DATA_DIR or repo-relative default."""
+    env_dir = os.environ.get("HUB_DATA_DIR", "").strip()
+    if env_dir:
+        return os.path.abspath(os.path.expanduser(env_dir))
+    return os.path.join(REPO_ROOT, "runtime", "data")
+
+
+def parse_env_file(path: str) -> dict[str, str]:
+    """Parse a KEY=VALUE .env file without mutating os.environ."""
+    result: dict[str, str] = {}
+    if not path or not os.path.isfile(path):
+        return result
+    try:
+        with open(path, encoding="utf-8") as f:
+            raw_lines = f.read().splitlines()
+    except OSError:
+        return result
+    for line in raw_lines:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if stripped.startswith("export "):
+            stripped = stripped[7:].strip()
+        if "=" not in stripped:
+            continue
+        key, val = stripped.split("=", 1)
+        key = key.strip()
+        val = val.strip()
+        if not key:
+            continue
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+            val = val[1:-1]
+        result[key] = val
+    return result
+
+
 def _key_from_windows_user_env(name: str) -> str:
     """Read User-scoped env vars from the registry (visible before shell restart)."""
     if os.name != "nt":
@@ -47,23 +81,24 @@ def _key_from_windows_user_env(name: str) -> str:
         return ""
 
 
-def load_api_key() -> str:
+def load_api_key(secrets_env_path: str | None = None) -> str:
+    """Load GEMINI_API_KEY / GOOGLE_API_KEY from env, runtime/data/secrets.env, or HKCU env."""
     key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
     if key.strip():
         return key.strip()
-    key = _key_from_windows_user_env("GEMINI_API_KEY") or _key_from_windows_user_env("GOOGLE_API_KEY")
-    if key:
-        return key
-    for path in SECRETS_CANDIDATES:
-        if os.path.exists(path):
-            try:
-                with open(path, encoding="utf-8") as f:
-                    data = json.load(f)
-                key = (data.get("GEMINI_API_KEY") or data.get("GOOGLE_API_KEY") or "").strip()
-                if key:
-                    return key
-            except Exception:
-                pass
+
+    env_path = secrets_env_path or os.environ.get("SPD_SECRETS_ENV", "").strip() or os.path.join(
+        resolve_runtime_data_dir(), "secrets.env"
+    )
+    secrets = parse_env_file(env_path)
+    key = secrets.get("GEMINI_API_KEY") or secrets.get("GOOGLE_API_KEY") or ""
+    if key.strip():
+        return key.strip()
+
+    if secrets_env_path is None:
+        key = _key_from_windows_user_env("GEMINI_API_KEY") or _key_from_windows_user_env("GOOGLE_API_KEY")
+        if key:
+            return key
     return ""
 
 
@@ -258,7 +293,7 @@ def load_session_edit_notes(session_folder: str) -> str:
 def generate_cuts(story: dict, model: str = None, session_folder: str = None) -> dict:
     key = load_api_key()
     if not key:
-        raise RuntimeError("GEMINI_API_KEY not set (env or secrets.local.json)")
+        raise RuntimeError("GEMINI_API_KEY / GOOGLE_API_KEY not set (env or runtime/data/secrets.env)")
 
     system_prompt = load_system_prompt()
     compact = compact_story_for_api(story)

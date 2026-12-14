@@ -17,10 +17,12 @@ import com.watabou.glwrap.Blending;
 import com.watabou.noosa.Camera;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.Gizmo;
+import com.watabou.noosa.Group;
 import com.watabou.noosa.NoosaScript;
 import com.watabou.utils.DeviceCompat;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 
 /**
  * In-process portrait broadcast viewport: renders the live {@link GameScene} into a
@@ -62,8 +64,8 @@ public final class BroadcastViewport {
 
 	private static final class WindowCamState {
 		Camera cam;
-		int x, y;
-		float scrollX, scrollY;
+		int x, y, w, h;
+		float zoom, scrollX, scrollY;
 	}
 
 	private BroadcastViewport() {}
@@ -139,6 +141,7 @@ public final class BroadcastViewport {
 
 	public static void onSceneChanged() {
 		if (!active) return;
+		broadcastUiCamera = null;
 		if (hud != null) {
 			hud.destroy();
 			hud = null;
@@ -170,6 +173,7 @@ public final class BroadcastViewport {
 		GameScene gs = (GameScene) Game.scene();
 		int ow = Game.width;
 		int oh = Game.height;
+		float savedElapsed = Game.elapsed;
 
 		fbo.begin();
 		Gdx.gl.glClearColor( 0, 0, 0, 1 );
@@ -188,13 +192,17 @@ public final class BroadcastViewport {
 
 		try {
 			applyBroadcastWorldCamera();
-			hidePlayUi( gs );
-			repositionWindowCameras( gs );
+			hidePlayUi( gs, savedUiCam );
+			repositionWindowCameras( gs, savedUiCam );
 
 			if (broadcastUiCamera != null) {
 				broadcastUiCamera.update();
 			}
-			Camera.main.update();
+			Game.elapsed = 0f;
+			if (Camera.main != null) {
+				Camera.main.update();
+			}
+			Game.elapsed = savedElapsed;
 
 			gs.draw();
 
@@ -205,14 +213,18 @@ public final class BroadcastViewport {
 		} catch (Throwable t) {
 			Gdx.app.error( "BroadcastViewport", "Broadcast pass failed", t );
 		} finally {
-			restoreWindowCameras();
-			restorePlayUi();
-			restorePlayWorldCamera();
 			PixelScene.uiCamera = savedUiCam;
 			forcePortrait = false;
 			Game.width = ow;
 			Game.height = oh;
-			Camera.setProjectionSurface( ow, oh );
+			Camera.restoreProjectionSurface();
+
+			restoreWindowCameras();
+			restorePlayUi();
+			Game.elapsed = 0f;
+			restorePlayWorldCamera();
+			Game.elapsed = savedElapsed;
+
 			NoosaScript.get().resetCamera();
 			fbo.end();
 			Gdx.gl.glViewport( 0, 0, ow, oh );
@@ -329,10 +341,9 @@ public final class BroadcastViewport {
 		play.update();
 	}
 
-	private static void hidePlayUi( GameScene gs ) {
+	private static void hidePlayUi( GameScene gs, Camera playUiCam ) {
 		hiddenUi.clear();
 		hiddenUiWasVisible.clear();
-		Camera ui = PixelScene.uiCamera;
 		for (int i = 0; i < gs.length; i++) {
 			Gizmo g = gs.memberAt( i );
 			if (g == null || !g.exists) continue;
@@ -340,7 +351,7 @@ public final class BroadcastViewport {
 			if (BroadcastWindowMirrors.isBroadcastWindow( g )) continue;
 			boolean hide = false;
 			if (g instanceof Window) hide = true;
-			else if (g.camera == ui) hide = true;
+			else if (playUiCam != null && g.camera == playUiCam) hide = true;
 			else if (g instanceof com.shatteredpixel.shatteredpixeldungeon.ui.StatusPane) hide = true;
 			else if (g instanceof com.shatteredpixel.shatteredpixeldungeon.ui.Toolbar) hide = true;
 			else if (g instanceof com.shatteredpixel.shatteredpixeldungeon.ui.MenuPane) hide = true;
@@ -362,37 +373,96 @@ public final class BroadcastViewport {
 		hiddenUiWasVisible.clear();
 	}
 
-	private static void repositionWindowCameras( GameScene gs ) {
+	private static void repositionWindowCameras( GameScene gs, Camera playUiCam ) {
 		windowCams.clear();
 		if (gs == null) return;
+		HashSet<Camera> savedCams = new HashSet<>();
+		float maxW = WIDTH - 32f;
+		float maxH = HEIGHT - 320f;
 		for (int i = 0; i < gs.length; i++) {
 			Gizmo g = gs.memberAt( i );
 			if (!(g instanceof Window) || !BroadcastWindowMirrors.isBroadcastWindow( g )) continue;
 			Window w = (Window) g;
+			for (Gizmo child : w.membersArray()) {
+				if (child != null && playUiCam != null && child.camera == playUiCam && child.visible) {
+					hiddenUi.add( child );
+					hiddenUiWasVisible.add( true );
+					child.visible = false;
+				}
+			}
 			Camera cam = w.camera;
-			if (cam == null) continue;
+			if (cam == null || savedCams.contains( cam )) continue;
+
 			WindowCamState s = new WindowCamState();
 			s.cam = cam;
 			s.x = cam.x;
 			s.y = cam.y;
+			s.w = cam.width;
+			s.h = cam.height;
+			s.zoom = cam.zoom;
 			s.scrollX = cam.scroll.x;
 			s.scrollY = cam.scroll.y;
 			windowCams.add( s );
-			float sw = cam.screenWidth();
-			float sh = cam.screenHeight();
-			cam.x = Math.round( (WIDTH - sw) / 2f );
-			cam.y = Math.round( (HEIGHT - sh) / 2f );
+			savedCams.add( cam );
+
+			float origSw = cam.screenWidth();
+			float origSh = cam.screenHeight();
+			float scale = 1f;
+			if (origSw > maxW || origSh > maxH) {
+				scale = Math.min( maxW / origSw, maxH / origSh );
+			}
+			if (scale < 1f) {
+				cam.zoom = s.zoom * scale;
+				cam.resize( s.w, s.h );
+			}
+			int newX = Math.round( (WIDTH - cam.screenWidth()) / 2f );
+			int newY = Math.round( (HEIGHT - cam.screenHeight()) / 2f );
+			cam.x = newX;
+			cam.y = newY;
 			cam.update();
+
+			transformDescendantCameras( w, cam, playUiCam, s.x, s.y, newX, newY, scale, savedCams );
 		}
-		// Window blockers use uiCamera — point uiCamera at broadcast metrics for correct overlay
-		if (PixelScene.uiCamera != null && broadcastUiCamera != null) {
-			// blockers already sized to old uiCamera; broadcast draw uses window cams primarily
+	}
+
+	private static void transformDescendantCameras( Group group, Camera winCam, Camera playUiCam,
+													int origX, int origY, int newX, int newY,
+													float scale, HashSet<Camera> savedCams ) {
+		for (Gizmo child : group.membersArray()) {
+			if (child == null) continue;
+			Camera childCam = child.camera;
+			if (childCam != null && childCam != winCam && childCam != playUiCam
+					&& childCam != broadcastUiCamera && childCam != Camera.main
+					&& !savedCams.contains( childCam )) {
+				WindowCamState cs = new WindowCamState();
+				cs.cam = childCam;
+				cs.x = childCam.x;
+				cs.y = childCam.y;
+				cs.w = childCam.width;
+				cs.h = childCam.height;
+				cs.zoom = childCam.zoom;
+				cs.scrollX = childCam.scroll.x;
+				cs.scrollY = childCam.scroll.y;
+				windowCams.add( cs );
+				savedCams.add( childCam );
+
+				childCam.zoom = cs.zoom * scale;
+				childCam.resize( cs.w, cs.h );
+				childCam.x = newX + Math.round( (cs.x - origX) * scale );
+				childCam.y = newY + Math.round( (cs.y - origY) * scale );
+				childCam.update();
+			}
+			if (child instanceof Group) {
+				transformDescendantCameras( (Group) child, winCam, playUiCam, origX, origY, newX, newY, scale, savedCams );
+			}
 		}
 	}
 
 	private static void restoreWindowCameras() {
 		for (WindowCamState s : windowCams) {
 			if (s.cam == null) continue;
+			s.cam.zoom = s.zoom;
+			s.cam.resize( s.w, s.h );
 			s.cam.x = s.x;
 			s.cam.y = s.y;
 			s.cam.scroll.set( s.scrollX, s.scrollY );

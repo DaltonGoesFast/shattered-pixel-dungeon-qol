@@ -1,0 +1,64 @@
+{
+  "schema_version": 2,
+  "description": "Sanitized Speaker.bot TTS voice alias presets template for SPD Stream Ecosystem 2.0 (zero secrets).",
+  "streamerbot_connection": {
+    "host": "127.0.0.1",
+    "port": 7580,
+    "endpoint": "/",
+    "auto_connect": true,
+    "auto_reconnect": true
+  },
+  "default_alias": "Default",
+  "voices": [
+    {
+      "alias": "Default",
+      "purpose": "Primary TTS voice used when Hub tts_speak sends voice_alias: null or 'Default' (Super Chats, subs, cheers, memberships, TikTok gifts).",
+      "provider": "windows-sapi",
+      "voice_name": "Microsoft David Desktop",
+      "volume": 100,
+      "rate": 0,
+      "pitch": 0,
+      "bad_word_filter": false
+    },
+    {
+      "alias": "Alert",
+      "purpose": "High-priority donation or Super Chat callout voice (optional override via Hub tts_speak voice_alias: 'Alert').",
+      "provider": "windows-sapi",
+      "voice_name": "Microsoft Zira Desktop",
+      "volume": 100,
+      "rate": 1,
+      "pitch": 0,
+      "bad_word_filter": false
+    },
+    {
+      "alias": "TikTok",
+      "purpose": "Dedicated voice alias for TikTok gift TTS routed from Hub Casterlabs KOI bridge -> Streamer.bot -> Speaker.bot.",
+      "provider": "windows-sapi",
+      "voice_name": "Microsoft Zira Desktop",
+      "volume": 100,
+      "rate": 0,
+      "pitch": 0,
+      "bad_word_filter": false
+    },
+    {
+      "alias": "Promo",
+      "purpose": "Stream Deck announced free-promo or 2x points announcements (optional override via voice_alias: 'Promo').",
+      "provider": "windows-sapi",
+      "voice_name": "Microsoft David Desktop",
+      "volume": 95,
+      "rate": 1,
+      "pitch": 0,
+      "bad_word_filter": false
+    },
+    {
+      "alias": "Milestone",
+      "purpose": "Bestiary level-up, Shatter Event, or monthly earnings goal callouts (optional override via voice_alias: 'Milestone').",
+      "provider": "windows-sapi",
+      "voice_name": "Microsoft David Desktop",
+      "volume": 100,
+      "rate": 0,
+      "pitch": 0,
+      "bad_word_filter": false
+    }
+  ]
+}

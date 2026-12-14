@@ -21,11 +21,13 @@ var _tex_cache: Dictionary = {}  ## String path -> Texture2D
 
 
 func _ready() -> void:
-	GameWebSocketClient.snapshot_received.connect(_on_snapshot)
+	HubClient.game_snapshot_received.connect(_on_snapshot)
 	get_viewport().size_changed.connect(_apply_panel_layout)
 	CompanionConfig.settings_saved.connect(_on_settings_saved)
 	_apply_panel_layout()
 	visible = CompanionConfig.id_overlay_enabled
+	if not HubClient.last_game_snapshot.is_empty():
+		_on_snapshot(HubClient.last_game_snapshot)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -226,13 +228,13 @@ func _make_cell(item: Dictionary, is_scroll: bool) -> Control:
 		if stem.is_empty():
 			var snap: Dictionary = _last_snapshot
 			if snap.is_empty():
-				snap = GameWebSocketClient.last_game_snapshot
+				snap = HubClient.last_game_snapshot
 			var mmap: Dictionary = _scroll_class_rune_map
 			if mmap.is_empty() and not snap.is_empty():
 				mmap = _ScrollArt.build_scroll_class_to_rune_stem_map(snap)
 			stem = _ScrollArt.resolve_scroll_rune_stem(item, snap, mmap)
 		if stem.is_empty():
-			var snap2: Dictionary = GameWebSocketClient.last_game_snapshot
+			var snap2: Dictionary = HubClient.last_game_snapshot
 			if not snap2.is_empty():
 				stem = _ScrollArt.resolve_scroll_rune_stem(
 					item,

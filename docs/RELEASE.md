@@ -2,7 +2,7 @@
 
 Build **desktop JAR**, **Windows app folder (`.exe`)**, and **signed Android APK** from this repo. Version numbers live in the root [`build.gradle`](../build.gradle) (`appVersionName`, `appVersionCode`).
 
-**Quick index:** [README.md](README.md) · [streaming setup](streaming-setup-guide.md)
+**Quick index:** [README.md](../README.md) · [Quickstart](QUICKSTART.md) · [Architecture](ARCHITECTURE.md) · [Commands](COMMANDS.md)
 
 ---
 
@@ -88,7 +88,7 @@ Enable **Settings → Streaming** in-game for chat integration; Android builds d
    - **JAR** — players with Java 21+
    - **windows-x64.zip** — extract and run the `.exe`
    - **android.apk** — sideload (same signing key for updates)
-5. Paste viewer-facing notes from [user-facing-summary.md](user-facing-summary.md) / [COMMANDS.md](../COMMANDS.md).
+5. Paste viewer-facing notes from [docs/COMMANDS.md](COMMANDS.md) / [COMMANDS.md](../COMMANDS.md).
 
 **CI:** [.github/workflows/build-release.yml](../.github/workflows/build-release.yml) builds on tag push or manual dispatch. Configure Android signing secrets (below) for APK in CI.
 
@@ -128,7 +128,7 @@ Without these, the workflow still produces **JAR + Windows zip** on `windows-lat
 | Issue | Fix |
 |-------|-----|
 | `Release signing requires android/keystore.properties` | Copy example file and fill in paths/passwords |
-| `SDK location not found` | Create `local.properties`: `sdk.dir=C\:\\Users\\...\\AppData\\Local\\Android\\Sdk` |
+| `SDK location not found` | Create `local.properties`: `sdk.dir=<path-to-android-sdk>` (escaped backslashes on Windows) |
 | jpackage succeeds but no `.exe` | Open `desktop/build/jpackage/Shattered Pixel Dungeon QoL/`; zip entire folder |
 | APK install blocked | Enable “Install unknown apps”; keep the same keystore for updates |
 | Gradle OOM | Already set `-Xmx2048m` in `gradle.properties`; close other apps |
