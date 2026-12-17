@@ -135,12 +135,13 @@ class StreamerbotWSBridge:
             for p in (platforms or ["twitch", "youtube"])
             if str(p).strip().lower() in ("twitch", "youtube")
         ] or ["twitch", "youtube"]
+        max_opts = 4 if "youtube" in plats else 5
         frame = make_envelope(
             "poll_create",
             {
                 "poll_id": str(poll_id),
                 "title": str(title or "Name the hero").strip() or "Name the hero",
-                "options": clean_opts[:4],
+                "options": clean_opts[:max_opts],
                 "duration_sec": max(15, min(1800, int(duration_sec or 60))),
                 "platforms": plats,
                 "channel_points_per_vote": max(0, int(channel_points_per_vote or 0)),

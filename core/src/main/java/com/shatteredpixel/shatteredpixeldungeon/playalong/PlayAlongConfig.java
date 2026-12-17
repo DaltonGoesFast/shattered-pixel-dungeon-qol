@@ -44,7 +44,7 @@ public final class PlayAlongConfig {
 
 	public static final String DEFAULT_RELAY_URL = "wss://playalong.playpd.net";
 	public static final String DEFAULT_RESERVED_ROOM = "dalton";
-	public static final String DEFAULT_DIRECT_ADDRESS = "spdqol.playit.plus:47974";
+	public static final String DEFAULT_DIRECT_ADDRESS = "127.0.0.1:5005";
 	public static final String DEFAULT_HUB_URL = "http://127.0.0.1:5000";
 
 	/** Package-private test hook to prevent local runtime/data files from leaking into unit tests. */

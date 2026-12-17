@@ -114,6 +114,7 @@ async def admin_state(request: Request) -> dict[str, Any]:
     sync["spawn_cost_preview"] = await hub.economy.get_spawn_cost_preview()
     sync["bestiary_config"] = await hub.bestiary.get_config()
     sync["viewer_undo_meta"] = await hub.db.get_viewer_undo_meta()
+    sync["custom_poll"] = await hub.polls.get_state()
     return sync
 
 
@@ -1065,6 +1066,63 @@ async def apply_hero_name(
     low = err.lower()
     status = 503 if ("not connected" in low or "unavailable" in low or "timed out" in low) else 400
     return JSONResponse(status_code=status, content={"ok": False, "error": err, "data": data})
+
+
+# --- Custom Cross-Platform Polls (Twitch + YouTube) ---
+
+@router.get("/polls")
+async def get_custom_poll_state(request: Request) -> dict[str, Any]:
+    return await _hub(request).polls.get_state()
+
+
+@router.post("/polls/start")
+async def start_custom_poll(
+    request: Request, body: dict[str, Any] = Body(...)
+) -> JSONResponse:
+    title = str(body.get("title") or "")
+    raw_options = body.get("options")
+    options = [str(o) for o in raw_options] if isinstance(raw_options, list) else []
+    duration_sec = int(body.get("duration_sec", 60) or 60)
+    raw_platforms = body.get("platforms")
+    platforms = list(raw_platforms) if isinstance(raw_platforms, list) else None
+    cp_per_vote = int(body.get("channel_points_per_vote", 0) or 0)
+    announce_winner = bool(body.get("announce_winner", True))
+    force = bool(body.get("force", False))
+    ok, data = await _hub(request).polls.start_poll(
+        title=title,
+        options=options,
+        duration_sec=duration_sec,
+        platforms=platforms,
+        channel_points_per_vote=cp_per_vote,
+        announce_winner=announce_winner,
+        trigger="admin",
+        force=force,
+    )
+    if ok:
+        return JSONResponse(status_code=200, content={"ok": True, "data": data})
+    return JSONResponse(
+        status_code=400,
+        content={"ok": False, "error": str(data.get("error") or "Failed to start poll"), "data": data},
+    )
+
+
+@router.post("/polls/end")
+async def end_custom_poll(
+    request: Request, body: Optional[dict[str, Any]] = Body(default=None)
+) -> JSONResponse:
+    payload = body or {}
+    announce_override = payload.get("announce_winner") if "announce_winner" in payload else None
+    ok, data = await _hub(request).polls.finalize_poll(
+        end_native=True,
+        reason="admin",
+        announce_override=bool(announce_override) if announce_override is not None else None,
+    )
+    if ok:
+        return JSONResponse(status_code=200, content={"ok": True, "data": data})
+    return JSONResponse(
+        status_code=400,
+        content={"ok": False, "error": str(data.get("error") or "Failed to end poll"), "data": data},
+    )
 
 
 # --- Companion Settings & Profiles ---

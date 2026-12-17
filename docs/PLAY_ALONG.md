@@ -87,7 +87,7 @@ In the desktop game (**Settings → Connectivity**):
 1. **Reserved Stream Room (default `official`):**
    - Set **Relay URL** (or leave blank for default `ws://127.0.0.1:8765`, or configure `PLAY_ALONG_RELAY_URL`), leave **Public room name** (`play_along_relay_room_name`) empty, and configure **`PLAY_ALONG_TOKEN`** (matching the relay).
    - Host dials `/host/<default_room>` and authenticates within `5s`.
-   - `GET /rooms` flags it `"official": true`, and viewers can join in one click from the title screen's Play Along button (falling back to direct `host:port` if the room is offline).
+   - `GET /rooms` flags it `"official": true`, and viewers can join in one click from the title screen's Play Along button via the relay (manual direct `host:port` stays available under **Settings → Connectivity → Advanced…** for LAN/port-forward hosting, with no automatic offline fallback).
 2. **Custom Public Room:**
    - Enter a custom slug (`[a-z][a-z0-9_-]{2,23}`, excluding reserved/blocked names such as `host`, `streamer`, `official`, `admin`, `moderator`, `mod`, `staff`, `system`, `server`, `playalong`, `spd`) plus your own host secret.
    - Listed on `GET /rooms`; protected by the `120s` (`PLAY_ALONG_RECLAIM_GRACE`) reclaim window if the host disconnects.

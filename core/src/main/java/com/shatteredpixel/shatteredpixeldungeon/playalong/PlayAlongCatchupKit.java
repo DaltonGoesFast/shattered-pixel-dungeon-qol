@@ -173,6 +173,7 @@ public final class PlayAlongCatchupKit {
 	public static boolean skipClass(Class<?> cls) {
 		if (cls == null) return true;
 		if (Bag.class.isAssignableFrom(cls)) return true;
+		if (ShatterCommandItem.class.isAssignableFrom(cls)) return true;
 		if (Waterskin.class.isAssignableFrom(cls)) return true;
 		if (Key.class.isAssignableFrom(cls)) return true;
 		if (Amulet.class.isAssignableFrom(cls)) return true;
@@ -1054,12 +1055,18 @@ public final class PlayAlongCatchupKit {
 
 	/** Mixes session and user ids into a stable per-racer scramble seed. */
 	public static long scrambleSeed(String sessionId, String userId) {
+		return scrambleSeed(sessionId, userId, 0L);
+	}
+
+	/** Mixes session, user id, and a per-attempt salt so retries roll fresh kits. */
+	public static long scrambleSeed(String sessionId, String userId, long salt) {
 		String a = sessionId == null ? "" : sessionId;
 		String b = userId == null ? "" : userId;
 		long seed = 0x9E3779B97F4A7C15L;
 		seed ^= a.hashCode() * 0xC2B2AE3D27D4EB4FL;
 		seed ^= b.hashCode() * 0x165667B19E3779F9L;
 		seed ^= (long) (a + "#" + b).hashCode() << 32;
+		seed ^= salt * 0x94D049BB133111EBL;
 		return seed;
 	}
 }

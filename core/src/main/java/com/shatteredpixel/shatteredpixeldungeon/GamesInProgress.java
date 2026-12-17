@@ -39,6 +39,7 @@ public class GamesInProgress {
 	public static final int SLOTS_PER_PAGE = 6;
 	public static final int PAGE_COUNT = 2;
 	public static final int MAX_SLOTS = SLOTS_PER_PAGE * PAGE_COUNT;
+	public static final int PLAY_ALONG_SPECTATE_SLOT = 95;
 	public static final int PLAY_ALONG_SLOT = 99;
 	/** First of {@link #PLAY_ALONG_SLOT_COUNT} client archive slots (96–99). */
 	public static final int PLAY_ALONG_SLOT_FIRST = 96;

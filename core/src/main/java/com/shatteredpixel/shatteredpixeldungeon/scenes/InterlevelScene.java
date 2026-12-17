@@ -644,6 +644,14 @@ public class InterlevelScene extends PixelScene {
 			// Catch-up racers start on a later floor of the shared seed. Generating the
 			// earlier branch-0 floors first keeps that floor aligned with the host.
 			int catchupDepth = com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongCatchup.prepareSpawnDepth();
+			int spectateDepth = com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.spectatorSpawnDepth();
+			if (spectateDepth > 0) {
+				Dungeon.depth = spectateDepth;
+				if (Dungeon.hero != null) {
+					Dungeon.hero.HP = 0;
+				}
+				com.shatteredpixel.shatteredpixeldungeon.FirstDescent.pending = false;
+			}
 
 			//When debugging, we may start a game at a later depth to quickly test something
 			// if this happens, the games quickly generates all prior levels on branch 0 first,
@@ -653,8 +661,12 @@ public class InterlevelScene extends PixelScene {
 			if (sealCatchupBags) {
 				com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongCatchup.sealShopBagsForPregen();
 			}
+			boolean prevDebugSkipped = debugGenerateSkipped;
+			if (spectateDepth > 1) {
+				debugGenerateSkipped = true;
+			}
 			try {
-				if (DeviceCompat.isDebug() || catchupDepth > 1){
+				if (DeviceCompat.isDebug() || catchupDepth > 1 || spectateDepth > 1){
 					int trueDepth = Dungeon.depth;
 					int trueBranch = Dungeon.branch;
 					for (int i = 1; i < trueDepth + (trueBranch == 0 ? 0 : 1); i++){
@@ -669,6 +681,7 @@ public class InterlevelScene extends PixelScene {
 					Dungeon.branch = trueBranch;
 				}
 			} finally {
+				debugGenerateSkipped = prevDebugSkipped;
 				if (sealCatchupBags) {
 					com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongCatchup.unsealShopBagsAfterPregen();
 				}
@@ -679,6 +692,9 @@ public class InterlevelScene extends PixelScene {
 				com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongCatchup.finishSpawn();
 			}
 			enterLevel( level, -1, true );
+			if (spectateDepth > 0) {
+				com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.clearLocalVisionMasks();
+			}
 		} else {
 			if (curTransition.destBranch != Dungeon.branch && Dungeon.depth >= 16 && Dungeon.depth <= 20) {
 				//FIXME avoids holding allies when entering city quest area, this is very sloppy though

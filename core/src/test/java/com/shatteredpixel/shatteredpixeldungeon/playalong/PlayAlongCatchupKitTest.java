@@ -66,6 +66,8 @@ public class PlayAlongCatchupKitTest {
 		assertTrue(PlayAlongCatchupKit.skipClass(SpiritBow.class));
 		assertTrue(PlayAlongCatchupKit.skipClass(CloakOfShadows.class));
 		assertTrue(PlayAlongCatchupKit.skipClass(BrokenSeal.class));
+		assertTrue(PlayAlongCatchupKit.skipClass(ShatterBag.class));
+		assertTrue(PlayAlongCatchupKit.skipClass(ShatterCommandItem.class));
 
 		assertFalse(PlayAlongCatchupKit.skipClass(PotionOfHealing.class));
 		assertFalse(PlayAlongCatchupKit.skipClass(ScrollOfIdentify.class));
@@ -141,6 +143,14 @@ public class PlayAlongCatchupKitTest {
 		leveled.level = 20;
 		leveled.str = 18;
 		assertTrue(leveled.hasContent());
+	}
+
+	@Test
+	public void retriesAreAllowedAndUseDistinctScrambleSalts() {
+		assertFalse(PlayAlongCatchup.Config.defaults().oncePerSession);
+		long s1 = PlayAlongCatchupKit.scrambleSeed("session-1", "user-a", 1L);
+		long s2 = PlayAlongCatchupKit.scrambleSeed("session-1", "user-a", 2L);
+		assertNotEquals(s1, s2);
 	}
 
 	@Test

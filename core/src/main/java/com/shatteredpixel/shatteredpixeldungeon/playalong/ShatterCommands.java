@@ -28,16 +28,19 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChatSpawned;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ShatterSoul;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ShatterSpawned;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.MobSpawner;
 import com.shatteredpixel.shatteredpixeldungeon.desktop.StreamingCommandHandler;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.ChatCommandPayload;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
+import com.shatteredpixel.shatteredpixeldungeon.ui.InventoryPane;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.PathFinder;
@@ -113,6 +116,7 @@ public final class ShatterCommands {
 		charges = 0;
 		graceDepth = -1;
 		pendingJoinGrace = false;
+		refreshUi();
 	}
 
 	/**
@@ -122,6 +126,7 @@ public final class ShatterCommands {
 	public static void onClientDungeonInit() {
 		charges = 0;
 		graceDepth = -1;
+		refreshUi();
 		// pendingJoinGrace and roomEnabled kept from startClientRun
 	}
 
@@ -138,6 +143,7 @@ public final class ShatterCommands {
 		graceDepth = bundle.contains(BUNDLE_GRACE) ? bundle.getInt(BUNDLE_GRACE) : -1;
 		pendingJoinGrace = bundle.contains(BUNDLE_PENDING_GRACE) && bundle.getBoolean(BUNDLE_PENDING_GRACE);
 		clampCharges();
+		refreshUi();
 	}
 
 	/** Cap from deepest floor: Sewers 6 … Halls 18 (50% above the old 4…12 ladder). */
@@ -168,18 +174,22 @@ public final class ShatterCommands {
 	public static void setRoomEnabled(boolean enabled) {
 		if (PlayAlongService.streamFeaturesVisible() || PlayAlongService.hostHoldsStreamRoom()) {
 			roomEnabled = false;
+			refreshUi();
 			return;
 		}
 		roomEnabled = enabled;
+		refreshUi();
 	}
 
 	/** Apply a remote session flag (clients). Reserved stream sessions force false. */
 	public static void syncRoomEnabledFromSession(boolean enabled) {
 		if (PlayAlongService.streamFeaturesVisible()) {
 			roomEnabled = false;
+			refreshUi();
 			return;
 		}
 		roomEnabled = enabled;
+		refreshUi();
 	}
 
 	/**
@@ -261,10 +271,12 @@ public final class ShatterCommands {
 			graceDepth = depth;
 			pendingJoinGrace = false;
 			waiveGraceIfLobbyOnFloor1();
+			refreshUi();
 			return;
 		}
 		if (graceDepth > 0 && depth != graceDepth) {
 			graceDepth = -1;
+			refreshUi();
 		}
 	}
 
@@ -273,21 +285,43 @@ public final class ShatterCommands {
 	}
 
 	public static void awardKillCharge(Object cause, Mob mob) {
-		if (!isActiveHere()) return;
-		if (mob == null || mob.alignment != Char.Alignment.ENEMY) return;
-		if (mob.buff(ShatterSpawned.class) != null) return;
-		if (!isHeroKill(cause)) return;
-		if (charges >= cap()) return;
-		charges++;
-		if (Dungeon.hero != null && Dungeon.hero.sprite != null) {
-			Dungeon.hero.sprite.showStatus(CharSprite.POSITIVE, "+1 shatter");
-		}
+		awardKillCharge(cause, mob, mob != null && mob.EXP > 0);
 	}
 
-	private static boolean isHeroKill(Object cause) {
-		if (cause == Dungeon.hero) return true;
-		if (cause instanceof Weapon || cause instanceof Weapon.Enchantment) return true;
-		return false;
+	public static void awardKillCharge(Object cause, Mob mob, boolean naturalExpMob) {
+		boolean active = isActiveHere();
+		boolean heroAlive = Dungeon.hero != null && Dungeon.hero.isAlive();
+		boolean isEnemy = mob != null && mob.alignment == Char.Alignment.ENEMY;
+		boolean shatterSpawned = mob != null && mob.buff(ShatterSpawned.class) != null;
+		boolean chatSpawned = mob != null && mob.buff(ChatSpawned.class) != null;
+		if (!shouldAwardKillCharge(active, heroAlive, isEnemy, naturalExpMob,
+				shatterSpawned, chatSpawned, charges, cap())) {
+			return;
+		}
+		charges++;
+		if (Dungeon.hero != null && Dungeon.hero.sprite != null) {
+			Dungeon.hero.sprite.showStatus(0x44FF66, "+1 energy");
+		}
+		refreshUi();
+	}
+
+	static boolean shouldAwardKillCharge(boolean active, boolean heroAlive, boolean isEnemy,
+	                                     boolean naturalExpMob, boolean shatterSpawned,
+	                                     boolean chatSpawned, int currentCharges, int currentCap) {
+		if (!active || !heroAlive || !isEnemy) return false;
+		if (!naturalExpMob) return false;
+		if (shatterSpawned || chatSpawned) return false;
+		return currentCharges < currentCap;
+	}
+
+	private static void refreshUi() {
+		try {
+			if (Dungeon.quickslot != null) {
+				Item.updateQuickslot();
+			}
+			InventoryPane.refresh();
+		} catch (Throwable ignored) {
+		}
 	}
 
 	public static int costOf(String cmd) {
@@ -313,6 +347,51 @@ public final class ShatterCommands {
 			case CMD_CURSE: return "Curse";
 			case CMD_CHAMPION: return "Champion";
 			default: return cmd;
+		}
+	}
+
+	public static String descriptionOf(String cmd) {
+		if (cmd == null) return "";
+		switch (cmd) {
+			case CMD_TRAP:
+				return "Triggers hidden dungeon traps around every other racer (trap count scales with their chapter).";
+			case CMD_DEBUFF:
+				return "Inflicts a random combat debuff onto every other racer.";
+			case CMD_SABOTAGE:
+				return "Triggers a disruptive sabotage effect on every other racer.";
+			case CMD_SOUL:
+				return "Binds each racer's next kill so a hostile soul wraith rises from it.";
+			case CMD_SPAWN:
+				return "Shatters 2 hostile floor enemies right next to every other racer.";
+			case CMD_GAS:
+				return "Releases a cloud of noxious or chaotic gas around every other racer.";
+			case CMD_SPITE:
+				return "Scatters spite bombs around every other racer.";
+			case CMD_BOMB:
+				return "Drops a lit random bomb right next to every other racer.";
+			case CMD_CURSE:
+				return "Curses a random piece of equipped gear on every other racer (requires Caves cap or deeper).";
+			case CMD_CHAMPION:
+				return "Shatters a buffed Champion enemy next to every other racer.";
+			default:
+				return "Casts a Shatter command onto every other living racer.";
+		}
+	}
+
+	public static int iconOf(String cmd) {
+		if (cmd == null) return ItemSpriteSheet.DUST;
+		switch (cmd) {
+			case CMD_TRAP: return ItemSpriteSheet.RECLAIM_TRAP;
+			case CMD_DEBUFF: return ItemSpriteSheet.POTION_JADE;
+			case CMD_SABOTAGE: return ItemSpriteSheet.SHRAPNEL_BOMB;
+			case CMD_SOUL: return ItemSpriteSheet.TOMB;
+			case CMD_SPAWN: return ItemSpriteSheet.DUST;
+			case CMD_GAS: return ItemSpriteSheet.BREW_CAUSTIC;
+			case CMD_SPITE: return ItemSpriteSheet.FIRE_BOMB;
+			case CMD_BOMB: return ItemSpriteSheet.BOMB;
+			case CMD_CURSE: return ItemSpriteSheet.CURSE_INFUSE;
+			case CMD_CHAMPION: return ItemSpriteSheet.STONE_ENCHANT;
+			default: return ItemSpriteSheet.DUST;
 		}
 	}
 
@@ -344,7 +423,8 @@ public final class ShatterCommands {
 
 		charges -= cost;
 		PlayAlongService.relayShatterCast(payload);
-		GLog.i("Shatter: sent %s (%d charges left)", titleOf(cmd), charges);
+		GLog.i("Shatter: sent %s (%d energy left)", titleOf(cmd), charges);
+		refreshUi();
 		return null;
 	}
 

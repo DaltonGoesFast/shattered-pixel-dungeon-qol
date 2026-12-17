@@ -1529,7 +1529,7 @@ public final class PlayAlongService {
 		statusPolling = true;
 		lastPollTimeMs = now;
 		// The host's own title button watches the local server. Everyone else
-		// tries the public relay room first, then the direct host:port fallback.
+		// queries the public relay room (no automatic direct host:port fallback).
 		if (canHostPlayAlong() && hostServer != null) {
 			PlayAlongClient.pingStatus("127.0.0.1:" + SPDSettings.playAlongPort(), info -> {
 				statusPolling = false;
@@ -1545,19 +1545,12 @@ public final class PlayAlongService {
 		}
 		final String relay = PlayAlongProtocol.defaultStreamJoinAddress();
 		PlayAlongClient.pingStatus(relay, info -> {
+			statusPolling = false;
 			if (info != null && (info.active || info.inDungeon)) {
-				statusPolling = false;
 				applyPolledSession(info, relay, true);
-				return;
+			} else {
+				applyPolledSession(null, null, true);
 			}
-			PlayAlongClient.pingStatus(SPDSettings.playAlongAddress(), direct -> {
-				statusPolling = false;
-				if (direct != null && (direct.active || direct.inDungeon)) {
-					applyPolledSession(direct, SPDSettings.playAlongAddress(), true);
-				} else {
-					applyPolledSession(null, null, true);
-				}
-			});
 		});
 	}
 
@@ -1709,6 +1702,17 @@ public final class PlayAlongService {
 			if (s != null) s.shatterEnabled = ShatterCommands.roomEnabled();
 			hostServer.broadcastShatterState();
 		}
+		syncShatterBag();
+	}
+
+	/** Keep the local hero's Shatter Bag in sync with Shatter mode state. */
+	public static void syncShatterBag() {
+		if (Dungeon.hero == null) return;
+		Game.runOnRenderThread(() -> {
+			if (Dungeon.hero != null) {
+				ShatterBag.syncWithHero(Dungeon.hero);
+			}
+		});
 	}
 
 	/**
@@ -1913,8 +1917,25 @@ public final class PlayAlongService {
 		resetRuntimeCollections();
 	}
 
+	/** Fetch live session metadata from a Play Along host before spawning or resuming. */
+	public static void fetchFreshSession(String address, PlayAlongClient.StatusCallback callback) {
+		String target = address;
+		if (target == null || target.isEmpty()) target = discoveredAddress;
+		if (target == null || target.isEmpty()) target = PlayAlongProtocol.defaultStreamJoinAddress();
+		PlayAlongClient.pingStatus(target, callback);
+	}
+
+	public static int spectatorSpawnDepth() {
+		if (role != Role.SPECTATOR) return 0;
+		return Math.max(1, hostDepth);
+	}
+
 	public static void startClientRun(SessionInfo session, HeroClass heroClass, String rawUsername) {
 		if (session == null || !session.active) return;
+		if (PlayAlongCatchup.isDropInLocked(session)) {
+			GLog.w("Host has the Amulet — drop-in is closed (Spectate only).");
+			return;
+		}
 
 		// Joining from the title screen never passes through HeroSelectScene or StartScene,
 		// which are the only places that used to load journal.dat. Load it before the new
@@ -1970,6 +1991,70 @@ public final class PlayAlongService {
 		ActionIndicator.clearAction();
 
 		connectClient(session, heroClass.name(), safeName, false);
+
+		InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
+		Game.switchScene(InterlevelScene.class);
+	}
+
+	/** Enter Spirit Cam directly on the host's floor without overwriting any archived racer save. */
+	public static void startSpectatorRun(SessionInfo session) {
+		if (session == null || !session.active) return;
+
+		Journal.loadGlobal();
+
+		String joinAddr = clientServerAddress;
+		if (joinAddr == null || joinAddr.isEmpty()) joinAddr = discoveredAddress;
+		if (joinAddr == null || joinAddr.isEmpty()) joinAddr = PlayAlongProtocol.defaultStreamJoinAddress();
+
+		parkCurrentClientProgress();
+		disconnect();
+		clientServerAddress = joinAddr;
+		resetRuntimeCollections();
+
+		String shortId = Integer.toHexString(Math.abs(localUserId.hashCode()) % 0xFFF);
+		String safeName = PlayAlongProtocol.sanitizeUsername(SPDSettings.playAlongUsername(), shortId);
+		SPDSettings.intro(false);
+
+		role = Role.SPECTATOR;
+		activeClientSession = session;
+		clientJoinPending = false;
+		clientUsername = safeName;
+		wipeTriggeredOnClient = false;
+		localVictorySent = false;
+		localDeathSent = false;
+		clientHasJoinedOnce = false;
+		sessionMigrationHandled = true;
+		watchUserId = PlayAlongVision.HOST_USER_ID;
+		spectateFollowLocked = true;
+		discardPendingKillExp();
+		runStartMs = System.currentTimeMillis();
+		hostDepth = Math.max(1, session.hostDepth);
+		hostBranch = 0;
+		hostPos = Math.max(0, session.hostPos);
+		noteHostAscent(session.amuletObtained, session.ascending, session.highestAscent);
+		ShatterCommands.syncRoomEnabledFromSession(false);
+		roomChatEnabled = session.textChatEnabled;
+
+		int slot = GamesInProgress.PLAY_ALONG_SPECTATE_SLOT;
+		GamesInProgress.selectedClass = HeroClass.WARRIOR;
+		GamesInProgress.randomizedClass = false;
+		GamesInProgress.pendingHeroName = safeName;
+		GamesInProgress.curSlot = slot;
+		Dungeon.deleteGame(slot, true);
+		PlayAlongCatchup.clearPending();
+
+		Dungeon.hero = null;
+		Dungeon.daily = Dungeon.dailyReplay = false;
+		Dungeon.seed = session.seed;
+		Dungeon.customSeedText = (session.customSeedText != null) ? session.customSeedText : "";
+		Dungeon.playAlongSessionId = session.sessionId != null ? session.sessionId : "";
+		ActionIndicator.clearAction();
+
+		connectClientAt(session, HeroClass.WARRIOR.name(), safeName, false,
+				hostDepth, 0, hostPos);
+		if (client != null) {
+			client.setSpectating(true);
+		}
 
 		InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
 		Game.switchScene(InterlevelScene.class);
@@ -2205,6 +2290,7 @@ public final class PlayAlongService {
 					noteHostAscent(msg.session.amuletObtained, msg.session.ascending, msg.session.highestAscent);
 					ShatterCommands.syncRoomEnabledFromSession(msg.session.shatterEnabled);
 					roomChatEnabled = msg.session.textChatEnabled;
+					syncShatterBag();
 				}
 				final boolean wasReconnect = clientHasJoinedOnce;
 				clientHasJoinedOnce = true;
@@ -2383,6 +2469,7 @@ public final class PlayAlongService {
 					} else {
 						GLog.i("Shatter Commands are OFF for this room.");
 					}
+					syncShatterBag();
 				});
 			}
 

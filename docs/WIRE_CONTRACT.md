@@ -1074,6 +1074,9 @@ Returns the full `state_sync` object (§1.1) plus `economy_config`, `obs_rules`,
 | `POST /api/admin/hero-name/poll/start` | `{}` or optional `{"count"?: 4, "duration_sec"?: 60, "title"?: "Name the hero", "platforms"?: ["twitch", "youtube"], "channel_points_per_vote"?: 0, "force"?: false}` | Starts native Twitch + YouTube hero-name poll (`poll_create` over `/ws/streamerbot`) and arms YouTube close + fallback finalize timers. |
 | `POST /api/admin/hero-name/poll/finalize` | *(none)* | Immediately finalizes active hero-name poll (`poll_end` for open platforms, `set_hero_name` over Game WS, `chat_reply` announcement, Companion `tip_toast`). |
 | `POST /api/admin/hero-name/apply` | `{}` or `{"name"?: str}` | Dispatches `set_hero_name` over Game WS for `name` (validates & persists as `current`) or re-applies existing `current` hero name. |
+| `GET /api/admin/polls` | *(none)* | Returns `custom_poll_state` (`poll_active`, active `poll` with per-platform status/votes, `last_result`). |
+| `POST /api/admin/polls/start` | `{"title": str, "options": string[], "duration_sec"?: 60, "platforms"?: ["twitch", "youtube"], "channel_points_per_vote"?: 0, "announce_winner"?: true, "force"?: false}` | Starts a custom cross-platform Twitch + YouTube poll (`poll_create` over `/ws/streamerbot`) and arms YouTube close + fallback finalize timers. |
+| `POST /api/admin/polls/end` | `{}` or `{"announce_winner"?: bool}` | Immediately ends active custom poll (`poll_end` for open platforms), computes combined winner, and optionally announces winner via `chat_reply`. |
 
 ---
 

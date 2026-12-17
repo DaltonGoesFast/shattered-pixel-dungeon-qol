@@ -72,7 +72,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Host-authoritative WebSocket server for Play Along Mode (listens on 0.0.0.0:port for Playit.gg).
+ * Host-authoritative WebSocket server for Play Along Mode (listens on 0.0.0.0:port on desktop for optional direct LAN / port-forward connections).
  */
 public class PlayAlongServer extends WebSocketServer {
 
@@ -161,7 +161,7 @@ public class PlayAlongServer extends WebSocketServer {
 
 	public PlayAlongServer(int port, HostCallbacks callbacks) {
 		// Android hosts only dial out via the relay; bind loopback so nothing
-		// listens on the public interface. Desktop keeps 0.0.0.0 for Playit.
+		// listens on the public interface. Desktop keeps 0.0.0.0 for optional direct LAN hosting.
 		this(com.watabou.utils.DeviceCompat.isAndroid() ? "127.0.0.1" : "0.0.0.0",
 				port, callbacks);
 	}

@@ -36,6 +36,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bags.ScrollHolder;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.playalong.ShatterBag;
+import com.shatteredpixel.shatteredpixeldungeon.playalong.ShatterCommands;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
@@ -81,9 +83,12 @@ public class InventoryPane extends Component {
 	private BitmapText goldTxt;
 	private Image energy;
 	private BitmapText energyTxt;
+	private Image shatterEnergy;
+	private BitmapText shatterEnergyTxt;
 	private RenderedTextBlock promptTxt;
 
 	private ArrayList<BagButton> bags;
+	private int lastBagCount = 5;
 	private ArrayList<EquippedAbilityTag> abilityTabs;
 
 	public static final int WIDTH = 187;
@@ -184,6 +189,13 @@ public class InventoryPane extends Component {
 		energyTxt.hardlight(0x44CCFF);
 		add(energyTxt);
 
+		shatterEnergy = Icons.get(Icons.ENERGY_SML);
+		shatterEnergy.hardlight(0x44FF66);
+		add(shatterEnergy);
+		shatterEnergyTxt = new BitmapText(PixelScene.pixelFont);
+		shatterEnergyTxt.hardlight(0x44FF66);
+		add(shatterEnergyTxt);
+
 		promptTxt = PixelScene.renderTextBlock(6);
 		promptTxt.hardlight(Window.TITLE_COLOR);
 		add(promptTxt);
@@ -196,7 +208,7 @@ public class InventoryPane extends Component {
 		}
 
 		bags = new ArrayList<>();
-		for (int i = 0; i < 5; i++){
+		for (int i = 0; i < 6; i++){
 			BagButton btn = new BagButton(null, i+1);
 			bags.add(btn);
 			add(btn);
@@ -240,24 +252,8 @@ public class InventoryPane extends Component {
 			promptTxt.setPos(left, y + 4 + (10 - promptTxt.height()) / 2);
 		}
 
-		goldTxt.x = left;
-		goldTxt.y = y+5.5f;
-		PixelScene.align(goldTxt);
-
-		gold.x = goldTxt.x + goldTxt.width() + 1;
-		gold.y = goldTxt.y;
-
-		energyTxt.x = gold.x + gold.width() + 2;
-		energyTxt.y = y+5.5f;
-		PixelScene.align(energyTxt);
-
-		energy.x = energyTxt.x + energyTxt.width() + 1;
-		energy.y = energyTxt.y;
-
-		for (BagButton b : bags){
-			b.setRect(left, y + 14, SLOT_WIDTH, 14);
-			left = b.right()+1;
-		}
+		layoutCurrencies(left);
+		layoutBagButtons(left);
 
 		left = x+4;
 		float top = y+4+SLOT_HEIGHT+1;
@@ -303,6 +299,8 @@ public class InventoryPane extends Component {
 		goldTxt.alpha(value);
 		energy.alpha(value);
 		energyTxt.alpha(value);
+		shatterEnergy.alpha(value);
+		shatterEnergyTxt.alpha(value);
 
 		for (BagButton bag : bags){
 			bag.alpha( value );
@@ -394,12 +392,21 @@ public class InventoryPane extends Component {
 			energyTxt.text(Integer.toString(Dungeon.energy));
 			energyTxt.measure();
 			energyTxt.visible = energy.visible = Dungeon.energy > 0;
+
+			boolean showShatter = ShatterCommands.isActiveHere();
+			if (showShatter) {
+				shatterEnergyTxt.text(ShatterCommands.charges() + "/" + ShatterCommands.cap());
+				shatterEnergyTxt.measure();
+			}
+			shatterEnergyTxt.visible = shatterEnergy.visible = showShatter;
+			layoutCurrencies(x + 4 + equipped.size() * (SLOT_WIDTH + 1));
 		} else {
 			promptTxt.text(selector.textPrompt());
 			promptTxt.visible = true;
 
 			goldTxt.visible = gold.visible = false;
 			energyTxt.visible = energy.visible = false;
+			shatterEnergyTxt.visible = shatterEnergy.visible = false;
 		}
 
 		ArrayList<Bag> inventBags = stuff.getBags();
@@ -409,6 +416,10 @@ public class InventoryPane extends Component {
 			} else {
 				bags.get(i).bag(null);
 			}
+		}
+		if (inventBags.size() != lastBagCount) {
+			lastBagCount = inventBags.size();
+			layoutBagButtons(x + 4 + equipped.size() * (SLOT_WIDTH + 1));
 		}
 
 		boolean lostInvent = Dungeon.hero.belongings.lostInventory();
@@ -575,10 +586,12 @@ public class InventoryPane extends Component {
 				promptTxt.visible = true;
 				goldTxt.visible = gold.visible = false;
 				energyTxt.visible = energy.visible = false;
+				shatterEnergyTxt.visible = shatterEnergy.visible = false;
 			} else {
 				promptTxt.visible = false;
 				goldTxt.visible = gold.visible = true;
 				energyTxt.visible = energy.visible = Dungeon.energy > 0;
+				shatterEnergyTxt.visible = shatterEnergy.visible = ShatterCommands.isActiveHere();
 			}
 		} else if (selector == null && kbFocused && !InputMode.isFocusNavigationActive()) {
 			setKbFocused(false);
@@ -608,8 +621,54 @@ public class InventoryPane extends Component {
 			gold.alpha( lastEnabled ? 1f : 0.3f );
 			energyTxt.alpha( lastEnabled ? 1f : 0.3f );
 			energy.alpha( lastEnabled ? 1f : 0.3f );
+			shatterEnergyTxt.alpha( lastEnabled ? 1f : 0.3f );
+			shatterEnergy.alpha( lastEnabled ? 1f : 0.3f );
 		}
 
+	}
+
+	private void layoutCurrencies(float startLeft) {
+		goldTxt.x = startLeft;
+		goldTxt.y = y + 5.5f;
+		PixelScene.align(goldTxt);
+
+		gold.x = goldTxt.x + goldTxt.width() + 1;
+		gold.y = goldTxt.y;
+
+		float nextX = gold.x + gold.width() + 2;
+		if (Dungeon.energy > 0) {
+			energyTxt.x = nextX;
+			energyTxt.y = y + 5.5f;
+			PixelScene.align(energyTxt);
+
+			energy.x = energyTxt.x + energyTxt.width() + 1;
+			energy.y = energyTxt.y;
+			nextX = energy.x + energy.width() + 2;
+		} else {
+			energyTxt.x = nextX;
+			energyTxt.y = y + 5.5f;
+			energy.x = energyTxt.x + energyTxt.width() + 1;
+			energy.y = energyTxt.y;
+		}
+
+		shatterEnergyTxt.x = nextX;
+		shatterEnergyTxt.y = y + 5.5f;
+		PixelScene.align(shatterEnergyTxt);
+
+		shatterEnergy.x = shatterEnergyTxt.x + shatterEnergyTxt.width() + 1;
+		shatterEnergy.y = shatterEnergyTxt.y;
+	}
+
+	private void layoutBagButtons(float startLeft) {
+		int bagCount = (Dungeon.hero != null && Dungeon.hero.belongings != null)
+				? Dungeon.hero.belongings.getBags().size() : lastBagCount;
+		float totalBarW = 5f * SLOT_WIDTH + 4f;
+		float bw = bagCount > 5 ? (totalBarW - 5f) / 6f : SLOT_WIDTH;
+		float bx = startLeft;
+		for (BagButton b : bags) {
+			b.setRect(bx, y + 14, bw, 14);
+			bx = b.right() + 1;
+		}
 	}
 
 	private Image bagIcon(Bag bag ) {
@@ -621,6 +680,10 @@ public class InventoryPane extends Component {
 			return Icons.get( Icons.WAND_HOLSTER );
 		} else if (bag instanceof PotionBandolier) {
 			return Icons.get( Icons.POTION_BANDOLIER );
+		} else if (bag instanceof ShatterBag) {
+			Image icon = Icons.get( Icons.ENERGY_SML );
+			icon.hardlight(0x44FF66);
+			return icon;
 		} else {
 			return Icons.get( Icons.BACKPACK );
 		}
@@ -838,6 +901,8 @@ public class InventoryPane extends Component {
 					return SPDAction.BAG_4;
 				case 5:
 					return SPDAction.BAG_5;
+				case 6:
+					return null;
 			}
 		}
 

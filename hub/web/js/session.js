@@ -1,7 +1,9 @@
-/* Tab 5 — Session & Counters: Session lifecycle, Monthly Earnings, Hero Name Poll, Tucked-away Score & 9-Challenge Deaths. */
-import { api, toast, $, escapeHtml, escapeAttr, formatTs, formatDuration } from "./api.js";
+/* Tab 5 — Session & Counters: Session lifecycle, Cross-Platform Polls, Monthly Earnings, Hero Name Poll, Tucked-away Score & 9-Challenge Deaths. */
+import { api, toast, $, escapeHtml, escapeAttr, formatTs, formatDuration, formatCountdown } from "./api.js";
 
 let _ctx = null;
+let _customPollState = null;
+let _customPollTimer = null;
 
 export function initSession(ctx) {
   _ctx = ctx;
@@ -46,6 +48,82 @@ export function initSession(ctx) {
         <div>
           <h3 style="margin-top:4px;">First Words (<span id="sessFwCount">0</span>)</h3>
           <div id="sessFwList" class="chip-list"><span class="muted">None this session.</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Cross-Platform Poll (Twitch + YouTube) -->
+    <div class="card">
+      <div class="card-header">
+        <h2>Cross-Platform Poll <span id="cpollLiveBadge" class="badge badge-off" style="margin-left:6px;">IDLE</span></h2>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <span id="cpollCountdown" class="mono muted" style="font-size:12px;"></span>
+          <button type="button" id="cpollRefreshBtn" class="btn btn-xs btn-secondary">Refresh</button>
+          <button type="button" id="cpollEndBtn" class="btn btn-xs btn-danger hidden">End Poll Now</button>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:0;align-items:start;">
+        <!-- Create Poll Form -->
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px;">
+            <label for="cpollTitle" style="font-weight:600;font-size:13px;">Poll Question</label>
+            <span id="cpollTitleCounter" class="mono muted" style="font-size:11px;">0 / 60</span>
+          </div>
+          <input type="text" id="cpollTitle" maxlength="100" placeholder="What should we do next?" style="width:100%;margin-bottom:8px;" />
+
+          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px;">
+            <span style="font-weight:600;font-size:13px;">Options <span class="muted" style="font-weight:400;">(2–4 for Twitch + YouTube)</span></span>
+            <span id="cpollOptLimitHint" class="mono muted" style="font-size:11px;">Max 25 chars each</span>
+          </div>
+          <div class="form-grid-compact" style="margin-bottom:8px;">
+            <input type="text" id="cpollOpt1" maxlength="35" placeholder="Option 1 (required)" />
+            <input type="text" id="cpollOpt2" maxlength="35" placeholder="Option 2 (required)" />
+            <input type="text" id="cpollOpt3" maxlength="35" placeholder="Option 3 (optional)" />
+            <input type="text" id="cpollOpt4" maxlength="35" placeholder="Option 4 (optional)" />
+          </div>
+          <div id="cpollOpt5Wrap" class="hidden" style="margin-bottom:8px;">
+            <input type="text" id="cpollOpt5" maxlength="25" placeholder="Option 5 (Twitch-only, optional)" style="width:100%;" />
+          </div>
+
+          <div class="toolbar" style="margin-bottom:8px;">
+            <span class="muted" style="font-size:12px;">Length:</span>
+            <button type="button" class="btn btn-xs btn-secondary" data-cpoll-dur="30">30s</button>
+            <button type="button" class="btn btn-xs btn-secondary" data-cpoll-dur="60">60s</button>
+            <button type="button" class="btn btn-xs btn-secondary" data-cpoll-dur="120">2m</button>
+            <button type="button" class="btn btn-xs btn-secondary" data-cpoll-dur="300">5m</button>
+            <label class="inline-label" style="margin-left:auto;">Sec
+              <input type="number" id="cpollDuration" min="15" max="1800" step="15" value="60" class="input-xs" style="width:72px;" />
+            </label>
+          </div>
+
+          <div class="toolbar" style="margin-bottom:8px;gap:12px;">
+            <label class="checkbox-label">
+              <input type="checkbox" id="cpollPlatTwitch" checked />
+              Twitch
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="cpollPlatYoutube" checked />
+              YouTube
+            </label>
+            <label class="checkbox-label" title="Post the winning option to Twitch &amp; YouTube chat when the poll ends">
+              <input type="checkbox" id="cpollAnnounceWinner" checked />
+              Announce winner
+            </label>
+            <label class="inline-label" style="margin-left:auto;" title="Optional Twitch Channel Points cost per extra vote (0 = disabled)">TW CP
+              <input type="number" id="cpollCpPerVote" min="0" step="50" value="0" class="input-xs" style="width:68px;" />
+            </label>
+          </div>
+
+          <div class="actions-row" style="margin-bottom:0;">
+            <button type="button" id="cpollStartBtn" class="btn btn-sm btn-primary">Start Poll</button>
+            <button type="button" id="cpollClearBtn" class="btn btn-xs btn-secondary">Clear</button>
+          </div>
+        </div>
+
+        <!-- Live Poll Status & Last Result -->
+        <div id="cpollStatusBox" class="kpi-box" style="margin:0;">
+          <span class="muted">No active poll. Fill out the form to launch a native Twitch + YouTube poll.</span>
         </div>
       </div>
     </div>
@@ -296,6 +374,125 @@ function bindSessionEvents() {
     });
   });
 
+  // Custom Cross-Platform Poll handlers
+  const updateCustomPollLimits = () => {
+    const tw = Boolean($("cpollPlatTwitch")?.checked);
+    const yt = Boolean($("cpollPlatYoutube")?.checked);
+    const maxTitle = tw ? 60 : 100;
+    const maxOpt = tw ? 25 : 35;
+    const titleEl = $("cpollTitle");
+    if (titleEl) titleEl.maxLength = maxTitle;
+    const len = (titleEl?.value || "").trim().length;
+    const counter = $("cpollTitleCounter");
+    if (counter) {
+      counter.textContent = `${len} / ${maxTitle}`;
+      counter.classList.toggle("text-warn", len > maxTitle);
+    }
+    const hint = $("cpollOptLimitHint");
+    if (hint) hint.textContent = `Max ${maxOpt} chars each`;
+    ["cpollOpt1", "cpollOpt2", "cpollOpt3", "cpollOpt4"].forEach((id) => {
+      const inp = $(id);
+      if (inp) inp.maxLength = maxOpt;
+    });
+    const opt5Wrap = $("cpollOpt5Wrap");
+    if (opt5Wrap) {
+      opt5Wrap.classList.toggle("hidden", !(tw && !yt));
+    }
+  };
+
+  $("cpollTitle")?.addEventListener("input", updateCustomPollLimits);
+  $("cpollPlatTwitch")?.addEventListener("change", updateCustomPollLimits);
+  $("cpollPlatYoutube")?.addEventListener("change", updateCustomPollLimits);
+  updateCustomPollLimits();
+
+  root.querySelectorAll("[data-cpoll-dur]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const dur = parseInt(btn.dataset.cpollDur || "60", 10) || 60;
+      const inp = $("cpollDuration");
+      if (inp) inp.value = String(dur);
+    });
+  });
+
+  $("cpollClearBtn")?.addEventListener("click", () => {
+    if ($("cpollTitle")) $("cpollTitle").value = "";
+    ["cpollOpt1", "cpollOpt2", "cpollOpt3", "cpollOpt4", "cpollOpt5"].forEach((id) => {
+      if ($(id)) $(id).value = "";
+    });
+    updateCustomPollLimits();
+  });
+
+  $("cpollRefreshBtn")?.addEventListener("click", () => loadCustomPoll());
+
+  $("cpollStartBtn")?.addEventListener("click", async () => {
+    const title = ($("cpollTitle")?.value || "").trim();
+    const platforms = [];
+    if ($("cpollPlatTwitch")?.checked) platforms.push("twitch");
+    if ($("cpollPlatYoutube")?.checked) platforms.push("youtube");
+    if (!platforms.length) {
+      toast("Select at least one platform (Twitch or YouTube)", "warn");
+      return;
+    }
+    const optIds = platforms.includes("youtube")
+      ? ["cpollOpt1", "cpollOpt2", "cpollOpt3", "cpollOpt4"]
+      : ["cpollOpt1", "cpollOpt2", "cpollOpt3", "cpollOpt4", "cpollOpt5"];
+    const options = optIds.map((id) => ($(id)?.value || "").trim()).filter(Boolean);
+    if (!title) {
+      toast("Enter a poll question first", "warn");
+      return;
+    }
+    if (options.length < 2) {
+      toast("Enter at least 2 poll options", "warn");
+      return;
+    }
+    const duration_sec = Math.max(15, Math.min(1800, parseInt($("cpollDuration")?.value || "60", 10) || 60));
+    const channel_points_per_vote = Math.max(0, parseInt($("cpollCpPerVote")?.value || "0", 10) || 0);
+    const announce_winner = Boolean($("cpollAnnounceWinner")?.checked);
+
+    const btn = $("cpollStartBtn");
+    if (btn) btn.disabled = true;
+    try {
+      await api("/api/admin/polls/start", {
+        method: "POST",
+        body: JSON.stringify({
+          title,
+          options,
+          duration_sec,
+          platforms,
+          channel_points_per_vote,
+          announce_winner,
+        }),
+      });
+      toast(`Poll started on ${platforms.join(" + ")}!`, "ok");
+      await loadCustomPoll();
+      await _ctx.refreshAll({ silent: true });
+    } catch (e) {
+      toast("Start poll failed: " + e.message, "err");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+
+  $("cpollEndBtn")?.addEventListener("click", async () => {
+    const announce_winner = Boolean($("cpollAnnounceWinner")?.checked);
+    const btn = $("cpollEndBtn");
+    if (btn) btn.disabled = true;
+    try {
+      const res = await api("/api/admin/polls/end", {
+        method: "POST",
+        body: JSON.stringify({ announce_winner }),
+      });
+      const data = res.data || {};
+      const msg = data.announcement_text || "Poll ended";
+      toast(msg, "ok");
+      await loadCustomPoll();
+      await _ctx.refreshAll({ silent: true });
+    } catch (e) {
+      toast("End poll failed: " + e.message, "err");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+
   // Hero name poll
   $("heroRefreshBtn")?.addEventListener("click", () => loadHeroNameFull());
   $("heroStartPollBtn")?.addEventListener("click", async () => {
@@ -422,6 +619,165 @@ function updateScorePreview() {
   if (el) el.textContent = `${sLab}: ${sVal} | ${cLab}: ${cVal}`;
 }
 
+export async function loadCustomPoll() {
+  try {
+    const st = await api("/api/admin/polls");
+    renderCustomPoll(st);
+  } catch (_e) {
+    // non-fatal
+  }
+}
+
+function _syncCustomPollAutoRefresh(isActive) {
+  if (isActive && !_customPollTimer) {
+    _customPollTimer = setInterval(() => {
+      const panel = $("tab-session");
+      if (panel && panel.classList.contains("active") && _customPollState?.poll_active) {
+        loadCustomPoll();
+      }
+    }, 3000);
+  } else if (!isActive && _customPollTimer) {
+    clearInterval(_customPollTimer);
+    _customPollTimer = null;
+  }
+}
+
+export function tickSessionCountdowns() {
+  const cdEl = $("cpollCountdown");
+  if (!cdEl) return;
+  const poll = _customPollState?.poll_active ? _customPollState.poll : null;
+  if (!poll || !poll.ends_ts) {
+    cdEl.textContent = "";
+    return;
+  }
+  const rem = Math.max(0, Math.round(Number(poll.ends_ts) - Date.now() / 1000));
+  cdEl.textContent = rem > 0 ? `${formatCountdown(rem)} left` : "Finishing…";
+}
+
+function renderCustomPoll(st) {
+  if (!st) return;
+  _customPollState = st;
+  const active = Boolean(st.poll_active && st.poll);
+  _syncCustomPollAutoRefresh(active);
+
+  const badge = $("cpollLiveBadge");
+  if (badge) {
+    badge.textContent = active ? "LIVE" : "IDLE";
+    badge.className = `badge ${active ? "badge-ok" : "badge-off"}`;
+  }
+  const endBtn = $("cpollEndBtn");
+  if (endBtn) endBtn.classList.toggle("hidden", !active);
+
+  tickSessionCountdowns();
+
+  const box = $("cpollStatusBox");
+  if (!box) return;
+
+  const renderPlatformPill = (plat, info) => {
+    if (!info || !info.requested) return "";
+    const status = String(info.status || "pending").toLowerCase();
+    const cls =
+      status === "created" || status === "completed"
+        ? "badge-ok"
+        : status === "failed" || status === "unavailable"
+          ? "badge-warn"
+          : "badge-off";
+    const label = plat === "twitch" ? "TW" : "YT";
+    const errAttr = info.error ? ` title="${escapeAttr(info.error)}"` : "";
+    return `<span class="badge ${cls}"${errAttr}>${label}: ${escapeHtml(status)}</span>`;
+  };
+
+  if (active) {
+    const poll = st.poll;
+    const opts = Array.isArray(poll.options) ? poll.options : [];
+    const totalVotes = opts.reduce((acc, o) => acc + (Number(o.votes) || 0), 0);
+    const plats = poll.platforms || {};
+    const pills = [
+      renderPlatformPill("twitch", plats.twitch),
+      renderPlatformPill("youtube", plats.youtube),
+    ]
+      .filter(Boolean)
+      .join(" ");
+
+    const optRows = opts
+      .map((o) => {
+        const votes = Number(o.votes) || 0;
+        const pct = totalVotes > 0 ? Math.round((votes / totalVotes) * 100) : 0;
+        const pv = o.platform_votes || {};
+        const twV = Number(pv.twitch) || 0;
+        const ytV = Number(pv.youtube) || 0;
+        return `
+          <div style="margin-top:6px;">
+            <div style="display:flex;justify-content:space-between;font-size:12px;">
+              <strong>${escapeHtml(o.text)}</strong>
+              <span class="mono">${votes} (${pct}%) <span class="muted">[TW ${twV} · YT ${ytV}]</span></span>
+            </div>
+            <div class="progress-track" style="height:6px;margin-top:2px;">
+              <div class="progress-fill" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+        <strong>${escapeHtml(poll.title)}</strong>
+        <div style="display:flex;gap:4px;">${pills}</div>
+      </div>
+      <div class="muted" style="font-size:12px;margin-top:2px;">
+        Total votes: <strong class="mono">${totalVotes}</strong> ·
+        Length: <span class="mono">${Number(poll.duration_sec || 60)}s</span> ·
+        Announce: <strong>${poll.announce_winner ? "Yes" : "No"}</strong>
+      </div>
+      ${optRows}
+    `;
+    return;
+  }
+
+  const last = st.last_result;
+  if (last && last.title) {
+    const opts = Array.isArray(last.options) ? last.options : [];
+    const totalVotes = Number(last.total_votes || 0);
+    const winnerLabel =
+      totalVotes <= 0
+        ? "No votes cast"
+        : last.is_tie && Array.isArray(last.winners)
+          ? `Tie: ${last.winners.join(" & ")}`
+          : last.winner || "—";
+
+    const optRows = opts
+      .map((o) => {
+        const votes = Number(o.votes) || 0;
+        const pct = totalVotes > 0 ? Math.round((votes / totalVotes) * 100) : 0;
+        const pv = o.platform_votes || {};
+        return `
+          <div style="display:flex;justify-content:space-between;font-size:12px;padding:2px 0;">
+            <span>${escapeHtml(o.text)}</span>
+            <span class="mono">${votes} (${pct}%) <span class="muted">[TW ${Number(pv.twitch) || 0} · YT ${Number(pv.youtube) || 0}]</span></span>
+          </div>
+        `;
+      })
+      .join("");
+
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;">
+        <span class="muted" style="font-size:12px;">Last Poll Result</span>
+        <span class="muted" style="font-size:11px;">${last.announced ? "Announced in chat" : "Not announced"}</span>
+      </div>
+      <div style="margin-top:2px;"><strong>${escapeHtml(last.title)}</strong></div>
+      <div style="margin:4px 0 6px;">
+        <span class="muted">Winner:</span> <strong class="text-ok">${escapeHtml(winnerLabel)}</strong>
+        <span class="muted mono" style="font-size:11px;">(${totalVotes} total)</span>
+      </div>
+      ${optRows}
+    `;
+    return;
+  }
+
+  box.innerHTML = `<span class="muted">No active poll. Fill out the form to launch a native Twitch + YouTube poll.</span>`;
+}
+
 export async function loadHeroNameFull() {
   try {
     const hn = await api("/api/admin/hero-name");
@@ -546,6 +902,9 @@ export function renderSession(state) {
   // Hero name summary (if full state wasn't loaded yet, render summary)
   if (state.hero_name) {
     renderHeroNameDetails(state.hero_name);
+  }
+  if (state.custom_poll) {
+    renderCustomPoll(state.custom_poll);
   }
 
   // Counters (don't overwrite if user is actively typing in them)

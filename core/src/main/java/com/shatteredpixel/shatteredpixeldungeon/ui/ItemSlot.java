@@ -34,6 +34,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.playalong.ShatterCommandItem;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
@@ -204,7 +205,11 @@ public class ItemSlot extends Button {
 
 	public void alpha( float value ){
 		if (!active) value *= 0.3f;
-		if (sprite != null)     sprite.alpha(value);
+		float spriteAlpha = value;
+		if (item instanceof ShatterCommandItem && !((ShatterCommandItem) item).isCastableNow()) {
+			spriteAlpha *= 0.45f;
+		}
+		if (sprite != null)     sprite.alpha(spriteAlpha);
 		if (extra != null)      extra.alpha(value);
 		if (status != null)     status.alpha(value);
 		if (itemIcon != null)   itemIcon.alpha(value);
@@ -315,7 +320,10 @@ public class ItemSlot extends Button {
 		status.text( item.status() );
 
 		//thrown weapons on their last use show quantity in orange, unless they are single-use
-		if (item instanceof MissileWeapon
+		if (item instanceof ShatterCommandItem) {
+			boolean castable = ((ShatterCommandItem) item).isCastableNow();
+			status.hardlight(castable ? 0x55FF66 : 0x888888);
+		} else if (item instanceof MissileWeapon
 				&& ((MissileWeapon) item).durabilityLeft() <= 50f
 				&& ((MissileWeapon) item).durabilityLeft() <= ((MissileWeapon) item).durabilityPerUse()){
 			status.hardlight(WARNING);
@@ -383,6 +391,10 @@ public class ItemSlot extends Button {
 		}
 
 		layout();
+		if (item instanceof ShatterCommandItem && sprite != null) {
+			float base = active ? ENABLED : DISABLED;
+			sprite.alpha(((ShatterCommandItem) item).isCastableNow() ? base : base * 0.45f);
+		}
 	}
 	
 	public void enable( boolean value ) {
@@ -397,7 +409,11 @@ public class ItemSlot extends Button {
 		}
 		
 		float alpha = value ? ENABLED : DISABLED;
-		sprite.alpha( alpha );
+		float spriteAlpha = alpha;
+		if (item instanceof ShatterCommandItem && !((ShatterCommandItem) item).isCastableNow()) {
+			spriteAlpha *= 0.45f;
+		}
+		sprite.alpha( spriteAlpha );
 		status.alpha( alpha );
 		extra.alpha( alpha );
 		level.alpha( alpha );

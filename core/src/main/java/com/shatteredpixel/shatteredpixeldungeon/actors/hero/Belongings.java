@@ -243,6 +243,10 @@ public class Belongings implements Iterable<Item> {
 
 		for (Item i : this){
 			if (i instanceof Bag){
+				if (i instanceof com.shatteredpixel.shatteredpixeldungeon.playalong.ShatterBag
+						&& !com.shatteredpixel.shatteredpixeldungeon.playalong.ShatterCommands.isActiveHere()) {
+					continue;
+				}
 				result.add((Bag)i);
 			}
 		}

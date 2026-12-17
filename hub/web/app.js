@@ -21,7 +21,13 @@ import {
   saveEconomy,
   isEconomyDirty,
 } from "./js/economy.js";
-import { initSession, renderSession, loadHeroNameFull } from "./js/session.js";
+import {
+  initSession,
+  renderSession,
+  loadHeroNameFull,
+  loadCustomPoll,
+  tickSessionCountdowns,
+} from "./js/session.js";
 
 // Contract B — Advanced modules (owned by ui-advanced)
 import { initTuning, renderTuning, saveTuning, isTuningDirty } from "./js/tuning.js";
@@ -292,6 +298,7 @@ function activateTab(tabId) {
     loadActivity({ silent: true });
   } else if (tabId === "session") {
     loadHeroNameFull();
+    loadCustomPoll();
   }
 }
 
@@ -354,11 +361,12 @@ function boot() {
     }
   });
 
-  // 1-second countdown ticker (2x points + free promos)
+  // 1-second countdown ticker (2x points + free promos + active custom poll)
   setInterval(() => {
     tickTopbarCountdowns();
     tickLiveCountdowns();
     tickEconomyCountdowns();
+    tickSessionCountdowns();
   }, 1000);
 
   // Periodic background state refresh (15s) for connection pills, viewer counts, depth, promos

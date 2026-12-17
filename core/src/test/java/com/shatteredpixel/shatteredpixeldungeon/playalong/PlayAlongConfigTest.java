@@ -65,7 +65,7 @@ public class PlayAlongConfigTest {
 				PlayAlongConfig.resolveDefaultRoom("", k -> null, Collections.emptyMap(), null));
 		assertEquals("",
 				PlayAlongConfig.resolveRelayToken("", k -> null, Collections.emptyMap(), null));
-		assertEquals("spdqol.playit.plus:47974",
+		assertEquals("127.0.0.1:5005",
 				PlayAlongConfig.resolveDirectAddress("", k -> null, Collections.emptyMap(), null));
 		assertEquals("Host",
 				PlayAlongConfig.resolveHostName("", k -> null, Collections.emptyMap(), null));
@@ -177,7 +177,7 @@ public class PlayAlongConfigTest {
 		SPDSettings.playAlongAddress("play.example.com:5006");
 		assertEquals("play.example.com:5006", SPDSettings.playAlongAddress());
 		SPDSettings.playAlongAddress("");
-		assertEquals("spdqol.playit.plus:47974", SPDSettings.playAlongAddress());
+		assertEquals("127.0.0.1:5005", SPDSettings.playAlongAddress());
 
 		// Clearing token falls back to private room code when public room name is unset
 		SPDSettings.playAlongRelayToken("");

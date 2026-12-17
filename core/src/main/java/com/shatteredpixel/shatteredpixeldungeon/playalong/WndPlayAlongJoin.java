@@ -56,11 +56,18 @@ public class WndPlayAlongJoin extends Window {
 	private String username;
 	private RedButton btnName;
 	private RenderedTextBlock linkInfo;
+	private RenderedTextBlock joinStatusTxt;
 	private final List<RedButton> classButtons = new ArrayList<>();
+	private final List<RedButton> actionButtons = new ArrayList<>();
+	private boolean requestInFlight = false;
 	/** Server this window should drop into, captured so a later room-code prompt cannot retarget it. */
 	private final String joinAddress;
 
 	public WndPlayAlongJoin(final SessionInfo session) {
+		this(session, false);
+	}
+
+	private WndPlayAlongJoin(final SessionInfo session, final boolean forceFreshDropIn) {
 		super();
 		this.joinAddress = PlayAlongService.peekJoinAddress();
 
@@ -167,8 +174,20 @@ public class WndPlayAlongJoin extends Window {
 			add(btnPacts);
 			pos = btnPacts.bottom() + GAP;
 
+			boolean dropInLocked = PlayAlongCatchup.isDropInLocked(session);
 			boolean canResume = PlayAlongArchives.hasArchive(session.sessionId);
-			if (canResume) {
+
+			if (dropInLocked) {
+				RenderedTextBlock lockInfo = PixelScene.renderTextBlock(
+						"Host has the Amulet — Drop-in closed (Spectate only).", 6);
+				lockInfo.hardlight(0xFFCC44);
+				lockInfo.maxWidth(WIDTH);
+				lockInfo.setPos(0, pos);
+				add(lockInfo);
+				pos = lockInfo.bottom() + GAP;
+			}
+
+			if (canResume && !forceFreshDropIn) {
 				RenderedTextBlock resumeInfo = PixelScene.renderTextBlock(
 						"You have a saved race for this run.", 6);
 				resumeInfo.hardlight(0x88FF88);
@@ -177,20 +196,34 @@ public class WndPlayAlongJoin extends Window {
 				add(resumeInfo);
 				pos = resumeInfo.bottom() + GAP;
 
-				StyledButton btnResume = new RedButton("RESUME YOUR RACE", 8) {
+				RedButton btnResume = new RedButton("RESUME YOUR RACE", 8) {
 					@Override
 					protected void onClick() {
-						hide();
-						PlayAlongService.useJoinAddress(joinAddress);
-						PlayAlongService.continueClientRun(session);
+						verifyAndJoin(session, JoinAction.RESUME, !stream);
 					}
 				};
 				btnResume.icon(Icons.get(Icons.ENTER));
 				btnResume.textColor(TITLE_COLOR);
 				btnResume.setRect(0, pos, WIDTH, 20);
 				add(btnResume);
+				actionButtons.add(btnResume);
 				pos = btnResume.bottom() + GAP;
-			} else {
+
+				if (!dropInLocked) {
+					RedButton btnFresh = new RedButton("FRESH DROP-IN", 7) {
+						@Override
+						protected void onClick() {
+							hide();
+							PlayAlongService.useJoinAddress(joinAddress);
+							ShatteredPixelDungeon.scene().addToFront(new WndPlayAlongJoin(session, true));
+						}
+					};
+					btnFresh.setRect(0, pos, WIDTH, 16);
+					add(btnFresh);
+					actionButtons.add(btnFresh);
+					pos = btnFresh.bottom() + GAP;
+				}
+			} else if (!dropInLocked) {
 				final boolean community = !stream;
 				btnName = new RedButton(nameButtonLabel(community), 7) {
 					@Override
@@ -200,6 +233,7 @@ public class WndPlayAlongJoin extends Window {
 				};
 				btnName.setRect(0, pos, WIDTH, 16);
 				add(btnName);
+				actionButtons.add(btnName);
 				pos = btnName.bottom() + GAP;
 
 				RenderedTextBlock pickCls = PixelScene.renderTextBlock("Pick Hero Class:", 6);
@@ -223,6 +257,7 @@ public class WndPlayAlongJoin extends Window {
 					btnCls.setRect(i * (clsW + 1), pos, clsW, 20);
 					add(btnCls);
 					classButtons.add(btnCls);
+					actionButtons.add(btnCls);
 				}
 				refreshClassHighlight();
 				pos += 20 + GAP + 1;
@@ -230,7 +265,7 @@ public class WndPlayAlongJoin extends Window {
 				String joinLabel = community
 						? Messages.get(this, "join_run")
 						: "DROP INTO RUN";
-				StyledButton btnDropIn = new RedButton(joinLabel, 8) {
+				RedButton btnDropIn = new RedButton(joinLabel, 8) {
 					@Override
 					protected void onClick() {
 						startDropIn(session, community);
@@ -240,8 +275,29 @@ public class WndPlayAlongJoin extends Window {
 				btnDropIn.textColor(TITLE_COLOR);
 				btnDropIn.setRect(0, pos, WIDTH, 20);
 				add(btnDropIn);
+				actionButtons.add(btnDropIn);
 				pos = btnDropIn.bottom() + GAP;
 			}
+
+			String specLabel = dropInLocked ? "SPECTATE (SPIRIT CAM)" : "Spectate";
+			RedButton btnSpectate = new RedButton(specLabel, dropInLocked ? 8 : 7) {
+				@Override
+				protected void onClick() {
+					verifyAndJoin(session, JoinAction.SPECTATE, !stream);
+				}
+			};
+			if (dropInLocked) {
+				btnSpectate.textColor(0x88CCFF);
+			}
+			btnSpectate.setRect(0, pos, WIDTH, dropInLocked ? 20 : 15);
+			add(btnSpectate);
+			actionButtons.add(btnSpectate);
+			pos = btnSpectate.bottom() + GAP;
+
+			joinStatusTxt = PixelScene.renderTextBlock("", 6);
+			joinStatusTxt.maxWidth(WIDTH);
+			joinStatusTxt.setPos(0, pos);
+			add(joinStatusTxt);
 		}
 
 		resize(WIDTH, (int) Math.ceil(pos));
@@ -310,7 +366,14 @@ public class WndPlayAlongJoin extends Window {
 		});
 	}
 
+	private enum JoinAction {
+		DROP_IN,
+		RESUME,
+		SPECTATE
+	}
+
 	private void startDropIn(SessionInfo session, boolean community) {
+		if (requestInFlight) return;
 		if (community && (username == null || username.isEmpty())) {
 			ShatteredPixelDungeon.scene().addToFront(new WndTextInput(
 					Messages.get(this, "display_title"),
@@ -328,18 +391,61 @@ public class WndPlayAlongJoin extends Window {
 					if (btnName != null) {
 						btnName.text(nameButtonLabel(true));
 					}
-					finishDropIn(session);
+					verifyAndJoin(session, JoinAction.DROP_IN, true);
 				}
 			});
 			return;
 		}
-		finishDropIn(session);
+		verifyAndJoin(session, JoinAction.DROP_IN, community);
 	}
 
-	private void finishDropIn(SessionInfo session) {
-		hide();
+	private void verifyAndJoin(SessionInfo fallback, final JoinAction action, final boolean community) {
+		if (requestInFlight) return;
+		requestInFlight = true;
+		setActionsEnabled(false);
+		setJoinStatus("Connecting to host...", 0xCCCCCC);
 		PlayAlongService.useJoinAddress(joinAddress);
-		PlayAlongService.startClientRun(session, selectedClass, username);
+
+		PlayAlongService.fetchFreshSession(joinAddress, fresh -> Game.runOnRenderThread(() -> {
+			if (parent == null) return;
+			requestInFlight = false;
+			if (fresh == null || !fresh.active) {
+				setActionsEnabled(true);
+				setJoinStatus("Could not reach host (or run ended).", 0xFF5555);
+				return;
+			}
+			if (action == JoinAction.DROP_IN && PlayAlongCatchup.isDropInLocked(fresh)) {
+				hide();
+				PlayAlongService.useJoinAddress(joinAddress);
+				ShatteredPixelDungeon.scene().addToFront(new WndPlayAlongJoin(fresh));
+				return;
+			}
+			hide();
+			PlayAlongService.useJoinAddress(joinAddress);
+			if (action == JoinAction.RESUME) {
+				PlayAlongService.continueClientRun(fresh);
+			} else if (action == JoinAction.SPECTATE) {
+				PlayAlongService.startSpectatorRun(fresh);
+			} else {
+				PlayAlongService.startClientRun(fresh, selectedClass, username);
+			}
+		}));
+	}
+
+	private void setActionsEnabled(boolean enabled) {
+		for (RedButton b : actionButtons) {
+			if (b != null) b.enable(enabled);
+		}
+	}
+
+	private void setJoinStatus(String text, int color) {
+		if (joinStatusTxt == null) return;
+		joinStatusTxt.text(text == null ? "" : text);
+		joinStatusTxt.hardlight(color);
+		float newH = joinStatusTxt.bottom() + (text != null && !text.isEmpty() ? GAP : 0);
+		if (newH > height) {
+			resize(WIDTH, (int) Math.ceil(newH));
+		}
 	}
 
 	private static String formatLinkLine(StreamEconomyState eco) {

@@ -125,6 +125,7 @@ public final class PlayAlongCatchup {
 	private static volatile boolean configReady = false;
 	private static int slainMask = 0;
 	private static int epoch = 0;
+	private static int retryCounter = 0;
 
 	private static Offer pending;
 	private static boolean active = false;
@@ -237,10 +238,15 @@ public final class PlayAlongCatchup {
 		pending = null;
 	}
 
+	public static boolean isDropInLocked(SessionInfo session) {
+		return session != null && (session.amuletObtained || session.ascending);
+	}
+
 	/** Called when a viewer starts a new race (not a resume). */
 	public static void prepareNewRacer(SessionInfo session) {
 		pending = null;
 		if (session == null || !session.active) return;
+		if (isDropInLocked(session)) return;
 		Config cfg = Config.parse(session.catchupConfig);
 		if (session.catchupConfig == null || session.catchupConfig.trim().isEmpty()) {
 			cfg = current();
@@ -248,49 +254,36 @@ public final class PlayAlongCatchup {
 		if (!cfg.enabled) return;
 		String boss = session.catchupBoss == null ? "" : session.catchupBoss.trim().toLowerCase(Locale.ROOT);
 		if (!cfg.hasBoss(boss)) return;
-		if (cfg.oncePerSession && grantMatches(session.sessionId, session.catchupEpoch)) {
-			System.out.println("[PlayAlongCatchup] " + session.sessionId + " already caught up this session");
-			return;
-		}
-		pending = new Offer(boss, cfg, session.sessionId, session.catchupEpoch, session.catchupKit);
+		retryCounter++;
+		long salt = (((long) retryCounter) << 32) ^ System.nanoTime() ^ Random.Long();
+		pending = new Offer(boss, cfg, session.sessionId, session.catchupEpoch, session.catchupKit, salt);
 	}
 
 	/**
 	 * After {@link Dungeon#init()} on a new client run. Applies the kit and points
 	 * {@link Dungeon#depth} at the spawn floor. Returns that floor, or 0 when catch-up is not used.
-	 * When the host is ascending, the floor is the host's current depth and the run is an ascent.
+	 * Drop-ins are locked once the host has obtained the Amulet or started ascending.
 	 */
 	public static int prepareSpawnDepth() {
 		Offer offer = pending;
 		pending = null;
 		if (!PlayAlongService.isClient() || Dungeon.hero == null) return 0;
-		PlayAlongAscent.Plan ascent = PlayAlongAscent.plan(PlayAlongService.getClientSession());
-		if (offer == null) {
-			if (!ascent.active) return 0;
-			return beginAscentDropIn(ascent);
-		}
+		if (isDropInLocked(PlayAlongService.getClientSession())) return 0;
+		if (offer == null) return 0;
 		try {
 			Hero hero = Dungeon.hero;
 			Row row = offer.config.row(offer.boss);
-			int joinFloor = ascent.active ? ascent.spawnDepth : clamp(row.spawnFloor, 2, 24);
-			applyKit(hero, offer.boss, row, offer.config, offer.kit, offer.sessionId, joinFloor);
+			int joinFloor = clamp(row.spawnFloor, 2, 24);
+			applyKit(hero, offer.boss, row, offer.config, offer.kit, offer.sessionId, joinFloor, offer.retrySalt);
 			active = true;
 			spawnDepth = joinFloor;
 			bossId = offer.boss;
 			rewardsUnlocked = !offer.config.expRewardsAfterFirstFloor;
 			Dungeon.depth = spawnDepth;
 			rememberGrant(offer.sessionId, offer.epoch);
-			if (ascent.active) {
-				applyAscentPlan(ascent);
-				arrivalMessage = "Catch-up: " + PlayAlongService.sessionHostLabel()
-						+ " is ascending. You arrive on floor " + spawnDepth
-						+ ". The way back is sealed.";
-			} else {
-				arrivalMessage = "Catch-up: you arrive on floor " + spawnDepth
-						+ " (" + label(offer.boss) + "). The way back is sealed.";
-			}
-			System.out.println("[PlayAlongCatchup] spawned " + offer.boss + " kit on floor " + spawnDepth
-					+ (ascent.active ? " (ascent)" : ""));
+			arrivalMessage = "Catch-up: you arrive on floor " + spawnDepth
+					+ " (" + label(offer.boss) + "). The way back is sealed.";
+			System.out.println("[PlayAlongCatchup] spawned " + offer.boss + " kit on floor " + spawnDepth);
 			return spawnDepth;
 		} catch (Throwable t) {
 			System.out.println("[PlayAlongCatchup] kit failed, starting on floor 1: " + t);
@@ -298,34 +291,8 @@ public final class PlayAlongCatchup {
 			spawnDepth = 0;
 			ascentMirror = false;
 			Dungeon.depth = 1;
-			if (ascent.active) {
-				return beginAscentDropIn(ascent);
-			}
 			return 0;
 		}
-	}
-
-	private static int beginAscentDropIn(PlayAlongAscent.Plan ascent) {
-		active = true;
-		spawnDepth = ascent.spawnDepth;
-		rewardsUnlocked = true;
-		bossId = "";
-		Dungeon.depth = spawnDepth;
-		applyAscentPlan(ascent);
-		arrivalMessage = PlayAlongService.sessionHostLabel() + " is ascending. You arrive on floor " + spawnDepth
-				+ ". The way back is sealed.";
-		System.out.println("[PlayAlongCatchup] ascent drop-in on floor " + spawnDepth);
-		return spawnDepth;
-	}
-
-	private static void applyAscentPlan(PlayAlongAscent.Plan ascent) {
-		ascentMirror = true;
-		Statistics.highestAscent = ascent.primedHighestAscent;
-		Hero hero = Dungeon.hero;
-		if (hero == null) return;
-		AscensionChallenge chal = Buff.affect(hero, AscensionChallenge.class);
-		chal.setStacksForJoin(ascent.primedStacks);
-		giveAmulet(hero);
 	}
 
 	/** After the spawn floor itself has been generated. */
@@ -484,7 +451,7 @@ public final class PlayAlongCatchup {
 		try {
 			PlayAlongCatchupKit.CatchupKit snap = PlayAlongCatchupKit.snapshot(Dungeon.hero);
 			Row row = current().row(id);
-			applyKit(Dungeon.hero, id, row, current(), snap, "debug", row.spawnFloor);
+			applyKit(Dungeon.hero, id, row, current(), snap, "debug", row.spawnFloor, 0L);
 			active = true;
 			spawnDepth = row.spawnFloor;
 			bossId = id;
@@ -537,11 +504,11 @@ public final class PlayAlongCatchup {
 	}
 
 	private static void applyKit(Hero hero, String boss, Row row, Config cfg,
-			PlayAlongCatchupKit.CatchupKit kit, String sessionId, int spawnFloor) {
+			PlayAlongCatchupKit.CatchupKit kit, String sessionId, int spawnFloor, long retrySalt) {
 		int bagDepth = bagProgressDepth(PlayAlongService.getHostDepth(), row.spawnFloor, boss);
 		int idFloor = clamp(spawnFloor, 1, 26);
 		if (kit != null && kit.hasContent()) {
-			long seed = PlayAlongCatchupKit.scrambleSeed(sessionId, PlayAlongService.getLocalUserId());
+			long seed = PlayAlongCatchupKit.scrambleSeed(sessionId, PlayAlongService.getLocalUserId(), retrySalt);
 			PlayAlongCatchupKit.apply(hero, kit, boss, idFloor, bagDepth, seed);
 			kitSummary = describeScrambledKit(hero, boss, row, bagDepth, kit, idFloor);
 			return;
@@ -1238,14 +1205,16 @@ public final class PlayAlongCatchup {
 		final String sessionId;
 		final int epoch;
 		final PlayAlongCatchupKit.CatchupKit kit;
+		final long retrySalt;
 
 		Offer(String boss, Config config, String sessionId, int epoch,
-				PlayAlongCatchupKit.CatchupKit kit) {
+				PlayAlongCatchupKit.CatchupKit kit, long retrySalt) {
 			this.boss = boss;
 			this.config = config;
 			this.sessionId = sessionId == null ? "" : sessionId;
 			this.epoch = epoch;
 			this.kit = kit;
+			this.retrySalt = retrySalt;
 		}
 	}
 
@@ -1256,7 +1225,7 @@ public final class PlayAlongCatchup {
 		public boolean expRewardsAfterFirstFloor = true;
 
 		@SerializedName("once_per_session")
-		public boolean oncePerSession = true;
+		public boolean oncePerSession = false;
 
 		@SerializedName("allow_artifacts")
 		public boolean allowArtifacts = false;

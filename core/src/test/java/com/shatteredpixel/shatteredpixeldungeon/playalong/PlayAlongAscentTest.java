@@ -110,4 +110,27 @@ public class PlayAlongAscentTest {
 		assertFalse(PlayAlongAscent.needsUnvisitedConversion(13, 15, true, false, true));
 		assertTrue(PlayAlongAscent.needsUnvisitedConversion(0, 12, true, false, false));
 	}
+
+	@Test
+	public void dropInLocksWhenHostHasAmuletOrAscends() {
+		assertFalse(PlayAlongCatchup.isDropInLocked(null));
+
+		PlayAlongProtocol.SessionInfo descending = new PlayAlongProtocol.SessionInfo();
+		descending.active = true;
+		descending.amuletObtained = false;
+		descending.ascending = false;
+		assertFalse(PlayAlongCatchup.isDropInLocked(descending));
+
+		PlayAlongProtocol.SessionInfo hasAmulet = new PlayAlongProtocol.SessionInfo();
+		hasAmulet.active = true;
+		hasAmulet.amuletObtained = true;
+		hasAmulet.ascending = false;
+		assertTrue(PlayAlongCatchup.isDropInLocked(hasAmulet));
+
+		PlayAlongProtocol.SessionInfo ascending = new PlayAlongProtocol.SessionInfo();
+		ascending.active = true;
+		ascending.amuletObtained = false;
+		ascending.ascending = true;
+		assertTrue(PlayAlongCatchup.isDropInLocked(ascending));
+	}
 }

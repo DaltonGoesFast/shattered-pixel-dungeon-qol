@@ -20,6 +20,7 @@ from hub.app.services.earnings import EarningsService
 from hub.app.services.economy import EconomyService
 from hub.app.services.hero_name import HeroNameService
 from hub.app.services.playalong import PlayAlongService
+from hub.app.services.polls import CustomPollService
 from hub.app.services.promos import PromoService
 from hub.app.services.settings_store import SettingsStore
 
@@ -53,6 +54,13 @@ class HubRuntime:
             on_set_hero_name=self._on_set_hero_name,
             on_announce=self._on_hero_name_announce,
             on_companion_event=self._broadcast_companion,
+        )
+        self.polls = CustomPollService(
+            self.db,
+            on_poll_create=self._on_hero_poll_create,
+            on_poll_end=self._on_hero_poll_end,
+            on_announce=self._on_custom_poll_announce,
+            is_other_poll_active=self._is_hero_poll_active,
         )
         self.bestiary = BestiaryService(
             self.db,
@@ -115,9 +123,9 @@ class HubRuntime:
             on_community_event=self.economy.handle_community_event,
             on_passive_earn_batch=self.economy.handle_passive_earn_batch,
             on_stream_lifecycle=self.economy.handle_stream_lifecycle,
-            on_poll_status=self.hero_name.handle_poll_status,
-            on_poll_update=self.hero_name.handle_poll_update,
-            on_poll_result=self.hero_name.handle_poll_result,
+            on_poll_status=self._route_poll_status,
+            on_poll_update=self._route_poll_update,
+            on_poll_result=self._route_poll_result,
             on_inspector_event=self.record_inspector_event,
         )
         self.viewer_counts = ViewerCountsService(
@@ -154,6 +162,7 @@ class HubRuntime:
             self.viewer_counts.start()
 
     async def stop(self) -> None:
+        await self.polls.stop()
         await self.hero_name.stop()
         await self.viewer_counts.stop()
         await self.casterlabs_ws.stop()
@@ -279,6 +288,39 @@ class HubRuntime:
 
     async def _on_hero_name_announce(self, text: str) -> None:
         await self.streamerbot_ws.send_chat_reply("both", text)
+
+    async def _on_custom_poll_announce(self, platform: str, text: str) -> None:
+        await self.streamerbot_ws.send_chat_reply(platform, text)
+
+    async def _is_hero_poll_active(self) -> bool:
+        summary = await self.hero_name.get_summary()
+        return bool(summary.get("poll_active"))
+
+    async def _dispatch_poll_event(self, method_name: str, payload: dict[str, Any]) -> dict[str, Any]:
+        poll_id = str(payload.get("poll_id") or "").strip()
+        if poll_id.startswith("cpoll-"):
+            return await getattr(self.polls, method_name)(payload)
+        if poll_id.startswith("poll-"):
+            return await getattr(self.hero_name, method_name)(payload)
+
+        if await self.polls.is_active():
+            res = await getattr(self.polls, method_name)(payload)
+            if not res.get("ignored"):
+                return res
+            if await self._is_hero_poll_active():
+                return await getattr(self.hero_name, method_name)(payload)
+            return res
+
+        return await getattr(self.hero_name, method_name)(payload)
+
+    async def _route_poll_status(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return await self._dispatch_poll_event("handle_poll_status", payload)
+
+    async def _route_poll_update(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return await self._dispatch_poll_event("handle_poll_update", payload)
+
+    async def _route_poll_result(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return await self._dispatch_poll_event("handle_poll_result", payload)
 
     async def _grant_sprint_donor(self, username: str, amount: int) -> None:
         await self.economy.grant_flat_donor_points(username, amount)

@@ -13,13 +13,17 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.playalong;
 
+import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import org.junit.Test;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 public class ShatterCommandsTest {
@@ -97,6 +101,60 @@ public class ShatterCommandsTest {
 		assertFalse(ShatterCommands.shouldWaiveFloor1Grace(1, 1, 0, 1, depths(1, 2)));
 		assertTrue(ShatterCommands.graceBlocks(6, false, false, 6, 10, depths(6, 1)));
 		assertFalse(ShatterCommands.graceBlocks(1, false, true, 1, 4, peerDeep));
+	}
+
+	@Test
+	public void killEnergyAwardsNaturalNonMeleeKillsAndSkipsSplits() {
+		// Natural-spawn enemy kills via any source (wands, DoTs, traps, chasms, allies, melee) reward energy.
+		assertTrue(ShatterCommands.shouldAwardKillCharge(true, true, true, true, false, false, 0, 6));
+		assertTrue(ShatterCommands.shouldAwardKillCharge(true, true, true, true, false, false, 5, 6));
+
+		// Split / summoned zero-EXP mobs (Swarm splits, Swarms-pact clones, Necromancer skeletons) do not.
+		assertFalse(ShatterCommands.shouldAwardKillCharge(true, true, true, false, false, false, 0, 6));
+		// Shatter-spawned and chat-spawned mobs do not feed infinite chains.
+		assertFalse(ShatterCommands.shouldAwardKillCharge(true, true, true, true, true, false, 0, 6));
+		assertFalse(ShatterCommands.shouldAwardKillCharge(true, true, true, true, false, true, 0, 6));
+		// Inactive, dead hero, non-enemy, or at cap.
+		assertFalse(ShatterCommands.shouldAwardKillCharge(false, true, true, true, false, false, 0, 6));
+		assertFalse(ShatterCommands.shouldAwardKillCharge(true, false, true, true, false, false, 0, 6));
+		assertFalse(ShatterCommands.shouldAwardKillCharge(true, true, false, true, false, false, 0, 6));
+		assertFalse(ShatterCommands.shouldAwardKillCharge(true, true, true, true, false, false, 6, 6));
+	}
+
+	@Test
+	public void shatterBagHoldsAllCommandsAndPreservesTokens() {
+		ShatterBag bag = new ShatterBag();
+		assertEquals(10, bag.capacity());
+		assertTrue(bag.unique);
+		assertEquals(0, bag.value());
+		assertTrue(bag.keptThroughLostInventory());
+		assertTrue(bag.canHold(new ShatterCommandItem(ShatterCommands.CMD_TRAP)));
+		assertFalse(bag.canHold(new Food()));
+
+		bag.ensurePopulated();
+		assertEquals(10, bag.items.size());
+		Item first = bag.items.get(0);
+		bag.ensurePopulated();
+		assertSame(first, bag.items.get(0));
+	}
+
+	@Test
+	public void shatterCommandItemPropertiesMatchCommand() {
+		ShatterCommandItem trap = new ShatterCommandItem(ShatterCommands.CMD_TRAP);
+		ShatterCommandItem trapCopy = new ShatterCommandItem(ShatterCommands.CMD_TRAP);
+		ShatterCommandItem bomb = new ShatterCommandItem(ShatterCommands.CMD_BOMB);
+
+		assertEquals("3", trap.status());
+		assertEquals("5", bomb.status());
+		assertTrue(trap.isSimilar(trapCopy));
+		assertFalse(trap.isSimilar(bomb));
+		assertTrue(trap.unique);
+		assertEquals(0, trap.value());
+		assertTrue(trap.keptThroughLostInventory());
+
+		ArrayList<String> actions = trap.actions(null);
+		assertEquals(1, actions.size());
+		assertEquals(ShatterCommandItem.AC_CAST, actions.get(0));
 	}
 
 	private static Map<Integer, Integer> depths(int... pairs) {

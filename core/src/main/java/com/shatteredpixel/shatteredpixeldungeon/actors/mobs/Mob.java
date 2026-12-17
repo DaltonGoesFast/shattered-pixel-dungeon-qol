@@ -1140,6 +1140,8 @@ public abstract class Mob extends Char {
 	@Override
 	public void die( Object cause ) {
 
+		boolean naturalExpMob = EXP > 0;
+
 		if (cause == Chasm.class){
 			//50% chance to round up, 50% to round down
 			if (EXP % 2 == 1) EXP += Random.Int(2);
@@ -1155,6 +1157,7 @@ public abstract class Mob extends Char {
 			}
 
 			rollToDropLoot();
+			com.shatteredpixel.shatteredpixeldungeon.playalong.ShatterCommands.awardKillCharge(cause, this, naturalExpMob);
 
 			if (cause == Dungeon.hero || cause instanceof GraveShade || cause instanceof Weapon || cause instanceof Weapon.Enchantment){
 				if (Dungeon.hero.hasTalent(Talent.LETHAL_MOMENTUM)
@@ -1167,7 +1170,6 @@ public abstract class Mob extends Char {
 					Buff.affect(Dungeon.hero, Talent.LethalHasteCooldown.class, 100f);
 					Buff.affect(Dungeon.hero, GreaterHaste.class).set(2 + 2*Dungeon.hero.pointsInTalent(Talent.LETHAL_HASTE));
 				}
-				com.shatteredpixel.shatteredpixeldungeon.playalong.ShatterCommands.awardKillCharge(cause, this);
 			}
 
 		}

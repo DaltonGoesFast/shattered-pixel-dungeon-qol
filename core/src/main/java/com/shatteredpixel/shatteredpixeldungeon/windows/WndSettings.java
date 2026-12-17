@@ -42,6 +42,7 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.CheckBox;
 import com.shatteredpixel.shatteredpixeldungeon.ui.GameLog;
+import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.InventoryPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.QuickSlotButton;
@@ -81,7 +82,27 @@ public class WndSettings extends WndTabbed {
 
 	private static final int SLIDER_HEIGHT	= 21;
 	private static final int BTN_HEIGHT	    = 16;
+	private static final int INFO_WIDTH     = 16;
 	private static final float GAP          = 1;
+
+	private static IconButton makeInfoButton(final String desc) {
+		return new IconButton(Icons.get(Icons.INFO)) {
+			@Override
+			protected void onClick() {
+				super.onClick();
+				ShatteredPixelDungeon.scene().addToFront(new WndMessage(desc));
+			}
+		};
+	}
+
+	private static void placeWithInfo(Component control, IconButton info, float x, float y, float w) {
+		if (info != null) {
+			control.setRect(x, y, w - INFO_WIDTH, BTN_HEIGHT);
+			info.setRect(control.right(), y, INFO_WIDTH, BTN_HEIGHT);
+		} else {
+			control.setRect(x, y, w, BTN_HEIGHT);
+		}
+	}
 
 	private QoLTab      qol;
 	private VanillaTab  vanilla;
@@ -787,6 +808,7 @@ public class WndSettings extends WndTabbed {
 
 		CheckBox chkKeyboardNav;
 		CheckBox chkAimTrajectory;
+		IconButton infoAimTrajectory;
 		CheckBox chkControlHints;
 		CheckBox chkSwapConfirmCancel;
 
@@ -861,6 +883,9 @@ public class WndSettings extends WndTabbed {
 			};
 			chkAimTrajectory.checked(SPDSettings.aimTrajectoryPreview());
 			add(chkAimTrajectory);
+
+			infoAimTrajectory = makeInfoButton(Messages.get(this, "aim_trajectory_desc"));
+			add(infoAimTrajectory);
 
 			chkControlHints = new CheckBox(Messages.get(this, "control_hints")) {
 				@Override
@@ -996,13 +1021,13 @@ public class WndSettings extends WndTabbed {
 
 			if (width > 200) {
 				chkKeyboardNav.setRect(0, height + GAP, width/2 - 1, BTN_HEIGHT);
-				chkAimTrajectory.setRect(width/2 + 1, chkKeyboardNav.top(), width/2 - 1, BTN_HEIGHT);
+				placeWithInfo(chkAimTrajectory, infoAimTrajectory, width/2 + 1, chkKeyboardNav.top(), width/2 - 1);
 				chkControlHints.setRect(0, chkKeyboardNav.bottom() + GAP, width/2 - 1, BTN_HEIGHT);
 				chkSwapConfirmCancel.setRect(width/2 + 1, chkControlHints.top(), width/2 - 1, BTN_HEIGHT);
 				height = chkSwapConfirmCancel.bottom();
 			} else {
 				chkKeyboardNav.setRect(0, height + GAP, width, BTN_HEIGHT);
-				chkAimTrajectory.setRect(0, chkKeyboardNav.bottom() + GAP, width, BTN_HEIGHT);
+				placeWithInfo(chkAimTrajectory, infoAimTrajectory, 0, chkKeyboardNav.bottom() + GAP, width);
 				chkControlHints.setRect(0, chkAimTrajectory.bottom() + GAP, width, BTN_HEIGHT);
 				chkSwapConfirmCancel.setRect(0, chkControlHints.bottom() + GAP, width, BTN_HEIGHT);
 				height = chkSwapConfirmCancel.bottom();
@@ -1657,17 +1682,28 @@ public class WndSettings extends WndTabbed {
 		RenderedTextBlock hdrCombat;
 		OptionSlider optAndroidEdgeZoom;
 		CheckBox chkTileIndicator;
+		IconButton infoTileIndicator;
 		CheckBox chkFlipStatusPane;
+		IconButton infoFlipStatusPane;
 		RedButton btnResetHudLayout;
+		IconButton infoResetHudLayout;
 		OptionSlider optQuickslotsShown;
 		CheckBox chkSecondQuickslotBar;
+		IconButton infoSecondQuickslotBar;
 		CheckBox chkShowQuickslotSwapButton;
+		IconButton infoShowQuickslotSwapButton;
 		CheckBox chkEquippedAbilityTabs;
+		IconButton infoEquippedAbilityTabs;
 		CheckBox chkCenterOnCycleNoEnemies;
+		IconButton infoCenterOnCycleNoEnemies;
 		CheckBox chkBossBarAllEnemies;
+		IconButton infoBossBarAllEnemies;
 		CheckBox chkBuffIconCounts;
+		IconButton infoBuffIconCounts;
 		CheckBox chkAugmentIcons;
+		IconButton infoAugmentIcons;
 		CheckBox chkAutoTalentPlan;
+		IconButton infoAutoTalentPlan;
 
 		@Override
 		protected void createChildren() {
@@ -1706,6 +1742,8 @@ public class WndSettings extends WndTabbed {
 			};
 			chkTileIndicator.checked(SPDSettings.tileIndicator());
 			add(chkTileIndicator);
+			infoTileIndicator = makeInfoButton(Messages.get(this, "tile_hover_desc"));
+			add(infoTileIndicator);
 
 			if (HudLayout.isActive()) {
 				chkFlipStatusPane = new CheckBox(Messages.get(this, "flip_status")) {
@@ -1718,6 +1756,8 @@ public class WndSettings extends WndTabbed {
 				};
 				chkFlipStatusPane.checked(SPDSettings.flipStatusPane());
 				add(chkFlipStatusPane);
+				infoFlipStatusPane = makeInfoButton(Messages.get(this, "flip_status_desc"));
+				add(infoFlipStatusPane);
 
 				btnResetHudLayout = new RedButton(Messages.get(UITab.class, "reset_hud_layout"), 9) {
 					@Override
@@ -1726,6 +1766,8 @@ public class WndSettings extends WndTabbed {
 					}
 				};
 				add(btnResetHudLayout);
+				infoResetHudLayout = makeInfoButton(Messages.get(UITab.class, "reset_hud_layout_desc"));
+				add(infoResetHudLayout);
 			}
 
 			optQuickslotsShown = new OptionSlider(
@@ -1753,6 +1795,8 @@ public class WndSettings extends WndTabbed {
 			};
 			chkSecondQuickslotBar.checked(SPDSettings.secondQuickslotBar());
 			add(chkSecondQuickslotBar);
+			infoSecondQuickslotBar = makeInfoButton(Messages.get(this, "second_bar_desc"));
+			add(infoSecondQuickslotBar);
 
 			chkShowQuickslotSwapButton = new CheckBox(Messages.get(this, "swap_button")) {
 				@Override
@@ -1764,6 +1808,9 @@ public class WndSettings extends WndTabbed {
 			};
 			chkShowQuickslotSwapButton.checked(SPDSettings.showQuickslotSwapButton());
 			add(chkShowQuickslotSwapButton);
+			infoShowQuickslotSwapButton = makeInfoButton(Messages.get(this, "swap_button_desc"));
+			add(infoShowQuickslotSwapButton);
+
 			chkEquippedAbilityTabs = new CheckBox(Messages.get(this, "ability_tabs")) {
 				@Override
 				protected void onClick() {
@@ -1774,6 +1821,8 @@ public class WndSettings extends WndTabbed {
 			};
 			chkEquippedAbilityTabs.checked(SPDSettings.equippedAbilityTabs());
 			add(chkEquippedAbilityTabs);
+			infoEquippedAbilityTabs = makeInfoButton(Messages.get(this, "ability_tabs_desc"));
+			add(infoEquippedAbilityTabs);
 
 			chkCenterOnCycleNoEnemies = new CheckBox(Messages.get(this, "center_clear")) {
 				@Override
@@ -1784,6 +1833,8 @@ public class WndSettings extends WndTabbed {
 			};
 			chkCenterOnCycleNoEnemies.checked(SPDSettings.centerOnCycleNoEnemies());
 			add(chkCenterOnCycleNoEnemies);
+			infoCenterOnCycleNoEnemies = makeInfoButton(Messages.get(this, "center_clear_desc"));
+			add(infoCenterOnCycleNoEnemies);
 
 			chkBossBarAllEnemies = new CheckBox(Messages.get(this, "target_bar")) {
 				@Override
@@ -1794,6 +1845,8 @@ public class WndSettings extends WndTabbed {
 			};
 			chkBossBarAllEnemies.checked(SPDSettings.bossBarAllEnemies());
 			add(chkBossBarAllEnemies);
+			infoBossBarAllEnemies = makeInfoButton(Messages.get(this, "target_bar_desc"));
+			add(infoBossBarAllEnemies);
 
 			chkBuffIconCounts = new CheckBox(Messages.get(this, "buff_counts")) {
 				@Override
@@ -1806,6 +1859,8 @@ public class WndSettings extends WndTabbed {
 			};
 			chkBuffIconCounts.checked(SPDSettings.buffIconCounts());
 			add(chkBuffIconCounts);
+			infoBuffIconCounts = makeInfoButton(Messages.get(this, "buff_counts_desc"));
+			add(infoBuffIconCounts);
 
 			chkAugmentIcons = new CheckBox(Messages.get(this, "augment_icons")) {
 				@Override
@@ -1820,6 +1875,8 @@ public class WndSettings extends WndTabbed {
 			};
 			chkAugmentIcons.checked(SPDSettings.augmentIcons());
 			add(chkAugmentIcons);
+			infoAugmentIcons = makeInfoButton(Messages.get(this, "augment_icons_desc"));
+			add(infoAugmentIcons);
 
 			chkAutoTalentPlan = new CheckBox(Messages.get(this, "auto_talents")) {
 				@Override
@@ -1833,6 +1890,8 @@ public class WndSettings extends WndTabbed {
 			};
 			chkAutoTalentPlan.checked(SPDSettings.autoTalentPlan());
 			add(chkAutoTalentPlan);
+			infoAutoTalentPlan = makeInfoButton(Messages.get(this, "auto_talents_desc"));
+			add(infoAutoTalentPlan);
 		}
 
 		private RenderedTextBlock sectionHeader(String key) {
@@ -1849,19 +1908,20 @@ public class WndSettings extends WndTabbed {
 		}
 
 		/** Two toggles per row on a wide window. A missing partner stays full width. */
-		private float placePair(float pos, Component left, Component right) {
+		private float placePair(float pos, Component left, IconButton leftInfo, Component right, IconButton rightInfo) {
 			if (width > 200 && left != null && right != null) {
 				float col = (width - GAP) / 2f;
-				left.setRect(0, pos + GAP, col, BTN_HEIGHT);
-				right.setRect(left.right() + GAP, left.top(), width - left.right() - GAP, BTN_HEIGHT);
+				placeWithInfo(left, leftInfo, 0, pos + GAP, col);
+				float rightX = col + GAP;
+				placeWithInfo(right, rightInfo, rightX, left.top(), width - rightX);
 				return left.bottom();
 			}
 			if (left != null) {
-				left.setRect(0, pos + GAP, width, BTN_HEIGHT);
+				placeWithInfo(left, leftInfo, 0, pos + GAP, width);
 				pos = left.bottom();
 			}
 			if (right != null) {
-				right.setRect(0, pos + GAP, width, BTN_HEIGHT);
+				placeWithInfo(right, rightInfo, 0, pos + GAP, width);
 				pos = right.bottom();
 			}
 			return pos;
@@ -1880,21 +1940,21 @@ public class WndSettings extends WndTabbed {
 				pos = optAndroidEdgeZoom.bottom();
 			}
 
-			pos = placePair(pos, chkTileIndicator, chkFlipStatusPane);
+			pos = placePair(pos, chkTileIndicator, infoTileIndicator, chkFlipStatusPane, infoFlipStatusPane);
 			if (btnResetHudLayout != null) {
-				btnResetHudLayout.setRect(0, pos + GAP, width, BTN_HEIGHT);
+				placeWithInfo(btnResetHudLayout, infoResetHudLayout, 0, pos + GAP, width);
 				pos = btnResetHudLayout.bottom();
 			}
 
 			pos = placeHeader(hdrQuickslots, pos);
 			optQuickslotsShown.setRect(0, pos + GAP, width, SLIDER_HEIGHT);
 			pos = optQuickslotsShown.bottom();
-			pos = placePair(pos, chkSecondQuickslotBar, chkShowQuickslotSwapButton);
+			pos = placePair(pos, chkSecondQuickslotBar, infoSecondQuickslotBar, chkShowQuickslotSwapButton, infoShowQuickslotSwapButton);
 
 			pos = placeHeader(hdrCombat, pos);
-			pos = placePair(pos, chkEquippedAbilityTabs, chkCenterOnCycleNoEnemies);
-			pos = placePair(pos, chkBossBarAllEnemies, chkBuffIconCounts);
-			pos = placePair(pos, chkAugmentIcons, chkAutoTalentPlan);
+			pos = placePair(pos, chkEquippedAbilityTabs, infoEquippedAbilityTabs, chkCenterOnCycleNoEnemies, infoCenterOnCycleNoEnemies);
+			pos = placePair(pos, chkBossBarAllEnemies, infoBossBarAllEnemies, chkBuffIconCounts, infoBuffIconCounts);
+			pos = placePair(pos, chkAugmentIcons, infoAugmentIcons, chkAutoTalentPlan, infoAutoTalentPlan);
 			height = pos;
 		}
 	}

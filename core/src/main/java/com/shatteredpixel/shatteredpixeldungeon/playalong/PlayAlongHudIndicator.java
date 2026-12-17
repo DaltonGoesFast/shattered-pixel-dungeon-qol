@@ -81,6 +81,11 @@ public class PlayAlongHudIndicator extends StyledButton {
 			next = "LIVE";
 		}
 
+		boolean shatterActive = ShatterCommands.isActiveHere() && !PlayAlongService.isSpectating();
+		if (shatterActive) {
+			next += " · " + ShatterCommands.charges() + "/" + ShatterCommands.cap() + "E";
+		}
+
 		if (!next.equals(lastLabel)) {
 			lastLabel = next;
 			text(next);
@@ -94,6 +99,9 @@ public class PlayAlongHudIndicator extends StyledButton {
 			float pulse = 0.5f + 0.5f * (float) Math.sin(Game.timeTotal * 8f);
 			bg.hardlight(ColorMath.interpolate(0xFFFFFF, 0xFF2222, pulse));
 			textColor(ColorMath.interpolate(0xFFFFFF, 0xFF5555, pulse));
+		} else if (shatterActive) {
+			bg.hardlight(0.65f, 0.95f, 0.72f);
+			textColor(0x55FF66);
 		} else if (PlayAlongService.isHosting()) {
 			bg.hardlight(0.95f, 0.55f, 0.55f);
 			textColor(Window.TITLE_COLOR);

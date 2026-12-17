@@ -32,6 +32,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.ScrollHolder;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.playalong.ShatterBag;
+import com.shatteredpixel.shatteredpixeldungeon.playalong.ShatterCommands;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
@@ -152,7 +154,8 @@ public class WndBag extends WndTabbed {
 
 	public static WndBag lastBag(ItemSelector selector ) {
 		
-		if (lastBag != null && Dungeon.hero.belongings.backpack.contains( lastBag )) {
+		if (lastBag != null && Dungeon.hero.belongings.backpack.contains( lastBag )
+				&& Dungeon.hero.belongings.getBags().contains( lastBag )) {
 			
 			return new WndBag( lastBag, selector );
 			
@@ -180,7 +183,25 @@ public class WndBag extends WndTabbed {
 	protected void placeTitle( Bag bag, int width ){
 
 		float titleWidth;
-		if (Dungeon.energy == 0) {
+		if (bag instanceof ShatterBag) {
+			Image shatterIcon = Icons.get(Icons.ENERGY_SML);
+			shatterIcon.hardlight(0x44FF66);
+			shatterIcon.x = width - shatterIcon.width();
+			shatterIcon.y = (TITLE_HEIGHT - shatterIcon.height()) / 2f;
+			PixelScene.align(shatterIcon);
+			add(shatterIcon);
+
+			String energyLabel = ShatterCommands.charges() + "/" + ShatterCommands.cap();
+			BitmapText amt = new BitmapText(energyLabel, PixelScene.pixelFont);
+			amt.hardlight(0x44FF66);
+			amt.measure();
+			amt.x = width - shatterIcon.width() - amt.width() - 2f;
+			amt.y = (TITLE_HEIGHT - amt.baseLine()) / 2f - 1;
+			PixelScene.align(amt);
+			add(amt);
+
+			titleWidth = amt.x;
+		} else if (Dungeon.energy == 0) {
 			ItemSprite gold = new ItemSprite(ItemSpriteSheet.GOLD, null);
 			gold.x = width - gold.width();
 			gold.y = (TITLE_HEIGHT - gold.height()) / 2f;
@@ -438,6 +459,10 @@ public class WndBag extends WndTabbed {
 			return Icons.get( Icons.WAND_HOLSTER );
 		} else if (bag instanceof PotionBandolier) {
 			return Icons.get( Icons.POTION_BANDOLIER );
+		} else if (bag instanceof ShatterBag) {
+			Image icon = Icons.get( Icons.ENERGY_SML );
+			icon.hardlight(0x44FF66);
+			return icon;
 		} else {
 			return Icons.get( Icons.BACKPACK );
 		}
@@ -468,6 +493,8 @@ public class WndBag extends WndTabbed {
 					return SPDAction.BAG_4;
 				case 5:
 					return SPDAction.BAG_5;
+				case 6:
+					return null;
 			}
 		}
 

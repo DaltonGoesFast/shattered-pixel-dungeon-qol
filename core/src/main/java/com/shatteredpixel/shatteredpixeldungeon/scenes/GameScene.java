@@ -868,13 +868,15 @@ public class GameScene extends PixelScene {
 			GameScene.flashForDocument(Document.ADVENTURERS_GUIDE, Document.GUIDE_DIEING);
 		}
 
-		TrinketCatalyst cata = Dungeon.hero.belongings.getItem(TrinketCatalyst.class);
-		if (cata != null && cata.hasRolledTrinkets()){
-			addToFront(new TrinketCatalyst.WndTrinket(cata));
-		}
+		if (!PlayAlongService.isSpectating()) {
+			TrinketCatalyst cata = Dungeon.hero.belongings.getItem(TrinketCatalyst.class);
+			if (cata != null && cata.hasRolledTrinkets()){
+				addToFront(new TrinketCatalyst.WndTrinket(cata));
+			}
 
-		if (Chimera.draftPending(Dungeon.hero) && Chimera.ensureDraftOffers(Dungeon.hero)){
-			addToFront(new WndChimeraDraft());
+			if (Chimera.draftPending(Dungeon.hero) && Chimera.ensureDraftOffers(Dungeon.hero)){
+				addToFront(new WndChimeraDraft());
+			}
 		}
 
 		if (!invVisible) toggleInvPane();
@@ -897,6 +899,7 @@ public class GameScene extends PixelScene {
 		}
 
 		PlayAlongService.onSceneCreated();
+		com.shatteredpixel.shatteredpixeldungeon.playalong.ShatterBag.syncWithHero(Dungeon.hero);
 
 	}
 	

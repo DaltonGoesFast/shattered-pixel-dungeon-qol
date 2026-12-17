@@ -538,12 +538,12 @@ public class WndStreamCommands extends WndTabbed {
 			headerGroup.add(title);
 			py = title.bottom() + 2;
 
-			String chargeLine = "Charges: " + ShatterCommands.charges() + "/" + ShatterCommands.cap();
+			String chargeLine = "Green Energy: " + ShatterCommands.charges() + "/" + ShatterCommands.cap();
 			if (ShatterCommands.inJoinGrace()) {
 				chargeLine += " · join grace";
 			}
 			RenderedTextBlock charges = PixelScene.renderTextBlock(chargeLine, 6);
-			charges.hardlight(ShatterCommands.roomEnabled() ? 0x88FF88 : 0xCCCCCC);
+			charges.hardlight(ShatterCommands.roomEnabled() ? 0x55FF66 : 0xCCCCCC);
 			charges.maxWidth(WIDTH);
 			charges.setPos(0, py);
 			headerGroup.add(charges);
@@ -747,6 +747,33 @@ public class WndStreamCommands extends WndTabbed {
 			return off.bottom() + 4;
 		}
 
+		if (ShatterCommands.isActiveHere() && Dungeon.hero != null && Dungeon.hero.belongings != null) {
+			final ShatterBag sBag = Dungeon.hero.belongings.getItem(ShatterBag.class);
+			if (sBag != null) {
+				RedButton btnBag = new RedButton("Open Shatter Bag", 7) {
+					@Override
+					protected void onClick() {
+						hide();
+						com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.show(
+								new com.shatteredpixel.shatteredpixeldungeon.windows.WndBag(sBag));
+					}
+				};
+				btnBag.textColor(0x55FF66);
+				btnBag.enableScrollPassthrough();
+				btnBag.setRect(0, cy, WIDTH, 16);
+				content.add(btnBag);
+				cy = btnBag.bottom() + 3;
+			}
+		}
+
+		RenderedTextBlock tip = PixelScene.renderTextBlock(
+				"Long-press commands in Shatter Bag to pin to quickslots for 0-turn casting.", 6);
+		tip.hardlight(0xCCCCCC);
+		tip.maxWidth(WIDTH);
+		tip.setPos(0, cy);
+		content.add(tip);
+		cy = tip.bottom() + 3;
+
 		float colW = (WIDTH - GAP) / 2f;
 		String[] cmds = ShatterCommands.orderedCommands();
 		for (int i = 0; i < cmds.length; i++) {
@@ -758,7 +785,7 @@ public class WndStreamCommands extends WndTabbed {
 			float by = cy + row * (BTN_H + GAP);
 
 			String title = ShatterCommands.titleOf(cmd);
-			RedButton btn = new RedButton(title + "\n" + cost + " ch", title.length() > 9 ? 5 : 6) {
+			RedButton btn = new RedButton(title + "\n" + cost + " E", title.length() > 9 ? 5 : 6) {
 				@Override
 				protected void onClick() {
 					String err = ShatterCommands.cast(cmd);
