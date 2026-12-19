@@ -81,6 +81,13 @@ public class WndPlayAlongLobby extends Window {
 		return PlayAlongService.canHostPlayAlong() && SPDSettings.playAlongHostEnabled();
 	}
 
+	private boolean isHostingStreamRoom() {
+		return isHostingNow()
+				&& !PlayAlongService.isLobbyHostTargetActive()
+				&& (PlayAlongProtocol.isReservedRoom(PlayAlongService.relayRoomCode())
+				|| PlayAlongProtocol.isReservedRoom(SPDSettings.playAlongRelayHostRoomOrNull()));
+	}
+
 	private void clearBody() {
 		for (Gizmo g : body) {
 			if (g != null) {
@@ -221,13 +228,23 @@ public class WndPlayAlongLobby extends Window {
 		addBody(btnCopy);
 		y = btnCopy.bottom() + GAP;
 
-		RedButton btnLobby = new RedButton(Messages.get(this, "hosting_open_lobby"), 7) {
-			@Override
-			protected void onClick() {
-				hide();
-				PlayAlongService.enterHostLobby();
-			}
-		};
+		RedButton btnLobby;
+		if (isHostingStreamRoom()) {
+			btnLobby = new RedButton(Messages.get(this, "host_voting_lobby"), 7) {
+				@Override
+				protected void onClick() {
+					promptHostWizard();
+				}
+			};
+		} else {
+			btnLobby = new RedButton(Messages.get(this, "hosting_open_lobby"), 7) {
+				@Override
+				protected void onClick() {
+					hide();
+					PlayAlongService.enterHostLobby();
+				}
+			};
+		}
 		btnLobby.setRect(0, y, WIDTH, BTN_H);
 		addBody(btnLobby);
 		y = btnLobby.bottom() + GAP;
@@ -469,7 +486,7 @@ public class WndPlayAlongLobby extends Window {
 		ShatteredPixelDungeon.scene().addToFront(new WndTextInput(
 				Messages.get(this, "host_public_name_title"),
 				Messages.get(this, "host_public_name_prompt"),
-				SPDSettings.playAlongRelayRoomName(),
+				SPDSettings.playAlongLobbyRoomName(),
 				24,
 				false,
 				Messages.get(this, "ok"),
@@ -478,9 +495,7 @@ public class WndPlayAlongLobby extends Window {
 			public void onSelect(boolean positive, String text) {
 				if (!positive) return;
 				String name = PlayAlongProtocol.normalizeHostRoomName(text);
-				if (name.isEmpty() || PlayAlongProtocol.isReservedRoom(name)
-						|| PlayAlongProtocol.isBlockedPublicRoomName(name)
-						|| !PlayAlongProtocol.isPublicRoomName(name)) {
+				if (!PlayAlongProtocol.isAllowedPublicLobbyName(name, SPDSettings.playAlongRelayTokenConfigured())) {
 					if (status != null) {
 						status.text(Messages.get(WndPlayAlongLobby.this, "host_public_name_bad"));
 					}

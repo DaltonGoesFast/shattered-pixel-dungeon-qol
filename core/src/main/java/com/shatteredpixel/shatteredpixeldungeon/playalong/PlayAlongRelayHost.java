@@ -130,14 +130,14 @@ public final class PlayAlongRelayHost {
 
 	private void connect() {
 		if (!running) return;
-		if (SPDSettings.playAlongRelayPublicNameMissingSecret()) {
+		if (PlayAlongService.activeRelayPublicNameMissingSecret()) {
 			System.err.println("[PlayAlong] Public room name set but host secret is empty.");
 			running = false;
 			if (listener != null) listener.onRelayDenied();
 			return;
 		}
 		final String token = SPDSettings.playAlongRelayToken();
-		final String publicRoom = SPDSettings.playAlongRelayHostRoomOrNull();
+		final String publicRoom = PlayAlongService.activeRelayHostRoomOrNull();
 		final boolean claimPublic = publicRoom != null && !publicRoom.isEmpty();
 		final String savedCode = roomCode;
 		final String savedSecret = hostSecret;

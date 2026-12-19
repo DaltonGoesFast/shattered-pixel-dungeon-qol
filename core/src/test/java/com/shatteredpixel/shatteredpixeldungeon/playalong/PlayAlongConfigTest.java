@@ -53,6 +53,7 @@ public class PlayAlongConfigTest {
 
 	@After
 	public void tearDown() {
+		PlayAlongService.activateStreamHostTarget();
 		SPDSettings.set(null);
 		PlayAlongConfig.ignoreRuntimeFilesForTest = false;
 	}
@@ -182,6 +183,64 @@ public class PlayAlongConfigTest {
 		// Clearing token falls back to private room code when public room name is unset
 		SPDSettings.playAlongRelayToken("");
 		assertNull(SPDSettings.playAlongRelayHostRoomOrNull());
+	}
+
+	@Test
+	public void lookalikePublicLobbySlugsRequireSecretAndNeverAllowExactReservedOrBlocked() {
+		assertEquals("dalton", SPDSettings.playAlongDefaultRoom());
+
+		assertFalse(PlayAlongProtocol.isReservedRoomLookalike("dalton"));
+		assertFalse(PlayAlongProtocol.isReservedRoomLookalike("admin"));
+		assertFalse(PlayAlongProtocol.isReservedRoomLookalike("official"));
+		assertTrue(PlayAlongProtocol.isReservedRoomLookalike("dalton_lobby"));
+		assertTrue(PlayAlongProtocol.isReservedRoomLookalike("dalton2"));
+		assertFalse(PlayAlongProtocol.isReservedRoomLookalike("freddy"));
+
+		assertFalse(PlayAlongProtocol.isAllowedPublicLobbyName("dalton", true));
+		assertFalse(PlayAlongProtocol.isAllowedPublicLobbyName("dalton", false));
+		assertFalse(PlayAlongProtocol.isAllowedPublicLobbyName("admin", true));
+		assertFalse(PlayAlongProtocol.isAllowedPublicLobbyName("official", true));
+		assertFalse(PlayAlongProtocol.isAllowedPublicLobbyName("dalton_lobby", false));
+		assertTrue(PlayAlongProtocol.isAllowedPublicLobbyName("dalton_lobby", true));
+		assertTrue(PlayAlongProtocol.isAllowedPublicLobbyName("dalton2", true));
+		assertTrue(PlayAlongProtocol.isAllowedPublicLobbyName("freddy", false));
+	}
+
+	@Test
+	public void votingLobbyTargetsDoNotOverwriteStreamRoomSettingAndSupportPrivateCodesWithToken() {
+		SPDSettings.playAlongRelayToken("secret-dalton-key");
+		assertEquals("dalton", SPDSettings.playAlongRelayHostRoomOrNull());
+		assertEquals("dalton", PlayAlongService.activeRelayHostRoomOrNull());
+
+		// Private voting lobby must use a random private code even when token is configured,
+		// and must leave the Character Selection stream room ('dalton') intact.
+		assertTrue(PlayAlongService.configureLobbyHostTarget(true, null));
+		assertTrue(PlayAlongService.isLobbyHostTargetActive());
+		assertNull(PlayAlongService.activeRelayHostRoomOrNull());
+		assertFalse(PlayAlongService.activeRelayPublicNameMissingSecret());
+		assertEquals("dalton", SPDSettings.playAlongRelayHostRoomOrNull());
+		assertEquals("", SPDSettings.playAlongRelayRoomName());
+
+		// Public voting lobby with a dalton_* slug works with token, saves to lobby room pref,
+		// and leaves SPDSettings.playAlongRelayHostRoomOrNull() untouched.
+		assertTrue(PlayAlongService.configureLobbyHostTarget(false, "dalton_lobby"));
+		assertTrue(PlayAlongService.isLobbyHostTargetActive());
+		assertEquals("dalton_lobby", PlayAlongService.activeRelayHostRoomOrNull());
+		assertEquals("dalton_lobby", SPDSettings.playAlongLobbyRoomName());
+		assertEquals("dalton", SPDSettings.playAlongRelayHostRoomOrNull());
+
+		// Attempting to claim exact 'dalton' or generic 'admin' for a voting lobby is rejected.
+		assertFalse(PlayAlongService.configureLobbyHostTarget(false, "dalton"));
+		assertFalse(PlayAlongService.configureLobbyHostTarget(false, "admin"));
+
+		// Returning to Character Selection restores 'dalton'.
+		PlayAlongService.activateStreamHostTarget();
+		assertFalse(PlayAlongService.isLobbyHostTargetActive());
+		assertEquals("dalton", PlayAlongService.activeRelayHostRoomOrNull());
+
+		// Display name Dalton stays valid when configured in any lobby.
+		SPDSettings.playAlongUsername("Dalton");
+		assertEquals("Dalton", PlayAlongService.hostDisplayNameForSession());
 	}
 
 	private static final class MapPrefs implements Preferences {

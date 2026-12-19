@@ -23,6 +23,7 @@ var _banner_tween: Tween
 
 var _last_payload: Dictionary = {}
 var _panel_inset_h_px: int = 0
+var _banner_mount_queued: bool = false
 
 
 func _ready() -> void:
@@ -192,12 +193,15 @@ func _build() -> void:
 
 
 func _mount_banner_on_layer() -> void:
-	# Parent CanvasLayer is already in the tree when this HUD _ready/_layout runs.
-	# Immediate add + parent check avoids stacking deferred add_child calls that
-	# then fail with "already has a parent CanvasLayerBestiary".
 	var target: Node = get_parent()
 	if target == null:
 		target = self
+	if target != self and not target.is_node_ready():
+		if not _banner_mount_queued:
+			_banner_mount_queued = true
+			call_deferred("_mount_banner_on_layer")
+		return
+	_banner_mount_queued = false
 	_ensure_parented(_banner, target)
 	_ensure_parented(_banner_label, target)
 

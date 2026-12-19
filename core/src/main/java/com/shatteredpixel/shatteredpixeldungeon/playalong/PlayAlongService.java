@@ -134,7 +134,15 @@ public final class PlayAlongService {
 		}
 	}
 
+	public enum HostTargetMode {
+		STREAM_CONFIGURED,
+		LOBBY_PRIVATE,
+		LOBBY_PUBLIC
+	}
+
 	private static volatile Role role = Role.NONE;
+	private static volatile HostTargetMode hostTargetMode = HostTargetMode.STREAM_CONFIGURED;
+	private static volatile String lobbyPublicRoomName = "";
 	private static volatile SessionInfo liveSessionInfo = null;
 	private static volatile boolean statusPolling = false;
 	private static volatile long lastPollTimeMs = 0L;
@@ -744,11 +752,11 @@ public final class PlayAlongService {
 			}
 		});
 		relayHost = host;
-		if (SPDSettings.playAlongRelayPublicNameMissingSecret()) {
+		if (activeRelayPublicNameMissingSecret()) {
 			System.out.println("[PlayAlong] Public room name needs a host secret.");
 			GLog.w(Messages.get(PlayAlongService.class, "room_name_needs_secret"));
 		}
-		String publicRoom = SPDSettings.playAlongRelayHostRoomOrNull();
+		String publicRoom = activeRelayHostRoomOrNull();
 		System.out.println("[PlayAlong] Dialing relay "
 				+ (publicRoom == null
 				? PlayAlongProtocol.relayHostAddress(null)
@@ -817,8 +825,9 @@ public final class PlayAlongService {
 		if (configured != null && !configured.trim().isEmpty()) {
 			return PlayAlongProtocol.sanitizeUsername(configured, "01");
 		}
-		if (hostHoldsStreamRoom()
-				|| PlayAlongProtocol.isReservedRoom(SPDSettings.playAlongRelayHostRoomOrNull())
+		if (SPDSettings.playAlongRelayTokenConfigured()
+				|| hostHoldsStreamRoom()
+				|| PlayAlongProtocol.isReservedRoom(activeRelayHostRoomOrNull())
 				|| PlayAlongProtocol.isReservedRoom(relayRoomCode())) {
 			return PlayAlongProtocol.sanitizeUsername(PlayAlongConfig.resolveHostName(null), "01");
 		}
@@ -992,9 +1001,79 @@ public final class PlayAlongService {
 		startHostFromLobby(true, null);
 	}
 
+	public static boolean isLobbyHostTargetActive() {
+		return hostTargetMode == HostTargetMode.LOBBY_PRIVATE
+				|| hostTargetMode == HostTargetMode.LOBBY_PUBLIC;
+	}
+
 	/**
-	 * Claim a private or public relay room, then the caller jumps to hero select.
-	 * @param privateRoom true clears the public room name so the relay assigns a code
+	 * Active relay room target for this process. When hosting a Play Along voting
+	 * lobby, this uses the lobby's private/public target without mutating the
+	 * Character Selection stream room setting.
+	 */
+	public static String activeRelayHostRoomOrNull() {
+		HostTargetMode mode = hostTargetMode;
+		if (mode == HostTargetMode.LOBBY_PRIVATE) {
+			return null;
+		}
+		if (mode == HostTargetMode.LOBBY_PUBLIC) {
+			String name = lobbyPublicRoomName;
+			String token = SPDSettings.playAlongRelayToken();
+			return (name != null && !name.isEmpty() && !token.isEmpty()) ? name : null;
+		}
+		return SPDSettings.playAlongRelayHostRoomOrNull();
+	}
+
+	public static boolean activeRelayPublicNameMissingSecret() {
+		HostTargetMode mode = hostTargetMode;
+		if (mode == HostTargetMode.LOBBY_PRIVATE) {
+			return false;
+		}
+		if (mode == HostTargetMode.LOBBY_PUBLIC) {
+			String name = lobbyPublicRoomName;
+			return name == null || name.isEmpty() || SPDSettings.playAlongRelayToken().isEmpty();
+		}
+		return SPDSettings.playAlongRelayPublicNameMissingSecret();
+	}
+
+	/**
+	 * Return hosting target to the configured stream room (Character Selection).
+	 * Redials the relay if currently connected to a separate voting lobby room.
+	 */
+	public static synchronized void activateStreamHostTarget() {
+		boolean wasLobby = isLobbyHostTargetActive();
+		hostTargetMode = HostTargetMode.STREAM_CONFIGURED;
+		lobbyPublicRoomName = "";
+		if (wasLobby && canHostPlayAlong() && SPDSettings.playAlongHostEnabled()
+				&& SPDSettings.playAlongRelayHost() && hostServer != null) {
+			lastAnnouncedRoom = null;
+			onRelayEndpointChanged();
+		}
+	}
+
+	static boolean configureLobbyHostTarget(boolean privateRoom, String publicNameOrNull) {
+		if (privateRoom) {
+			hostTargetMode = HostTargetMode.LOBBY_PRIVATE;
+			lobbyPublicRoomName = "";
+			return true;
+		}
+		String name = PlayAlongProtocol.normalizeHostRoomName(publicNameOrNull);
+		if (!PlayAlongProtocol.isAllowedPublicLobbyName(name, SPDSettings.playAlongRelayTokenConfigured())) {
+			return false;
+		}
+		if (SPDSettings.playAlongRelayToken().isEmpty()) {
+			SPDSettings.playAlongRelayToken(generateHostSecret());
+		}
+		SPDSettings.playAlongLobbyRoomName(name);
+		hostTargetMode = HostTargetMode.LOBBY_PUBLIC;
+		lobbyPublicRoomName = name;
+		return true;
+	}
+
+	/**
+	 * Claim a private or public relay room for a voting lobby without overwriting
+	 * the Character Selection stream room setting.
+	 * @param privateRoom true requests a random private room code from the relay
 	 * @param publicNameOrNull normalized public slug when not private
 	 */
 	public static void startHostFromLobby(boolean privateRoom, String publicNameOrNull) {
@@ -1002,19 +1081,9 @@ public final class PlayAlongService {
 			GLog.w(Messages.get(PlayAlongService.class, "host_desktop_only"));
 			return;
 		}
-		if (privateRoom) {
-			SPDSettings.playAlongRelayRoomName("");
-		} else {
-			String name = PlayAlongProtocol.normalizeHostRoomName(publicNameOrNull);
-			if (name.isEmpty() || PlayAlongProtocol.isReservedRoom(name)
-					|| !PlayAlongProtocol.isPublicRoomName(name)) {
-				GLog.w(Messages.get(PlayAlongService.class, "host_public_name_bad"));
-				return;
-			}
-			if (SPDSettings.playAlongRelayToken().isEmpty()) {
-				SPDSettings.playAlongRelayToken(generateHostSecret());
-			}
-			SPDSettings.playAlongRelayRoomName(name);
+		if (!configureLobbyHostTarget(privateRoom, publicNameOrNull)) {
+			GLog.w(Messages.get(PlayAlongService.class, "host_public_name_bad"));
+			return;
 		}
 		SPDSettings.playAlongHostEnabled(true);
 		SPDSettings.playAlongRelayHost(true);
@@ -1038,6 +1107,8 @@ public final class PlayAlongService {
 
 	/** Stop hosting from the lobby panel. */
 	public static void stopCommunityHostFromLobby() {
+		hostTargetMode = HostTargetMode.STREAM_CONFIGURED;
+		lobbyPublicRoomName = "";
 		SPDSettings.playAlongHostEnabled(false);
 		onHostSettingChanged(false);
 		stopRelay();
@@ -1260,6 +1331,8 @@ public final class PlayAlongService {
 				hostServer.closeLobby("Host left the lobby");
 			}
 			if (stopHosting) {
+				hostTargetMode = HostTargetMode.STREAM_CONFIGURED;
+				lobbyPublicRoomName = "";
 				SPDSettings.playAlongHostEnabled(false);
 				onHostSettingChanged(false);
 				stopRelay();
@@ -1608,7 +1681,7 @@ public final class PlayAlongService {
 		return PlayAlongChat.isStreamRoomForChat(
 				SPDSettings.playAlongRelayHost(),
 				relayRoomCode(),
-				SPDSettings.playAlongRelayHostRoomOrNull());
+				activeRelayHostRoomOrNull());
 	}
 
 	public static boolean isRoomChatEnabled() {

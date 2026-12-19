@@ -15,6 +15,12 @@ logger = logging.getLogger("hub.casterlabs_ws")
 
 _AUTH_REDACT_RE = re.compile(r"(authorization=)([^&\s\"']+)", re.IGNORECASE)
 _VIEWER_PLATFORMS: tuple[str, ...] = ("TIKTOK", "TWITCH", "YOUTUBE")
+_YT_VIDEO_ID_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"/vi(?:_webp)?/([A-Za-z0-9_-]{11})(?:/|\?|$)"),
+    re.compile(r"[?&]v=([A-Za-z0-9_-]{11})(?:&|$)"),
+    re.compile(r"/(?:live|shorts|embed)/([A-Za-z0-9_-]{11})(?:/|\?|$)"),
+    re.compile(r"youtu\.be/([A-Za-z0-9_-]{11})(?:/|\?|$)"),
+)
 
 
 def _redact_secrets(text: str) -> str:
@@ -79,6 +85,41 @@ def extract_koi_viewer_counts(
     return out
 
 
+def _extract_yt_video_id_from_state(st: dict[str, Any]) -> Optional[str]:
+    for key in ("thumbnail_url", "thumbnailUrl", "link", "url", "broadcast_id", "video_id"):
+        raw = st.get(key)
+        if not isinstance(raw, str) or not raw.strip():
+            continue
+        val = raw.strip()
+        if key in ("broadcast_id", "video_id") and re.fullmatch(r"[A-Za-z0-9_-]{11}", val):
+            return val
+        for pat in _YT_VIDEO_ID_PATTERNS:
+            m = pat.search(val)
+            if m:
+                return m.group(1)
+    return None
+
+
+def extract_youtube_live_video_id(data: dict[str, Any]) -> tuple[Optional[str], Optional[bool]]:
+    """Extract (video_id, is_live) for YOUTUBE from a KOI_STATICS dict or STREAM_STATUS event."""
+    if not isinstance(data, dict):
+        return None, None
+    st: Any = None
+    stream_states = data.get("streamStates") or data.get("stream_states")
+    if isinstance(stream_states, dict):
+        st = stream_states.get("YOUTUBE")
+        if st is None:
+            st = stream_states.get("youtube")
+    elif detect_koi_platform(data) == "YOUTUBE":
+        st = data
+    if not isinstance(st, dict):
+        return None, None
+    is_live: Optional[bool] = bool(st.get("is_live")) if "is_live" in st else None
+    if is_live is False:
+        return None, False
+    return _extract_yt_video_id_from_state(st), is_live
+
+
 def detect_koi_platform(event_data: dict[str, Any]) -> str:
     """Return uppercase platform identifier from a KOI event data dict (e.g. 'TIKTOK', 'TWITCH', 'YOUTUBE')."""
     if not isinstance(event_data, dict):
@@ -139,6 +180,7 @@ class CasterlabsWSBridge:
         on_connection_change: Optional[Callable[[bool], Awaitable[None]]] = None,
         on_tiktok_viewers: Optional[Callable[[int, Optional[bool]], Awaitable[None]]] = None,
         on_koi_viewers: Optional[Callable[[str, int, Optional[bool]], Awaitable[None]]] = None,
+        on_youtube_stream_hint: Optional[Callable[[Optional[str], Optional[bool]], Awaitable[None]]] = None,
         on_chat_message: Optional[Callable[[dict[str, Any]], Awaitable[Any]]] = None,
         on_donation_event: Optional[Callable[[dict[str, Any]], Awaitable[Any]]] = None,
         on_community_event: Optional[Callable[[dict[str, Any]], Awaitable[Any]]] = None,
@@ -150,6 +192,7 @@ class CasterlabsWSBridge:
         self._on_connection_change = on_connection_change
         self._on_tiktok_viewers = on_tiktok_viewers
         self._on_koi_viewers = on_koi_viewers
+        self._on_youtube_stream_hint = on_youtube_stream_hint
         self._on_chat_message = on_chat_message
         self._on_donation_event = on_donation_event
         self._on_community_event = on_community_event
@@ -205,16 +248,22 @@ class CasterlabsWSBridge:
             await self._on_koi_viewers(plat, count, is_live)
 
     async def _apply_koi_statics(self, data: dict[str, Any]) -> None:
+        if self._on_youtube_stream_hint is not None:
+            yt_vid, yt_live = extract_youtube_live_video_id(data)
+            if yt_vid is not None or yt_live is not None:
+                await self._on_youtube_stream_hint(yt_vid, yt_live)
         counts = extract_koi_viewer_counts(data)
         for plat, (count, is_live) in counts.items():
             await self._emit_viewer_count(plat, count, is_live)
 
     async def _run_loop(self) -> None:
         while not self._stop_event.is_set():
+            was_connected = False
             try:
                 async with websockets.connect(self.ws_url, ping_interval=None) as ws:
                     self._ws = ws
                     await self._set_connected(True)
+                    was_connected = True
                     logger.info("Connected to Casterlabs KOI WS")
                     async for raw in ws:
                         if isinstance(raw, bytes):
@@ -238,7 +287,10 @@ class CasterlabsWSBridge:
             except asyncio.CancelledError:
                 break
             except Exception as exc:
-                logger.debug("Casterlabs KOI WS disconnected: %s", _redact_secrets(str(exc)))
+                if was_connected:
+                    logger.warning("Casterlabs KOI WS disconnected: %s", _redact_secrets(str(exc)))
+                else:
+                    logger.debug("Casterlabs KOI WS connect retry: %s", _redact_secrets(str(exc)))
             finally:
                 self._ws = None
                 await self._set_connected(False)
@@ -375,6 +427,10 @@ class CasterlabsWSBridge:
             return {"ok": True, "ignored": True, "reason": "missing_viewer_count"}
 
         if ev_type == "STREAM_STATUS" and platform in _VIEWER_PLATFORMS:
+            if platform == "YOUTUBE" and self._on_youtube_stream_hint is not None:
+                yt_vid, yt_live = extract_youtube_live_video_id(event_data)
+                if yt_vid is not None or yt_live is not None:
+                    await self._on_youtube_stream_hint(yt_vid, yt_live)
             if "is_live" in event_data and not bool(event_data.get("is_live")):
                 await self._emit_viewer_count(platform.lower(), 0, False)
                 return {"ok": True, "event_type": "STREAM_STATUS", "platform": platform.lower(), "is_live": False}

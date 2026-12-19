@@ -6,6 +6,7 @@ extends PanelContainer
 @onready var _snap: Label = $MarginContainer/VBox/SnapshotRow/Value
 @onready var _summon: Label = $MarginContainer/VBox/SummonMarchRow/Value
 @onready var _settings_btn: Button = $MarginContainer/VBox/HintRow/SettingsBtn
+@onready var _settings_v2_btn: Button = $MarginContainer/VBox/HintRow/SettingsV2Btn
 
 var _last_snap_keys: int = 0
 
@@ -22,6 +23,8 @@ func _ready() -> void:
 	CompanionConfig.settings_saved.connect(_on_settings_saved)
 	CompanionConfig.settings_loaded.connect(_on_settings_loaded)
 	_settings_btn.pressed.connect(_on_settings_btn_pressed)
+	if _settings_v2_btn:
+		_settings_v2_btn.pressed.connect(_on_settings_v2_btn_pressed)
 	_refresh_all()
 
 
@@ -117,6 +120,12 @@ func _on_settings_loaded() -> void:
 
 func _on_settings_btn_pressed() -> void:
 	var w: Window = get_node_or_null("../../SettingsWindow") as Window
+	if w:
+		w.visible = not w.visible
+
+
+func _on_settings_v2_btn_pressed() -> void:
+	var w: Window = get_node_or_null("../../SettingsWindowV2") as Window
 	if w:
 		w.visible = not w.visible
 

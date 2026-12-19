@@ -138,6 +138,7 @@ class HubRuntime:
             on_connection_change=self._on_bridge_connection_change,
             on_tiktok_viewers=self.viewer_counts.update_tiktok,
             on_koi_viewers=self.viewer_counts.update_from_koi,
+            on_youtube_stream_hint=self.viewer_counts.update_youtube_stream_hint,
             on_chat_message=self.economy.handle_chat_message,
             on_donation_event=self._handle_donation_payload,
             on_community_event=self.economy.handle_community_event,

@@ -234,10 +234,10 @@ export function initSession(ctx) {
     </div>
   `;
 
-  bindSessionEvents();
+  bindSessionEvents(root);
 }
 
-function bindSessionEvents() {
+function bindSessionEvents(root) {
   // Session lifecycle buttons
   $("sessStartBtn")?.addEventListener("click", async () => {
     try {

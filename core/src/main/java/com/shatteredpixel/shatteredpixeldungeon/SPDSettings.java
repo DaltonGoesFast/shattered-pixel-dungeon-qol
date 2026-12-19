@@ -968,6 +968,7 @@ public class SPDSettings extends GameSettings {
 	public static final String KEY_PLAY_ALONG_RELAY_TOKEN = "play_along_relay_token";
 	public static final String KEY_PLAY_ALONG_RELAY_ROOM_NAME = "play_along_relay_room_name";
 	public static final String KEY_PLAY_ALONG_LAST_ROOM = "play_along_last_room";
+	public static final String KEY_PLAY_ALONG_LOBBY_ROOM_NAME = "play_along_lobby_room_name";
 
 	public static void playAlongRelayUrl( String value ) {
 		String trimmed = value == null ? "" : value.trim();
@@ -1082,5 +1083,25 @@ public class SPDSettings extends GameSettings {
 	public static String playAlongLastRoom() {
 		String s = safeGetString( KEY_PLAY_ALONG_LAST_ROOM, "" );
 		return s == null ? "" : s.trim();
+	}
+
+	/** Preferred public room slug for Play Along voting lobbies (separate from stream room). */
+	public static void playAlongLobbyRoomName( String value ) {
+		String normalized = com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol
+				.normalizeHostRoomName(value);
+		if (com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.isReservedRoom(normalized)) {
+			normalized = "";
+		}
+		put( KEY_PLAY_ALONG_LOBBY_ROOM_NAME, normalized );
+	}
+
+	public static String playAlongLobbyRoomName() {
+		String s = safeGetString( KEY_PLAY_ALONG_LOBBY_ROOM_NAME, "" );
+		String normalized = com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol
+				.normalizeHostRoomName(s);
+		if (com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongProtocol.isReservedRoom(normalized)) {
+			return "";
+		}
+		return normalized;
 	}
 }

@@ -10,6 +10,7 @@ import pytest
 from hub.app.bridges.casterlabs_ws import (
     extract_koi_message_text,
     extract_koi_viewer_counts,
+    extract_youtube_live_video_id,
 )
 from hub.app.bridges.viewer_counts import (
     ViewerCountsService,
@@ -410,3 +411,90 @@ def test_sanitize_error_never_leaks_youtube_api_key():
     assert "SECRET_API_KEY_12345" not in sanitized
     assert "HTTP 403" in sanitized
     assert "quotaExceeded" in sanitized
+
+
+@pytest.mark.asyncio
+async def test_youtube_watch_page_fallback_when_koi_reports_zero(
+    hub_runtime: HubRuntime, monkeypatch: pytest.MonkeyPatch
+):
+    vid, is_live = extract_youtube_live_video_id(
+        {
+            "streamStates": {
+                "YOUTUBE": {
+                    "is_live": True,
+                    "thumbnail_url": "https://i.ytimg.com/vi/OHvH0pNkMw4/maxresdefault.jpg?v=e",
+                }
+            }
+        }
+    )
+    assert vid == "OHvH0pNkMw4"
+    assert is_live is True
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == "https://www.youtube.com/watch?v=OHvH0pNkMw4"
+        return httpx.Response(
+            200,
+            text=(
+                '..."videoViewCountRenderer":{"viewCount":{"runs":[{"text":"21"},'
+                '{"text":" watching now"}]},"isLive":true,"originalViewCount":"21"}...'
+            ),
+        )
+
+    transport = httpx.MockTransport(handler)
+    orig_client = httpx.AsyncClient
+
+    def mock_client(*args: Any, **kwargs: Any) -> httpx.AsyncClient:
+        kwargs["transport"] = transport
+        return orig_client(*args, **kwargs)
+
+    monkeypatch.setattr(httpx, "AsyncClient", mock_client)
+
+    # KOI reports live YouTube stream with thumbnail_url video ID, but viewerCounts.YOUTUBE == 0
+    await hub_runtime.casterlabs_ws.handle_packet(
+        {
+            "type": "KOI_STATICS",
+            "data": {
+                "viewerCounts": {"TIKTOK": 3, "TWITCH": 3, "YOUTUBE": 0},
+                "streamStates": {
+                    "TIKTOK": {"is_live": True},
+                    "TWITCH": {"is_live": True},
+                    "YOUTUBE": {
+                        "is_live": True,
+                        "thumbnail_url": "https://i.ytimg.com/vi/OHvH0pNkMw4/maxresdefault.jpg?v=e",
+                    },
+                },
+            },
+        }
+    )
+    polled = await hub_runtime.viewer_counts.poll_once()
+    assert polled["youtube"] == 21
+    assert "youtube" not in polled["errors"]
+
+    # Subsequent KOI_STATICS with YOUTUBE: 0 must NOT overwrite the watch-page count while live
+    await hub_runtime.casterlabs_ws.handle_packet(
+        {
+            "type": "KOI_STATICS",
+            "data": {
+                "viewerCounts": {"TIKTOK": 4, "TWITCH": 3, "YOUTUBE": 0},
+                "streamStates": {
+                    "YOUTUBE": {
+                        "is_live": True,
+                        "thumbnail_url": "https://i.ytimg.com/vi/OHvH0pNkMw4/maxresdefault.jpg?v=e",
+                    },
+                },
+            },
+        }
+    )
+    assert hub_runtime.viewer_counts.get_payload()["youtube"] == 21
+
+    # When KOI reports YouTube offline, count resets cleanly to 0
+    await hub_runtime.casterlabs_ws.handle_packet(
+        {
+            "type": "KOI_STATICS",
+            "data": {
+                "viewerCounts": {"YOUTUBE": 0},
+                "streamStates": {"YOUTUBE": {"is_live": False}},
+            },
+        }
+    )
+    assert hub_runtime.viewer_counts.get_payload()["youtube"] == 0

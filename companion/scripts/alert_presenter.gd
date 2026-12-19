@@ -44,6 +44,7 @@ func _ready() -> void:
 	HubClient.playalong_event_received.connect(_on_playalong_event)
 	get_viewport().size_changed.connect(_on_viewport_size_changed)
 	CompanionConfig.settings_saved.connect(_on_settings_saved)
+	CompanionConfig.settings_loaded.connect(_on_settings_saved)
 	_row.modulate.a = 0.0
 	_row.scale = Vector2.ONE
 	_icon_rune.texture = null

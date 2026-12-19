@@ -81,6 +81,10 @@ var _warned_missing: Dictionary = {}     # sound_id -> true
 var _rng := RandomNumberGenerator.new()
 
 
+func _log_ts() -> String:
+	return Time.get_datetime_string_from_system(false, true)
+
+
 func _ready() -> void:
 	_rng.randomize()
 	for i in range(PLAYER_POOL_SIZE):
@@ -142,8 +146,8 @@ func _resolve_stream_pool(sound_id: String, warn_if_missing: bool) -> Array[Audi
 	if warn_if_missing and not _warned_missing.has(key):
 		_warned_missing[key] = true
 		push_warning(
-			"[CompanionAudio] Missing audio asset for sound_id='%s' (checked: %s)"
-			% [key, ", ".join(PackedStringArray(checked))]
+			"[%s] [CompanionAudio] Missing audio asset for sound_id='%s' (checked: %s)"
+			% [_log_ts(), key, ", ".join(PackedStringArray(checked))]
 		)
 	return []
 

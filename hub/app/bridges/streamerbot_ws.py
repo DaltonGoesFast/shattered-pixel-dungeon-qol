@@ -51,12 +51,15 @@ class StreamerbotWSBridge:
         if ws in self._clients:
             self._clients.remove(ws)
         self._clients.append(ws)
+        logger.info("Streamer.bot WS connected (clients=%d)", len(self._clients))
         if not was_connected and self._on_connection_change is not None:
             await self._on_connection_change(True)
 
     async def disconnect(self, ws: WebSocket) -> None:
-        if ws in self._clients:
+        was_present = ws in self._clients
+        if was_present:
             self._clients.remove(ws)
+            logger.info("Streamer.bot WS disconnected (clients=%d)", len(self._clients))
         if not self.connected and self._on_connection_change is not None:
             await self._on_connection_change(False)
 
@@ -74,7 +77,8 @@ class StreamerbotWSBridge:
             try:
                 await ws.send_json(envelope)
                 break
-            except Exception:
+            except Exception as exc:
+                logger.warning("Streamer.bot WS send_json(%s) failed: %s", envelope.get("type"), exc)
                 dead.append(ws)
         for ws in dead:
             await self.disconnect(ws)
@@ -175,6 +179,7 @@ class StreamerbotWSBridge:
     ) -> dict[str, Any]:
         """Process one inbound Streamer.bot v2 envelope."""
         if not isinstance(frame, dict) or "type" not in frame:
+            logger.warning("Streamer.bot WS received invalid envelope (missing 'type')")
             err = make_envelope(
                 "error",
                 {"code": "invalid_envelope", "message": "Missing 'type' field", "ref_type": ""},
@@ -241,6 +246,7 @@ class StreamerbotWSBridge:
                 return await self._on_poll_result(payload)
             return {"ok": True}
 
+        logger.warning("Streamer.bot WS received unknown message type: %s", msg_type)
         err = make_envelope(
             "error",
             {

@@ -283,6 +283,35 @@ def collapse_public_name(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", (name or "").lower())
 
 
+def is_generic_blocked_public_name(name: str) -> bool:
+    """True for generic impersonation/system slugs (admin, official, host, etc.)."""
+    if not name:
+        return True
+    lower = name.lower()
+    collapsed = collapse_public_name(lower)
+    return collapsed in BLOCKED_PUBLIC_NAMES or lower in BLOCKED_PUBLIC_NAMES
+
+
+def is_reserved_lookalike_name(name: str, reserved_room: str = DEFAULT_RESERVED_ROOM) -> bool:
+    """True for valid public slugs whose collapsed form matches/contains reserved_room."""
+    if not name:
+        return False
+    lower = name.lower()
+    reserved = (reserved_room or DEFAULT_RESERVED_ROOM).strip().lower()
+    if not reserved or lower == reserved or is_generic_blocked_public_name(reserved):
+        return False
+    if is_generic_blocked_public_name(lower):
+        return False
+    if PUBLIC_NAME_RE.match(lower) is None:
+        return False
+    collapsed = collapse_public_name(lower)
+    reserved_collapsed = collapse_public_name(reserved)
+    return bool(reserved_collapsed) and (
+        collapsed == reserved_collapsed
+        or (len(reserved_collapsed) >= 4 and reserved_collapsed in collapsed)
+    )
+
+
 def is_blocked_public_name(name: str, reserved_room: str = DEFAULT_RESERVED_ROOM) -> bool:
     """True for reserved/lookalike/blocked public slugs."""
     if not name:
@@ -291,9 +320,9 @@ def is_blocked_public_name(name: str, reserved_room: str = DEFAULT_RESERVED_ROOM
     reserved = (reserved_room or DEFAULT_RESERVED_ROOM).strip().lower()
     if reserved and lower == reserved:
         return True
-    collapsed = collapse_public_name(lower)
-    if collapsed in BLOCKED_PUBLIC_NAMES or lower in BLOCKED_PUBLIC_NAMES:
+    if is_generic_blocked_public_name(lower):
         return True
+    collapsed = collapse_public_name(lower)
     reserved_collapsed = collapse_public_name(reserved)
     if reserved_collapsed and (
         collapsed == reserved_collapsed
@@ -609,7 +638,10 @@ class Relay:
                 prefer_private = private_held or (
                     live is not None and not live.named and not live.reserved
                 )
-            if prefer_private or not is_public_room_name(lower, blocked_ref):
+            if prefer_private or not (
+                is_public_room_name(lower, blocked_ref)
+                or is_reserved_lookalike_name(lower, blocked_ref)
+            ):
                 secret = await self.authorize_reclaim(ws, upper)
                 if secret is None:
                     return
@@ -625,6 +657,15 @@ class Relay:
                 return
             room = await self.adopt_room(
                 ws, lower, ip, reserved=False, host_secret=secret, named=True
+            )
+            if room is not None:
+                await self.handle_host_frames(room)
+            return
+        if is_reserved_lookalike_name(lower, blocked_ref):
+            if not await self.authorize_reserved(ws):
+                return
+            room = await self.adopt_room(
+                ws, lower, ip, reserved=False, host_secret=self.config.reserved_token, named=True
             )
             if room is not None:
                 await self.handle_host_frames(room)
@@ -817,11 +858,12 @@ class Relay:
         upper = name.upper()
         private_shape = is_private_room_code(upper)
         public_shape = is_public_room_name(lower, self._blocked_check_room())
-        if public_shape and lower in self.rooms:
+        lookalike_shape = is_reserved_lookalike_name(lower, self._blocked_check_room())
+        if (public_shape or lookalike_shape) and lower in self.rooms:
             return lower
         if private_shape and upper in self.rooms:
             return upper
-        if public_shape and self._secret_locked(lower):
+        if (public_shape or lookalike_shape) and self._secret_locked(lower):
             return lower
         if private_shape and self._secret_locked(upper):
             return upper

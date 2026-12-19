@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3 uid="uid://spdcompanion_settings_v2"]
+
+[ext_resource type="Script" path="res://scripts/settings_v2/settings_window_v2.gd" id="1_settings_v2"]
+
+[node name="SettingsWindowV2" type="Window"]
+size = Vector2i(1280, 840)
+visible = false
+script = ExtResource("1_settings_v2")

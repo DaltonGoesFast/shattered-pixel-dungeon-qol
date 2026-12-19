@@ -54,5 +54,8 @@ if not defined JAVA_EXE (
     exit /b 1
 )
 
-start "Shattered Pixel Dungeon" /D "%ROOT%" "!JAVA_EXE!" -jar "!GAME_JAR!"
+powershell.exe -NoProfile -Command "if (Get-CimInstance Win32_Process -Filter \"Name='javaw.exe' OR Name='java.exe'\" | Where-Object { $_.CommandLine -like '*desktop-*.jar*' }) { exit 0 } else { exit 1 }" >nul 2>&1
+if errorlevel 1 (
+    start "Shattered Pixel Dungeon" /D "%ROOT%" "!JAVA_EXE!" -jar "!GAME_JAR!"
+)
 exit /b 0

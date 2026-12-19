@@ -154,6 +154,10 @@ func _replace_peer() -> void:
 	_peer.outbound_buffer_size = 524288
 
 
+func _log_ts() -> String:
+	return Time.get_datetime_string_from_system(false, true)
+
+
 func _try_connect() -> void:
 	if _peer == null:
 		_replace_peer()
@@ -169,7 +173,7 @@ func _try_connect() -> void:
 	var err := _peer.connect_to_url(_target_url)
 	if err != OK:
 		last_error_message = "Connect failed (%s)" % error_string(err)
-		push_warning("[HubClient] connect_to_url failed err=%d url=%s" % [err, _target_url])
+		push_warning("[%s] [HubClient] connect_to_url failed err=%d url=%s" % [_log_ts(), err, _target_url])
 
 
 func _physics_process(delta: float) -> void:
@@ -186,7 +190,7 @@ func _physics_process(delta: float) -> void:
 			_reconnect_acc = 0.0
 			_ping_acc = 0.0
 			last_error_message = ""
-			print("[HubClient] Connected to %s" % connected_url)
+			print("[%s] [HubClient] Connected to %s" % [_log_ts(), connected_url])
 			connected_to_hub.emit()
 		while _peer.get_available_packet_count() > 0:
 			var raw := _peer.get_packet().get_string_from_utf8()
@@ -200,7 +204,7 @@ func _physics_process(delta: float) -> void:
 	if _was_open and (st == WebSocketPeer.STATE_CLOSING or st == WebSocketPeer.STATE_CLOSED):
 		_was_open = false
 		is_connected_to_hub = false
-		print("[HubClient] Disconnected from %s" % connected_url)
+		print("[%s] [HubClient] Disconnected from %s" % [_log_ts(), connected_url])
 		_on_disconnected_cleanup()
 
 	if st == WebSocketPeer.STATE_CLOSED:
@@ -237,7 +241,7 @@ func _send_envelope(msg_type: String, payload: Dictionary) -> bool:
 	}
 	var err := _peer.send_text(JSON.stringify(envelope))
 	if err != OK:
-		push_warning("[HubClient] send_text(%s) failed err=%d" % [msg_type, err])
+		push_warning("[%s] [HubClient] send_text(%s) failed err=%d" % [_log_ts(), msg_type, err])
 		return false
 	return true
 
@@ -334,7 +338,7 @@ func send_earnings_reset_month() -> bool:
 func _handle_raw_frame(text: String) -> void:
 	var parsed: Variant = JSON.parse_string(text)
 	if typeof(parsed) != TYPE_DICTIONARY:
-		push_warning("[HubClient] Ignoring non-object WS frame")
+		push_warning("[%s] [HubClient] Ignoring non-object WS frame" % _log_ts())
 		return
 	var frame: Dictionary = parsed
 	var msg_type := str(frame.get("type", "")).strip_edges()
@@ -391,7 +395,7 @@ func _handle_raw_frame(text: String) -> void:
 			var message := str(payload.get("message", ""))
 			var ref_type := str(payload.get("ref_type", ""))
 			last_error_message = "%s: %s" % [code, message] if not message.is_empty() else code
-			push_warning("[HubClient] Hub error (%s / %s): %s" % [code, ref_type, message])
+			push_warning("[%s] [HubClient] Hub error (%s / %s): %s" % [_log_ts(), code, ref_type, message])
 			hub_error_received.emit(code, message, ref_type)
 		_:
 			pass
@@ -533,8 +537,9 @@ func _apply_obs_scene(scene_str: String, obs_ok: bool) -> void:
 		obs_scene_kind = CompanionConfig.classify_obs_scene(scene_str)
 		if CompanionConfig.obs_log_program_scene:
 			print(
-				"[HubClient] OBS program scene '%s' -> kind=%s (pause='%s', main='%s')"
+				"[%s] [HubClient] OBS program scene '%s' -> kind=%s (pause='%s', main='%s')"
 				% [
+					_log_ts(),
 					scene_str,
 					String(obs_scene_kind),
 					CompanionConfig.obs_pause_scene_name,

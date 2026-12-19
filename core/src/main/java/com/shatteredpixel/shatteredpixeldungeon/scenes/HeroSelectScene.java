@@ -169,6 +169,9 @@ public class HeroSelectScene extends PixelScene {
 				Dungeon.daily = Dungeon.dailyReplay = false;
 				Dungeon.initSeed();
 				ActionIndicator.clearAction();
+				if (SPDSettings.playAlongHostEnabled()) {
+					com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.activateStreamHostTarget();
+				}
 				InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
 
 				Game.switchScene( InterlevelScene.class );
@@ -833,6 +836,9 @@ public class HeroSelectScene extends PixelScene {
 								Dungeon.daily = true;
 								Dungeon.initSeed(dailyTime);
 								ActionIndicator.clearAction();
+								if (SPDSettings.playAlongHostEnabled()) {
+									com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.activateStreamHostTarget();
+								}
 								InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
 
 								Game.switchScene( InterlevelScene.class );
@@ -981,6 +987,9 @@ public class HeroSelectScene extends PixelScene {
 							icon(Icons.get(Icons.CHALLENGE_COLOR));
 						} else {
 							icon(Icons.get(Icons.CHALLENGE_GREY));
+						}
+						if (next) {
+							com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.activateStreamHostTarget();
 						}
 						com.shatteredpixel.shatteredpixeldungeon.playalong.PlayAlongService.onHostSettingChanged(next);
 						layout();

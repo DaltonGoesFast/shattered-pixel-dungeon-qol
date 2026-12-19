@@ -3,9 +3,12 @@ from __future__ import annotations
 
 import contextvars
 import copy
+import logging
 import time
 import uuid
 from typing import Any, Awaitable, Callable, Optional
+
+logger = logging.getLogger("hub.economy")
 
 _SUPPRESS_CHAT_REPLY: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "spd_suppress_chat_reply", default=False
@@ -567,14 +570,23 @@ class EconomyService:
             )
         finally:
             _SUPPRESS_CHAT_REPLY.reset(token)
+        skipped = result.get("skipped")
+        audit_payload: dict[str, Any] = {"cmd": cmd, "args": args, "ok": result.get("ok", True)}
+        if skipped:
+            audit_payload["skipped"] = skipped
+        summary = str(
+            result.get("reply")
+            or result.get("status")
+            or (f"!{cmd} (skipped: {skipped})" if skipped else f"!{cmd}")
+        )
         await self.db.append_audit(
             category="command",
             source=platform,
             event_type=f"!{cmd}",
             platform=platform,
             username=username,
-            summary=str(result.get("reply") or result.get("status") or f"!{cmd}"),
-            payload={"cmd": cmd, "args": args, "ok": result.get("ok", True)},
+            summary=summary,
+            payload=audit_payload,
         )
         return result
 
@@ -1203,6 +1215,14 @@ class EconomyService:
             viewer_after = await self.db.get_or_create_viewer(platform, username)
             rem = int(viewer_after["chat_points"]) + int(viewer_after["donor_points"])
             err_text = str(game_res.get("error") or "Game command failed (points refunded).")
+            logger.warning(
+                "Game spend failed/auto-refunded (%s by %s on %s, cost=%s): %s",
+                game_cmd,
+                username,
+                platform,
+                reservation["cost"],
+                err_text,
+            )
             result_payload = {
                 "request_id": request_id,
                 "result_type": str(game_res.get("type") or f"{game_cmd}_result"),

@@ -114,6 +114,8 @@ var hud_status_panel_visible: bool = true
 ## Last Settings window size (remembered so you do not have to drag-expand every open).
 var settings_window_width_px: int = 1200
 var settings_window_height_px: int = 820
+var settings_v2_window_width_px: int = 1280
+var settings_v2_window_height_px: int = 840
 ## Pixel rect from **top-left of the viewport** for **alert** popups only.
 var alert_zone_x_px: int = 24
 var alert_zone_y_px: int = 80
@@ -217,6 +219,8 @@ var paid_notice_show_on_live: bool = true
 var paid_notice_show_on_pause: bool = true
 ## Main (horizontal) per-element OBS scene gates (pause / main / other).
 var main_scene_show: Dictionary = {}
+## Main (horizontal) per-element CanvasLayer.layer stacking order (-20..100).
+var main_layer_z: Dictionary = {}
 var paid_notice_enable_superchat: bool = true
 var paid_notice_enable_gifted_membership: bool = true
 var paid_notice_enable_sub: bool = true
@@ -907,6 +911,12 @@ func _apply_config_file(cfg: ConfigFile, preserve_runtime_state: bool = false) -
 	settings_window_height_px = clampi(
 		int(cfg.get_value("ui", "settings_window_height_px", settings_window_height_px)), 480, 2160
 	)
+	settings_v2_window_width_px = clampi(
+		int(cfg.get_value("ui", "settings_v2_window_width_px", settings_v2_window_width_px)), 760, 3840
+	)
+	settings_v2_window_height_px = clampi(
+		int(cfg.get_value("ui", "settings_v2_window_height_px", settings_v2_window_height_px)), 520, 2160
+	)
 	alert_queue_max = int(cfg.get_value("ui", "alert_queue_max", alert_queue_max))
 	alert_hold_sec = float(cfg.get_value("ui", "alert_hold_sec", alert_hold_sec))
 	alert_fade_in_sec = float(cfg.get_value("ui", "alert_fade_in_sec", alert_fade_in_sec))
@@ -1129,6 +1139,7 @@ func _apply_config_file(cfg: ConfigFile, preserve_runtime_state: bool = false) -
 		cfg.get_value("ui", "paid_notice_show_on_pause", paid_notice_show_on_pause)
 	)
 	_load_main_scene_show(cfg)
+	_load_main_layer_z(cfg)
 	paid_notice_enable_superchat = bool(
 		cfg.get_value("ui", "paid_notice_enable_superchat", paid_notice_enable_superchat)
 	)
@@ -1835,6 +1846,9 @@ func _main_layout_snapshot() -> UiLayoutData:
 	ensure_main_scene_show()
 	L.scene_show = main_scene_show.duplicate(true)
 	L.ensure_scene_show()
+	ensure_main_layer_z()
+	L.layer_z = main_layer_z.duplicate(true)
+	L.ensure_layer_z()
 	return L
 
 
@@ -2123,6 +2137,46 @@ func element_visible_on_scene(node: Node, key: String, kind: StringName) -> bool
 	return L.allows_scene(key, kind)
 
 
+func ensure_main_layer_z() -> void:
+	var defaults := UiLayoutData.default_layer_z()
+	if main_layer_z.is_empty():
+		main_layer_z = defaults.duplicate(true)
+		return
+	var merged: Dictionary = {}
+	for key in UiLayoutData.element_keys():
+		var fb: int = int(defaults.get(key, 0))
+		merged[key] = clampi(int(main_layer_z.get(key, fb)), UiLayoutData.LAYER_Z_MIN, UiLayoutData.LAYER_Z_MAX)
+	main_layer_z = merged
+
+
+func get_element_layer_z(node: Node, key: String) -> int:
+	if is_vertical_layout(node):
+		if vertical_layout != null:
+			return vertical_layout.get_layer_z(key)
+		return int(UiLayoutData.default_layer_z().get(key, 0))
+	ensure_main_layer_z()
+	var defaults := UiLayoutData.default_layer_z()
+	return clampi(
+		int(main_layer_z.get(key, defaults.get(key, 0))),
+		UiLayoutData.LAYER_Z_MIN,
+		UiLayoutData.LAYER_Z_MAX
+	)
+
+
+func _load_main_layer_z(cfg: ConfigFile) -> void:
+	main_layer_z = {}
+	if cfg.has_section_key("ui", "main_layer_z"):
+		var raw: Variant = cfg.get_value("ui", "main_layer_z", {})
+		if typeof(raw) == TYPE_DICTIONARY:
+			main_layer_z = (raw as Dictionary).duplicate(true)
+	ensure_main_layer_z()
+
+
+func _save_main_layer_z(cfg: ConfigFile) -> void:
+	ensure_main_layer_z()
+	cfg.set_value("ui", "main_layer_z", main_layer_z.duplicate(true))
+
+
 func _load_main_scene_show(cfg: ConfigFile) -> void:
 	main_scene_show = {}
 	if cfg.has_section_key("ui", "main_scene_show"):
@@ -2372,6 +2426,13 @@ func _load_vertical_layout(cfg: ConfigFile) -> void:
 		L.scene_show = UiLayoutData.default_scene_show()
 		_seed_vertical_scene_show_from_toggles(L)
 	L.ensure_scene_show()
+	if cfg.has_section_key(sec, "layer_z"):
+		var raw_lz: Variant = cfg.get_value(sec, "layer_z", {})
+		if typeof(raw_lz) == TYPE_DICTIONARY:
+			L.layer_z = (raw_lz as Dictionary).duplicate(true)
+	else:
+		L.layer_z = UiLayoutData.default_layer_z()
+	L.ensure_layer_z()
 	vertical_layout = L
 
 
@@ -2488,6 +2549,8 @@ func _save_vertical_layout(cfg: ConfigFile) -> void:
 	cfg.set_value(sec, "hide_spend_when_off", L.hide_spend_when_off)
 	L.ensure_scene_show()
 	cfg.set_value(sec, "scene_show", L.scene_show.duplicate(true))
+	L.ensure_layer_z()
+	cfg.set_value(sec, "layer_z", L.layer_z.duplicate(true))
 
 
 func _migrate_alert_zone_from_legacy(cfg: ConfigFile) -> void:
@@ -2684,6 +2747,7 @@ func default_chrome_box(index: int = 1) -> Dictionary:
 		"padding_h_px": 14,
 		"padding_v_px": 10,
 		"line_separation_px": 6,
+		"z_index": 0,
 	}
 
 
@@ -2754,6 +2818,7 @@ func normalize_chrome_box(raw: Variant, fallback_index: int = 1) -> Dictionary:
 		"line_separation_px": clampi(
 			int(d.get("line_separation_px", base["line_separation_px"])), 0, 48
 		),
+		"z_index": clampi(int(d.get("z_index", base.get("z_index", 0))), -50, 50),
 	}
 
 
@@ -2969,6 +3034,8 @@ func _build_config_file(_for_profile: bool = false) -> ConfigFile:
 	cfg.set_value("ui", "hud_status_panel_visible", hud_status_panel_visible)
 	cfg.set_value("ui", "settings_window_width_px", settings_window_width_px)
 	cfg.set_value("ui", "settings_window_height_px", settings_window_height_px)
+	cfg.set_value("ui", "settings_v2_window_width_px", settings_v2_window_width_px)
+	cfg.set_value("ui", "settings_v2_window_height_px", settings_v2_window_height_px)
 	cfg.set_value("ui", "alert_queue_max", alert_queue_max)
 	cfg.set_value("ui", "alert_hold_sec", alert_hold_sec)
 	cfg.set_value("ui", "alert_fade_in_sec", alert_fade_in_sec)
@@ -3043,6 +3110,7 @@ func _build_config_file(_for_profile: bool = false) -> ConfigFile:
 	cfg.set_value("ui", "paid_notice_show_on_live", paid_notice_show_on_live)
 	cfg.set_value("ui", "paid_notice_show_on_pause", paid_notice_show_on_pause)
 	_save_main_scene_show(cfg)
+	_save_main_layer_z(cfg)
 	cfg.set_value("ui", "paid_notice_enable_superchat", paid_notice_enable_superchat)
 	cfg.set_value("ui", "paid_notice_enable_gifted_membership", paid_notice_enable_gifted_membership)
 	cfg.set_value("ui", "paid_notice_enable_sub", paid_notice_enable_sub)
@@ -3238,6 +3306,14 @@ func save_settings_quiet() -> void:
 	_notify_listeners = prev
 
 
+## Emit [signal settings_loaded] so overlays redraw from in-memory CompanionConfig
+## without writing to disk or pushing settings_update to Stream Hub.
+func emit_live_preview() -> void:
+	_apply_render_limits()
+	if _notify_listeners:
+		settings_loaded.emit()
+
+
 ## Editor-only: bump revision, write user://, copy that file into [constant SHIPPED_DEFAULTS_PATH] for the next export.
 ## Returns empty string on success, otherwise an error message.
 func save_as_shipped_defaults() -> String:
@@ -3421,6 +3497,8 @@ func to_remote_dict() -> Dictionary:
 		ui[key] = _remote_encode_value(get(key))
 	ensure_main_scene_show()
 	ui["main_scene_show"] = main_scene_show.duplicate(true)
+	ensure_main_layer_z()
+	ui["main_layer_z"] = main_layer_z.duplicate(true)
 	ui["chrome_boxes"] = _chrome_boxes_to_remote(chrome_boxes)
 	ui["custom_alerts"] = _serialize_custom_alerts()
 	var vert := vertical_layout.to_remote_dict() if vertical_layout != null else {}
@@ -3553,6 +3631,10 @@ func apply_remote_dict(payload: Dictionary) -> int:
 		if ui.has("main_scene_show") and typeof(ui["main_scene_show"]) == TYPE_DICTIONARY:
 			main_scene_show = (ui["main_scene_show"] as Dictionary).duplicate(true)
 			ensure_main_scene_show()
+			touched += 1
+		if ui.has("main_layer_z") and typeof(ui["main_layer_z"]) == TYPE_DICTIONARY:
+			main_layer_z = (ui["main_layer_z"] as Dictionary).duplicate(true)
+			ensure_main_layer_z()
 			touched += 1
 		if ui.has("chrome_boxes") and typeof(ui["chrome_boxes"]) == TYPE_ARRAY:
 			chrome_boxes = _serialize_chrome_boxes_list(ui["chrome_boxes"])

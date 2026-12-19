@@ -80,10 +80,12 @@ class GameWSBridge:
 
     async def _run_loop(self) -> None:
         while not self._stop_event.is_set():
+            was_connected = False
             try:
                 async with websockets.connect(self.url, ping_interval=20, ping_timeout=10) as ws:
                     self._ws = ws
                     await self._set_connected(True)
+                    was_connected = True
                     logger.info("Connected to Game WS at %s", self.url)
                     async for raw in ws:
                         if isinstance(raw, bytes):
@@ -97,7 +99,10 @@ class GameWSBridge:
             except asyncio.CancelledError:
                 break
             except Exception as exc:
-                logger.debug("Game WS disconnected (%s): %s", self.url, exc)
+                if was_connected:
+                    logger.warning("Game WS disconnected (%s): %s", self.url, exc)
+                else:
+                    logger.debug("Game WS connect retry (%s): %s", self.url, exc)
             finally:
                 self._ws = None
                 await self._set_connected(False)

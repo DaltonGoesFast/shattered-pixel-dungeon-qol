@@ -199,6 +199,7 @@ class OBSWSBridge:
 
     async def _run_loop(self) -> None:
         while not self._stop_event.is_set():
+            was_connected = False
             try:
                 async with websockets.connect(self.url, ping_interval=20, ping_timeout=10) as ws:
                     self._ws = ws
@@ -223,6 +224,7 @@ class OBSWSBridge:
                         continue
 
                     await self._set_connected(True)
+                    was_connected = True
                     logger.info("Connected to OBS WS v5 at %s", self.url)
                     # Query current scene in background after reader starts
                     asyncio.create_task(self._fetch_initial_scene())
@@ -236,7 +238,10 @@ class OBSWSBridge:
             except asyncio.CancelledError:
                 break
             except Exception as exc:
-                logger.debug("OBS WS disconnected (%s): %s", self.url, exc)
+                if was_connected:
+                    logger.warning("OBS WS disconnected (%s): %s", self.url, exc)
+                else:
+                    logger.debug("OBS WS connect retry (%s): %s", self.url, exc)
             finally:
                 self._ws = None
                 await self._set_connected(False)

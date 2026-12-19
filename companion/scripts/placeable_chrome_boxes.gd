@@ -51,6 +51,7 @@ func _rebuild() -> void:
 		var panel := PanelContainer.new()
 		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		panel.z_index = clampi(int(d.get("z_index", 0)), -50, 50)
 		panel.add_theme_stylebox_override("panel", _style_for_entry(d))
 		panel.set_meta("chrome_entry", d)
 		_build_text_content(panel, d)

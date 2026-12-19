@@ -54,7 +54,8 @@ func _apply_pane_metrics() -> void:
 	size = Vector2(VERT_SIZE)
 	stretch = true
 	if _sv:
-		_sv.size = VERT_SIZE
+		if not stretch:
+			_sv.size = VERT_SIZE
 		_sv.transparent_bg = CompanionConfig.window_per_pixel_transparency_enabled
 		_sv.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
 		_sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS

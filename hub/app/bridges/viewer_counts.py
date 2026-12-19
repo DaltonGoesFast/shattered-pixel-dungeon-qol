@@ -17,6 +17,10 @@ _SECRET_QUERY_RE = re.compile(
     r"((?:key|client_secret|authorization|access_token|token)=)([^&\s\"']+)",
     re.IGNORECASE,
 )
+_YT_WATCH_RENDERER_RE = re.compile(r'"videoViewCountRenderer"\s*:\s*\{(.{0,600})')
+_YT_WATCH_ORIG_COUNT_RE = re.compile(r'"originalViewCount"\s*:\s*"(\d+)"')
+_YT_WATCH_RUNS_COUNT_RE = re.compile(r'"viewCount"\s*:\s*\{"runs"\s*:\s*\[\{"text"\s*:\s*"([\d,]+)"')
+_YT_WATCH_IS_LIVE_RE = re.compile(r'"isLive"\s*:\s*(true|false)')
 
 
 def _sanitize_error(exc: Exception) -> str:
@@ -78,8 +82,12 @@ class ViewerCountsService:
         self._twitch_token_exp: float = 0.0
         self._youtube_video_ids: list[str] = []
         self._youtube_last_search_ts: float = 0.0
+        self._koi_youtube_video_id: str = ""
+        self._koi_youtube_live: Optional[bool] = None
+        self._youtube_watch_active: bool = False
         self._task: Optional[asyncio.Task[None]] = None
         self._stop_event = asyncio.Event()
+        self._wake_event = asyncio.Event()
 
     def _missing_twitch_keys(self) -> list[str]:
         missing: list[str] = []
@@ -139,6 +147,22 @@ class ViewerCountsService:
         if changed and self._on_counts_update is not None:
             await self._on_counts_update(self.get_payload())
 
+    async def update_youtube_stream_hint(
+        self, video_id: Optional[str], is_live: Optional[bool] = None
+    ) -> None:
+        """Track live YouTube video ID from Casterlabs KOI streamStates for watch-page fallback."""
+        if is_live is False:
+            self._koi_youtube_video_id = ""
+            self._koi_youtube_live = False
+            self._youtube_watch_active = False
+            return
+        if is_live is not None:
+            self._koi_youtube_live = is_live
+        vid = (video_id or "").strip()
+        if vid and vid != self._koi_youtube_video_id:
+            self._koi_youtube_video_id = vid
+            self._wake_event.set()
+
     async def update_from_koi(
         self, platform: str, count: int, is_live: Optional[bool] = None
     ) -> None:
@@ -164,6 +188,17 @@ class ViewerCountsService:
             return
 
         new_val = 0 if is_live is False else max(0, int(count))
+        if (
+            plat == "youtube"
+            and self._youtube_watch_active
+            and is_live is not False
+            and new_val == 0
+        ):
+            # Casterlabs KOI sometimes reports 0 for an active YouTube live stream;
+            # keep the live watch-page fallback count until KOI reports offline.
+            return
+        if plat == "youtube" and is_live is False:
+            self._youtube_watch_active = False
         changed = (
             (cur_count != new_val)
             or self._stale.get(plat, False)
@@ -181,11 +216,20 @@ class ViewerCountsService:
     async def _poll_loop(self) -> None:
         interval = max(10.0, float(self.settings.viewer_poll_interval_sec))
         while not self._stop_event.is_set():
+            self._wake_event.clear()
             await self.poll_once()
+            stop_task = asyncio.create_task(self._stop_event.wait())
+            wake_task = asyncio.create_task(self._wake_event.wait())
             try:
-                await asyncio.wait_for(self._stop_event.wait(), timeout=interval)
-            except asyncio.TimeoutError:
-                pass
+                await asyncio.wait(
+                    {stop_task, wake_task},
+                    timeout=interval,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+            finally:
+                for t in (stop_task, wake_task):
+                    if not t.done():
+                        t.cancel()
 
     def _record_missing_config(self, platform: str, missing_keys: list[str]) -> None:
         msg = f"Missing {', '.join(missing_keys)} in secrets.env"
@@ -215,17 +259,22 @@ class ViewerCountsService:
         missing_tw = self._missing_twitch_keys()
         missing_yt = self._missing_youtube_keys()
 
+        use_yt_watch = bool(
+            missing_yt and self._koi_youtube_video_id and self._koi_youtube_live is not False
+        )
         if missing_tw:
             self._record_missing_config("twitch", missing_tw)
-        if missing_yt:
+        if missing_yt and not use_yt_watch:
             self._record_missing_config("youtube", missing_yt)
 
-        if not missing_tw or not missing_yt:
+        if not missing_tw or not missing_yt or use_yt_watch:
             async with httpx.AsyncClient(timeout=8.0) as client:
                 if not missing_tw:
                     await self._poll_twitch(client)
                 if not missing_yt:
                     await self._poll_youtube(client)
+                elif use_yt_watch:
+                    await self._poll_youtube_watch_page(client, self._koi_youtube_video_id)
 
         after = self.get_payload()
         if after != before and self._on_counts_update is not None:
@@ -374,3 +423,42 @@ class ViewerCountsService:
             self._last_logged_errors.pop("youtube", None)
         except Exception as exc:
             self._record_poll_error("youtube", exc)
+
+    async def _poll_youtube_watch_page(self, client: httpx.AsyncClient, video_id: str) -> None:
+        """Fallback when YOUTUBE_API_KEY is unset and KOI supplies a live video ID."""
+        try:
+            resp = await client.get(
+                f"https://www.youtube.com/watch?v={video_id}",
+                headers={
+                    "Accept-Language": "en-US,en;q=0.9",
+                    "User-Agent": "Mozilla/5.0",
+                },
+                follow_redirects=True,
+            )
+            resp.raise_for_status()
+            m = _YT_WATCH_RENDERER_RE.search(resp.text)
+            if not m:
+                return
+            snippet = m.group(1)
+            live_m = _YT_WATCH_IS_LIVE_RE.search(snippet)
+            if live_m and live_m.group(1) == "false":
+                self._youtube_watch_active = False
+                return
+            cnt_m = _YT_WATCH_ORIG_COUNT_RE.search(snippet)
+            if cnt_m:
+                count = max(0, int(cnt_m.group(1)))
+            else:
+                runs_m = _YT_WATCH_RUNS_COUNT_RE.search(snippet)
+                if not runs_m:
+                    return
+                count = max(0, int(runs_m.group(1).replace(",", "")))
+            self._youtube_count = count
+            self._youtube_watch_active = True
+            self._stale["youtube"] = False
+            self._errors.pop("youtube", None)
+            self._last_logged_errors.pop("youtube", None)
+        except Exception as exc:
+            err_msg = _sanitize_error(exc)
+            if self._last_logged_errors.get("youtube_watch") != err_msg:
+                self._last_logged_errors["youtube_watch"] = err_msg
+                logger.warning("YouTube watch-page viewer fallback failed: %s", err_msg)

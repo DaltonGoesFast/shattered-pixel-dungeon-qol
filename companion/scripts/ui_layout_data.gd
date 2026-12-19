@@ -101,9 +101,14 @@ var show_earnings: bool = true
 ## Vertical only: hide chat-spend badge while chat spending is disabled.
 var hide_spend_when_off: bool = false
 
+const LAYER_Z_MIN := -20
+const LAYER_Z_MAX := 100
+
 ## Per-element OBS scene gates: key → { "pause": bool, "main": bool, "other": bool }.
 ## Keys match CompanionConfig.element_enabled / stream_canvas layers.
 var scene_show: Dictionary = {}
+## Per-element CanvasLayer.layer stacking order: key → int (-20..100).
+var layer_z: Dictionary = {}
 
 
 static func element_keys() -> PackedStringArray:
@@ -233,6 +238,47 @@ func allows_scene(key: String, kind: StringName) -> bool:
 			)
 
 
+static func default_layer_z() -> Dictionary:
+	return {
+		"title": 0,
+		"live_water": 0,
+		"chrome_boxes": 2,
+		"id_overlay": 3,
+		"talents": 4,
+		"summon_march": 4,
+		"free_promos": 5,
+		"double_points": 6,
+		"nine_challenge_deaths": 6,
+		"viewer_counts": 6,
+		"bestiary": 7,
+		"earnings": 7,
+		"starting_soon": 8,
+		"spend_indicator": 9,
+		"tip_toasts": 9,
+		"alerts": 10,
+		"paid_notices": 11,
+		"first_words": 12,
+	}
+
+
+func ensure_layer_z() -> void:
+	var defaults := default_layer_z()
+	if layer_z.is_empty():
+		layer_z = defaults.duplicate(true)
+		return
+	var merged: Dictionary = {}
+	for key in element_keys():
+		var fb: int = int(defaults.get(key, 0))
+		merged[key] = clampi(int(layer_z.get(key, fb)), LAYER_Z_MIN, LAYER_Z_MAX)
+	layer_z = merged
+
+
+func get_layer_z(key: String) -> int:
+	ensure_layer_z()
+	var defaults := default_layer_z()
+	return clampi(int(layer_z.get(key, defaults.get(key, 0))), LAYER_Z_MIN, LAYER_Z_MAX)
+
+
 static func default_vertical() -> UiLayoutData:
 	var L := UiLayoutData.new()
 	L.alert_zone_x_px = 140
@@ -302,6 +348,7 @@ static func default_vertical() -> UiLayoutData:
 	L.show_earnings = true
 	L.chrome_boxes = []
 	L.scene_show = default_scene_show()
+	L.layer_z = default_layer_z()
 	return L
 
 
@@ -405,16 +452,25 @@ func copy_from(other: UiLayoutData) -> void:
 		if typeof(v) == TYPE_DICTIONARY:
 			scene_show[key] = (v as Dictionary).duplicate(true)
 	ensure_scene_show()
+	layer_z = {}
+	other.ensure_layer_z()
+	for key in other.layer_z.keys():
+		layer_z[key] = int(other.layer_z[key])
+	ensure_layer_z()
 
 
 ## JSON-safe layout payload for Flask / HTML remote settings (no Color objects).
 func to_remote_dict() -> Dictionary:
 	ensure_scene_show()
+	ensure_layer_z()
 	var ss: Dictionary = {}
 	for key in scene_show.keys():
 		var entry: Variant = scene_show[key]
 		if typeof(entry) == TYPE_DICTIONARY:
 			ss[key] = (entry as Dictionary).duplicate(true)
+	var lz: Dictionary = {}
+	for key in layer_z.keys():
+		lz[key] = clampi(int(layer_z[key]), LAYER_Z_MIN, LAYER_Z_MAX)
 	return {
 		"alert_zone_x_px": alert_zone_x_px,
 		"alert_zone_y_px": alert_zone_y_px,
@@ -498,6 +554,7 @@ func to_remote_dict() -> Dictionary:
 		"show_earnings": show_earnings,
 		"hide_spend_when_off": hide_spend_when_off,
 		"scene_show": ss,
+		"layer_z": lz,
 	}
 
 
@@ -671,3 +728,6 @@ func apply_remote_dict(raw: Dictionary) -> void:
 	if raw.has("scene_show") and typeof(raw["scene_show"]) == TYPE_DICTIONARY:
 		scene_show = (raw["scene_show"] as Dictionary).duplicate(true)
 	ensure_scene_show()
+	if raw.has("layer_z") and typeof(raw["layer_z"]) == TYPE_DICTIONARY:
+		layer_z = (raw["layer_z"] as Dictionary).duplicate(true)
+	ensure_layer_z()

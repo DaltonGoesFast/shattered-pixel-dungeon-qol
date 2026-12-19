@@ -12,6 +12,7 @@ const HORIZ_SIZE := Vector2i(1920, 1080)
 const WINDOW_TITLE := "SPD Companion 3"
 
 @onready var _settings: Window = $SettingsWindow
+@onready var _settings_v2: Window = $SettingsWindowV2
 @onready var _hud_status: Control = $CanvasLayerHUD/HUDStatus
 @onready var _stream: Control = $HorizontalPane/SubViewport/StreamCanvas
 @onready var _horiz_sv: SubViewport = $HorizontalPane/SubViewport
@@ -54,6 +55,8 @@ func _ready() -> void:
 	CompanionConfig.settings_saved.connect(_apply_window_transparency)
 	CompanionConfig.load_settings()
 	_settings.hide()
+	if _settings_v2:
+		_settings_v2.hide()
 	var win := get_window()
 	if win:
 		win.title = WINDOW_TITLE
@@ -66,7 +69,10 @@ func _ready() -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_F2:
-			_settings.visible = not _settings.visible
+			if event.shift_pressed and _settings_v2:
+				_settings_v2.visible = not _settings_v2.visible
+			else:
+				_settings.visible = not _settings.visible
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_F3:
 			_hud_status.visible = not _hud_status.visible

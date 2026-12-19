@@ -47,11 +47,15 @@ class CompanionWSBridge:
         frame = make_envelope("state_sync", sync_payload)
         await ws.send_json(frame)
         self._clients.add(ws)
+        logger.info("Companion WS connected (clients=%d)", len(self._clients))
         if self._on_inspector_event is not None:
             await self._on_inspector_event({"direction": "out", "channel": "companion", "frame": frame})
 
     async def disconnect(self, ws: WebSocket) -> None:
+        was_present = ws in self._clients
         self._clients.discard(ws)
+        if was_present:
+            logger.info("Companion WS disconnected (clients=%d)", len(self._clients))
 
     async def broadcast(self, msg_type: str, payload: dict[str, Any]) -> dict[str, Any]:
         """Broadcast a typed v2 envelope to all connected Companion clients (and record if simulating)."""
@@ -66,7 +70,8 @@ class CompanionWSBridge:
         for ws in list(self._clients):
             try:
                 await ws.send_json(frame)
-            except Exception:
+            except Exception as exc:
+                logger.warning("Companion WS send_json(%s) failed: %s", msg_type, exc)
                 dead.append(ws)
         for ws in dead:
             self._clients.discard(ws)
@@ -88,6 +93,7 @@ class CompanionWSBridge:
     ) -> dict[str, Any]:
         """Process one inbound Godot -> Hub v2 envelope."""
         if not isinstance(frame, dict) or "type" not in frame:
+            logger.warning("Companion WS received invalid envelope (missing 'type')")
             await self._send_error(ws, "invalid_envelope", "Missing required 'type' field", "")
             return {"ok": False, "error": "invalid_envelope"}
 
@@ -147,8 +153,10 @@ class CompanionWSBridge:
                 res = await self._on_earnings_action(payload)
                 return {"ok": True, "type": msg_type, "data": res}
 
+            logger.warning("Companion WS received unknown message type: %s", msg_type)
             await self._send_error(ws, "unknown_type", f"Unknown message type: {msg_type}", msg_type)
             return {"ok": False, "error": "unknown_type"}
         except (ValueError, TypeError, KeyError) as exc:
+            logger.warning("Companion WS invalid payload for %s: %s", msg_type, exc)
             await self._send_error(ws, "invalid_payload", str(exc), msg_type)
             return {"ok": False, "error": str(exc)}

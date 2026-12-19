@@ -62,14 +62,15 @@ if ($HubOnly) {
     $NoBots = $true
 }
 
-$RepoRoot       = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
-$RuntimeDir     = Join-Path $RepoRoot 'runtime'
-$DataDir        = Join-Path $RuntimeDir 'data'
-$LogsDir        = Join-Path $DataDir 'logs'
-$ConfigPath     = Join-Path $DataDir 'config.json'
-$HubLogPath     = Join-Path $LogsDir 'hub.log'
-$HubOutTempPath = Join-Path $LogsDir 'hub.stdout.tmp.log'
-$HubErrTempPath = Join-Path $LogsDir 'hub.stderr.tmp.log'
+$RepoRoot         = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+$RuntimeDir       = Join-Path $RepoRoot 'runtime'
+$DataDir          = Join-Path $RuntimeDir 'data'
+$LogsDir          = Join-Path $DataDir 'logs'
+$ConfigPath       = Join-Path $DataDir 'config.json'
+$HubLogPattern    = 'hub-{0}.log'
+$CompanionLogPath = Join-Path $LogsDir ("companion-{0}.log" -f (Get-Date -Format 'yyyy-MM-dd_HHmmss'))
+$HubOutTempPath   = Join-Path $LogsDir 'hub.stdout.tmp.log'
+$HubErrTempPath   = Join-Path $LogsDir 'hub.stderr.tmp.log'
 
 # Resolve Hub host & port from runtime/data/config.json (defaults: 127.0.0.1:5000)
 $HubHost = '127.0.0.1'
@@ -98,28 +99,32 @@ function Resolve-HubPython {
 }
 
 function Resolve-CompanionLaunch {
-    param([string]$OverrideExe)
+    param(
+        [string]$OverrideExe,
+        [string]$LogFilePath = ''
+    )
 
+    $logArgs = if ([string]::IsNullOrWhiteSpace($LogFilePath)) { @() } else { @('--log-file', $LogFilePath) }
     $companionDir = Join-Path $RepoRoot 'companion'
     if (-not [string]::IsNullOrWhiteSpace($OverrideExe) -and (Test-Path -LiteralPath $OverrideExe)) {
-        return @{ Exe = $OverrideExe; Args = @('--path', $companionDir); WorkDir = $companionDir; Mode = 'explicit' }
+        return @{ Exe = $OverrideExe; Args = (@('--path', $companionDir) + $logArgs); WorkDir = $companionDir; Mode = 'explicit' }
     }
     if (-not [string]::IsNullOrWhiteSpace($env:GODOT_EXE) -and (Test-Path -LiteralPath $env:GODOT_EXE)) {
-        return @{ Exe = $env:GODOT_EXE; Args = @('--path', $companionDir); WorkDir = $companionDir; Mode = 'env:GODOT_EXE' }
+        return @{ Exe = $env:GODOT_EXE; Args = (@('--path', $companionDir) + $logArgs); WorkDir = $companionDir; Mode = 'env:GODOT_EXE' }
     }
 
     $buildDir = Join-Path $companionDir 'build'
     if (Test-Path -LiteralPath $buildDir) {
         $exported = Get-ChildItem -LiteralPath $buildDir -Filter '*.exe' -File -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($exported) {
-            return @{ Exe = $exported.FullName; Args = @(); WorkDir = $buildDir; Mode = 'exported' }
+            return @{ Exe = $exported.FullName; Args = $logArgs; WorkDir = $buildDir; Mode = 'exported' }
         }
     }
 
     foreach ($cmdName in @('godot4', 'godot', 'godot-4')) {
         $cmd = Get-Command $cmdName -ErrorAction SilentlyContinue
         if ($cmd) {
-            return @{ Exe = $cmd.Source; Args = @('--path', $companionDir); WorkDir = $companionDir; Mode = 'PATH' }
+            return @{ Exe = $cmd.Source; Args = (@('--path', $companionDir) + $logArgs); WorkDir = $companionDir; Mode = 'PATH' }
         }
     }
 
@@ -155,7 +160,7 @@ function Resolve-CasterlabsExe {
 
 $HubPython     = Resolve-HubPython
 $HubArgs       = @('-m', 'uvicorn', 'hub.app.main:app', '--host', $HubHost, '--port', "$HubPort")
-$CompanionSpec = Resolve-CompanionLaunch -OverrideExe $GodotExe
+$CompanionSpec = Resolve-CompanionLaunch -OverrideExe $GodotExe -LogFilePath $CompanionLogPath
 $ObsExe        = Join-Path $RuntimeDir 'obs-portable\bin\64bit\obs64.exe'
 $ObsWorkDir    = Join-Path $RuntimeDir 'obs-portable\bin\64bit'
 $SbExe         = Join-Path $RuntimeDir 'streamerbot\Streamer.bot.exe'
@@ -165,6 +170,36 @@ $SpeakerWork   = Join-Path $RuntimeDir 'speakerbot'
 $CasterExe     = Resolve-CasterlabsExe
 $CasterWork    = Split-Path -Parent $CasterExe
 
+function Get-HubLogPath {
+    return Join-Path $LogsDir ($HubLogPattern -f (Get-Date -Format 'yyyy-MM-dd'))
+}
+
+function Invoke-LogRetention {
+    param(
+        [string]$Directory,
+        [int]$MaxAgeDays = 14,
+        [int]$MaxFilesPerPrefix = 20
+    )
+    if (-not (Test-Path -LiteralPath $Directory)) { return }
+    $cutoff = (Get-Date).AddDays(-$MaxAgeDays)
+    foreach ($pattern in @('hub-*.log', 'companion-*.log')) {
+        $files = @(Get-ChildItem -LiteralPath $Directory -Filter $pattern -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
+        $kept = @()
+        foreach ($f in $files) {
+            if ($f.LastWriteTime -lt $cutoff) {
+                Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue
+            } else {
+                $kept += $f
+            }
+        }
+        if ($kept.Count -gt $MaxFilesPerPrefix) {
+            foreach ($old in ($kept | Select-Object -Skip $MaxFilesPerPrefix)) {
+                Remove-Item -LiteralPath $old.FullName -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
 function Write-HubLogLine {
     param(
         [string]$Tag,
@@ -173,7 +208,7 @@ function Write-HubLogLine {
     $ts = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
     $line = "[{0}] [{1}] {2}" -f $ts, $Tag, $Message
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-    [System.IO.File]::AppendAllText($HubLogPath, $line + [Environment]::NewLine, $utf8NoBom)
+    [System.IO.File]::AppendAllText((Get-HubLogPath), $line + [Environment]::NewLine, $utf8NoBom)
 }
 
 function Open-SharedLogReader {
@@ -247,6 +282,7 @@ function Start-HubProcess {
     [System.IO.File]::WriteAllText($HubOutTempPath, '', $utf8NoBom)
     [System.IO.File]::WriteAllText($HubErrTempPath, '', $utf8NoBom)
 
+    $env:SPD_HUB_WATCHDOG = '1'
     $proc = Start-Process -FilePath $PythonExe `
         -ArgumentList $Arguments `
         -WorkingDirectory $WorkDir `
@@ -279,6 +315,7 @@ function Start-OptionalApp {
         return $null
     }
     Write-Host ("    [START] {0}: {1}" -f $Label, $ExePath) -ForegroundColor Green
+    $argString = ''
     if ($Arguments -and $Arguments.Count -gt 0) {
         $quotedArgs = @(foreach ($a in $Arguments) {
             if ($a -match '\s' -and -not ($a.StartsWith('"') -and $a.EndsWith('"'))) {
@@ -287,7 +324,24 @@ function Start-OptionalApp {
                 $a
             }
         })
-        return Start-Process -FilePath $ExePath -ArgumentList ($quotedArgs -join ' ') -WorkingDirectory $WorkDir -PassThru
+        $argString = $quotedArgs -join ' '
+    }
+    $cmdLine = if ($argString) { '"{0}" {1}' -f $ExePath, $argString } else { '"{0}"' -f $ExePath }
+    try {
+        # Spawn detached via Win32_Process so closing the Hub console window (X)
+        # never terminates Godot Companion, OBS, Casterlabs, or bots.
+        $res = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+            CommandLine      = $cmdLine
+            CurrentDirectory = $WorkDir
+        } -ErrorAction Stop
+        if ($res.ReturnValue -eq 0) {
+            return $res.ProcessId
+        }
+    } catch {
+        # Fall back to Start-Process if WMI/CIM is unavailable
+    }
+    if ($argString) {
+        return Start-Process -FilePath $ExePath -ArgumentList $argString -WorkingDirectory $WorkDir -PassThru
     } else {
         return Start-Process -FilePath $ExePath -WorkingDirectory $WorkDir -PassThru
     }
@@ -300,7 +354,9 @@ if ($DryRun) {
     Write-Host "=== SPD Stream Ecosystem 2.0 — Launch Plan (DryRun) ===" -ForegroundColor Cyan
     Write-Host ("RepoRoot:       {0}" -f $RepoRoot)
     Write-Host ("Hub Health URL: {0}" -f $HealthUrl)
-    Write-Host ("Hub Log File:   {0}" -f $HubLogPath)
+    Write-Host ("Hub Log File:   {0}" -f (Get-HubLogPath))
+    Write-Host ("Companion Log:  {0}" -f $CompanionLogPath)
+    Write-Host ("Retention:      14 days / max 20 files per prefix in {0}" -f $LogsDir)
     Write-Host ("Watchdog:       enabled (restart delay={0}s, Ctrl+C clean stop)" -f $RestartDelaySec)
     Write-Host ""
 
@@ -349,12 +405,16 @@ if ($DryRun) {
 if (-not (Test-Path -LiteralPath $LogsDir)) {
     New-Item -ItemType Directory -Path $LogsDir -Force | Out-Null
 }
+Invoke-LogRetention -Directory $LogsDir -MaxAgeDays 14 -MaxFilesPerPrefix 20
 if ($null -eq $HubPython) {
     throw "Python executable not found (expected hub\.venv\Scripts\python.exe). Run .\scripts\setup.ps1 first."
 }
 
 Write-Host "=== SPD Stream Ecosystem 2.0 — Launching Portable Rig ===" -ForegroundColor Cyan
-Write-Host ("    Hub log: {0}" -f $HubLogPath)
+Write-Host ("    Hub log:       {0}" -f (Get-HubLogPath))
+if (-not $NoCompanion) {
+    Write-Host ("    Companion log: {0}" -f $CompanionLogPath)
+}
 Write-HubLogLine -Tag 'WATCHDOG' -Message ("=== Launch session started (RepoRoot={0}) ===" -f $RepoRoot)
 
 $hubProc = $null
@@ -386,7 +446,7 @@ try {
             Write-Host ("    [OK] Stream Hub healthy at {0} (PID={1})" -f $HealthUrl, $hubProc.Id) -ForegroundColor Green
             Write-HubLogLine -Tag 'WATCHDOG' -Message ("Stream Hub healthy (PID={0})" -f $hubProc.Id)
         } elseif ($hubProc.HasExited) {
-            Write-Host ("    [ERROR] Stream Hub exited during startup (exit code {0}). See {1}" -f $hubProc.ExitCode, $HubLogPath) -ForegroundColor Red
+            Write-Host ("    [ERROR] Stream Hub exited during startup (exit code {0}). See {1}" -f $hubProc.ExitCode, (Get-HubLogPath)) -ForegroundColor Red
             Write-HubLogLine -Tag 'WATCHDOG' -Message ("Stream Hub exited during startup (code={0})" -f $hubProc.ExitCode)
             throw "Stream Hub failed to start."
         } else {

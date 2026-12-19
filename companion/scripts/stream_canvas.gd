@@ -53,11 +53,42 @@ func _ready() -> void:
 		_obs_scene_known = HubClient.obs_scene_known
 		_scene_kind = HubClient.obs_scene_kind
 	call_deferred("_apply_obs_visibility")
+	call_deferred("_apply_layer_z")
 
 
 func _on_settings_changed() -> void:
 	_apply_obs_visibility()
+	_apply_layer_z()
 	_sync_horizontal_chroma_fill()
+
+
+func _apply_layer_z() -> void:
+	if _title_backdrop:
+		_title_backdrop.z_index = CompanionConfig.get_element_layer_z(self, "title")
+	if _live_background:
+		_live_background.z_index = CompanionConfig.get_element_layer_z(self, "live_water")
+	var layer_map := {
+		"chrome_boxes": _chrome_layer,
+		"id_overlay": _id_layer,
+		"talents": _talents_layer,
+		"summon_march": _summon_march_layer,
+		"free_promos": _free_layer,
+		"double_points": _double_points_layer,
+		"nine_challenge_deaths": _nine_challenge_deaths_layer,
+		"viewer_counts": _viewer_counts_layer,
+		"bestiary": _bestiary_layer,
+		"earnings": _earnings_layer,
+		"starting_soon": _starting_soon_layer,
+		"spend_indicator": _spend_layer,
+		"tip_toasts": _tip_toasts_layer,
+		"alerts": _alerts_layer,
+		"paid_notices": _paid_layer,
+		"first_words": _first_words_layer,
+	}
+	for key in layer_map.keys():
+		var cl: CanvasLayer = layer_map[key] as CanvasLayer
+		if cl:
+			cl.layer = CompanionConfig.get_element_layer_z(self, key)
 
 
 func _sync_horizontal_chroma_fill() -> void:

@@ -76,8 +76,14 @@ if "%IS_DRYRUN%"=="1" (
         pause
         exit /b 1
     )
-    echo [Game] Launching Shattered Pixel Dungeon ^(!GAME_JAR!^)...
-    start "Shattered Pixel Dungeon" /D "%ROOT%" "!JAVA_EXE!" -jar "!GAME_JAR!"
+    echo [Game] Checking if Shattered Pixel Dungeon is already running...
+    powershell.exe -NoProfile -Command "if (Get-CimInstance Win32_Process -Filter \"Name='javaw.exe' OR Name='java.exe'\" | Where-Object { $_.CommandLine -like '*desktop-*.jar*' }) { exit 0 } else { exit 1 }" >nul 2>&1
+    if errorlevel 1 (
+        echo [Game] Launching Shattered Pixel Dungeon ^(!GAME_JAR!^)...
+        start "Shattered Pixel Dungeon" /D "%ROOT%" "!JAVA_EXE!" -jar "!GAME_JAR!"
+    ) else (
+        echo [Game] Shattered Pixel Dungeon is already running; skipping duplicate launch.
+    )
 )
 
 REM Launch the 2.0 Stream Stack + Hub Watchdog in a visible console window

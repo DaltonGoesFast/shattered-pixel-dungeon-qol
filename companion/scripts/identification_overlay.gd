@@ -24,6 +24,7 @@ func _ready() -> void:
 	HubClient.game_snapshot_received.connect(_on_snapshot)
 	get_viewport().size_changed.connect(_apply_panel_layout)
 	CompanionConfig.settings_saved.connect(_on_settings_saved)
+	CompanionConfig.settings_loaded.connect(_on_settings_saved)
 	_apply_panel_layout()
 	visible = CompanionConfig.id_overlay_enabled
 	if not HubClient.last_game_snapshot.is_empty():

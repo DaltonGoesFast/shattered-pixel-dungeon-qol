@@ -494,6 +494,44 @@ public final class PlayAlongProtocol {
 		return false;
 	}
 
+	/**
+	 * True when {@code room} is a valid public slug whose collapsed form matches
+	 * or contains the configured default reserved room (e.g. {@code dalton_lobby}).
+	 * Hosting these requires the reserved stream secret on the relay.
+	 */
+	public static boolean isReservedRoomLookalike(String room) {
+		if (room == null || room.trim().isEmpty()) return false;
+		String s = room.trim().toLowerCase(Locale.ROOT);
+		if (isReservedRoom(s) || isBlockedPublicRoomName(s) || !PUBLIC_ROOM_NAME.matcher(s).matches()) {
+			return false;
+		}
+		String defRoom = SPDSettings.playAlongDefaultRoom();
+		if (defRoom == null || defRoom.isEmpty() || isBlockedPublicRoomName(defRoom)) return false;
+		String reservedCollapsed = defRoom.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+		String collapsed = s.replaceAll("[^a-z0-9]", "");
+		return !reservedCollapsed.isEmpty()
+				&& (collapsed.equals(reservedCollapsed)
+				|| (reservedCollapsed.length() >= 4 && collapsed.contains(reservedCollapsed)));
+	}
+
+	/**
+	 * True when {@code room} can be hosted as a community voting lobby public slug.
+	 * Exact reserved room and generic blocked slugs are never allowed; reserved
+	 * lookalikes (e.g. {@code dalton_lobby}) require {@code hasHostSecret}.
+	 */
+	public static boolean isAllowedPublicLobbyName(String room, boolean hasHostSecret) {
+		if (room == null) return false;
+		String s = room.trim().toLowerCase(Locale.ROOT);
+		if (s.isEmpty() || isReservedRoom(s) || isBlockedPublicRoomName(s)
+				|| !PUBLIC_ROOM_NAME.matcher(s).matches()) {
+			return false;
+		}
+		if (isReservedRoomLookalike(s)) {
+			return hasHostSecret;
+		}
+		return true;
+	}
+
 	/** True when a lobby row matches this client's protocol / game version. */
 	public static boolean roomListingCompatible(RoomListing room, String localVersion) {
 		if (room == null) return false;

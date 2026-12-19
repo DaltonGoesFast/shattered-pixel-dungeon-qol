@@ -872,5 +872,68 @@ async def test_outbound_queue_bounds_bytes():
         await server.wait_closed()
 
 
+@pytest.mark.asyncio
+async def test_reserved_lookalike_public_room_requires_reserved_token():
+    config = RelayConfig(
+        host="127.0.0.1",
+        port=0,
+        reserved_room="dalton",
+        reserved_token="dalton-secret",
+        rooms_cache_seconds=0.5,
+        meta_min_interval=0.0,
+    )
+    relay, server, port = await _start(config)
+    base = "ws://127.0.0.1:%d" % port
+    try:
+        # Wrong or empty token cannot claim dalton_lobby.
+        bad = await connect(base + "/host/dalton_lobby", open_timeout=2)
+        await bad.send(json.dumps({"t": "auth", "d": "wrong-secret"}))
+        closed = await _expect_closed(bad)
+        assert closed.rcvd is not None and closed.rcvd.code == 4001
+
+        empty = await connect(base + "/host/dalton_lobby", open_timeout=2)
+        await empty.send(json.dumps({"t": "auth", "d": ""}))
+        closed_empty = await _expect_closed(empty)
+        assert closed_empty.rcvd is not None and closed_empty.rcvd.code == 4001
+
+        # Generic blocked names still close with 1008 even when reserved_room is dalton.
+        admin = await connect(base + "/host/admin", open_timeout=2)
+        closed_admin = await _expect_closed(admin)
+        assert closed_admin.rcvd is not None and closed_admin.rcvd.code == 1008
+
+        official = await connect(base + "/host/official", open_timeout=2)
+        closed_official = await _expect_closed(official)
+        assert closed_official.rcvd is not None and closed_official.rcvd.code == 1008
+
+        # Matching reserved token claims dalton_lobby as a non-official public room.
+        host = await connect(base + "/host/dalton_lobby", open_timeout=2)
+        await host.send(json.dumps({"t": "auth", "d": "dalton-secret"}))
+        room = await _recv_json(host)
+        assert room["t"] == "room" and room["d"] == "dalton_lobby"
+
+        await host.send(json.dumps({"t": "meta", "d": {"displayName": "Dalton"}}))
+        await asyncio.sleep(0.05)
+        relay.invalidate_rooms_cache()
+        listing = await asyncio.to_thread(_http_rooms, port)
+        codes = {row["code"]: row for row in listing}
+        assert "dalton_lobby" in codes
+        assert codes["dalton_lobby"]["official"] is False
+        assert codes["dalton_lobby"]["displayName"] == "Dalton"
+
+        # Players can join /join/dalton_lobby while live.
+        player = await connect(base + "/join/dalton_lobby", open_timeout=2)
+        opened = await _recv_json(host)
+        assert opened["t"] == "open"
+        await player.send('{"type":"status_ping","protocolVersion":2}')
+        msg = await _recv_json(host)
+        assert msg["t"] == "msg" and msg["c"] == opened["c"]
+
+        await player.close()
+        await host.close()
+    finally:
+        server.close()
+        await server.wait_closed()
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-v"]))
