@@ -4,7 +4,7 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:9.3.3'
+        classpath 'com.android.tools.build:gradle:9.4.1'
     }
 }
 
@@ -13,11 +13,12 @@ allprojects {
     ext {
         appName = 'Shattered Pixel Dungeon QoL'
         appPackageName = 'com.shatteredpixel.shatteredpixeldungeon.qol'
+        appDevEmail = ''
 
         //Full releases gets +2 on version code, needed for an F-Droid quirk
-        //Stay above official v4.0.3 (932) and prior QoL builds.
-        appVersionCode = 989
-        appVersionName = '4.0.3-QoL-44'
+        //Stay above official v4.0.4 (937) and prior QoL builds.
+        appVersionCode = 991
+        appVersionName = '4.0.4-QoL-45'
 
         appJavaCompatibility = JavaVersion.VERSION_11
 

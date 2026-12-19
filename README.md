@@ -95,7 +95,7 @@ Shattered Pixel Dungeon currently compiles for Android, iOS, and Desktop platfor
 
 ## Notes for Developers:
 
-(Last Updated November 2026)
+(Last Updated December 2026)
 
 ### Contributing
 
@@ -109,10 +109,13 @@ Issue reports of all kinds (bug reports, feature requests, etc.) are welcome.
 If you'd like to work with the code, you can find the following guides in `/docs`:
 - [Quick Setup (desktop only)](docs/quick-setup.md)
 - [Getting Started](docs/getting-started.md)
-  - [Compiling for Android](docs/compiling-for-android.md)
   - [Compiling for Desktop Platforms](docs/compiling-for-desktop.md)
+  - [Compiling for Android](docs/compiling-for-android.md)
   - [Compiling for iOS](docs/compiling-for-ios.md)
 - [Recommended changes for making your own version](docs/recommended-changes.md)
   - **This section has important details If you plan to distribute your PD version on storefronts like Google Play!**
+- There are also some doc pages to help make working with the code easier:
+  - [Working with Messages](docs/working-with-messages.md)
+  - [Working with Sprites](docs/working-with-sprites.md)
 
-Please also feel free to message me if you'd like any help/advice working with the code, or have suggestions for other things you'd like to see explained here! 
+Please also feel free to message me if you'd like any help/advice working with the code, or have suggestions for other things you'd like to see explained here! I am actively trying to make Shattered's codebase easier for humans (not AI) to work with, and so I hope to continue expanding these docs where it makes sense to do so.

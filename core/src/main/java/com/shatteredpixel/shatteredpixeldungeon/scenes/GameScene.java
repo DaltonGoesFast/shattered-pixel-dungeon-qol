@@ -1596,10 +1596,6 @@ public class GameScene extends PixelScene {
 		}
 	}
 
-	public static TargetedCell targetedCell(int pos, int color, float delay){
-		return targetedCell(pos, delay);
-	}
-
 	public static TargetedCell targetedCell(int pos, float delay){
 		if (scene != null) {
 			TargetedCell cell;
@@ -1607,11 +1603,11 @@ public class GameScene extends PixelScene {
 				if (TargetedCell.cells.containsKey(pos)) {
 					cell = TargetedCell.cells.get(pos);
 					cell.reset(pos, Actor.now()+delay);
-					return cell;
+				} else {
+					cell = (TargetedCell) scene.targetedCells.recycle(TargetedCell.class);
+					cell.reset(pos, Actor.now()+delay);
 				}
 			}
-			cell = (TargetedCell) scene.targetedCells.recycle(TargetedCell.class);
-			cell.reset(pos, Actor.now()+delay);
 			return cell;
 		} else {
 			return null;

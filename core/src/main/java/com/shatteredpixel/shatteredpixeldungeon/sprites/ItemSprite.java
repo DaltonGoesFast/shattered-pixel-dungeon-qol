@@ -273,18 +273,18 @@ public class ItemSprite extends MovieClip {
 	}
 	
 	public ItemSprite view( int image, Glowing glowing ) {
-		if (this.emitter != null) this.emitter.killAndErase();
-		emitter = null;
+		//no need to call the texture method, we set the frame right after
+		texture = TextureCache.get( ItemSpriteSheet.getTex(image) );
 		frame( image );
 		glow( glowing );
+		if (this.emitter != null) this.emitter.killAndErase();
+		emitter = null;
 		return this;
 	}
 
 	public void frame( int image ){
-		texture( Assets.Sprites.ITEMS );
-		frame( ItemSpriteSheet.film.get( image ));
-
-		float height = ItemSpriteSheet.film.height( image );
+		texture = TextureCache.get( ItemSpriteSheet.getTex(image) );
+		frame( ItemSpriteSheet.getFrame(image));
 		//adds extra raise to very short items, so they are visible
 		if (height < 8f){
 			perspectiveRaise =  (5 + 8 - height) / 16f;
@@ -420,7 +420,10 @@ public class ItemSprite extends MovieClip {
 	}
 
 	public static int pick( int index, int x, int y ) {
-		SmartTexture tx = TextureCache.get( Assets.Sprites.ITEMS );
+		SmartTexture tx = TextureCache.get(ItemSpriteSheet.getTex(index));
+		if (index >= ItemSpriteSheet.CUSTOM_THRESHOLD){
+			index -= ItemSpriteSheet.CUSTOM_THRESHOLD;
+		}
 		int rows = tx.width / SIZE;
 		int row = index / rows;
 		int col = index % rows;

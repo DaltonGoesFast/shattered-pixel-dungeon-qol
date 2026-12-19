@@ -21,6 +21,7 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.ui;
 
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.Trinket;
@@ -28,6 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndInfoItem;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTextInput;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndTitledMessage;
@@ -42,11 +44,13 @@ public class ItemJournalButton extends IconButton {
 		super(Icons.JOURNAL.get());
 		this.item = item;
 		this.parentWnd = parentWnd;
+		width = 16;
+		height = 16;
 	}
 
 	@Override
 	protected void onClick() {
-		if (item.canRename()) {
+		if (item.canRename() && Dungeon.hero != null && Dungeon.hero.belongings.contains(item)) {
 			GameScene.show(new WndOptions(
 					Icons.JOURNAL.get(),
 					Messages.get(this, "menu_title"),
@@ -87,12 +91,14 @@ public class ItemJournalButton extends IconButton {
 				}
 				Item.updateQuickslot();
 				if (parentWnd != null) {
-					Window owner = null;
 					if (parentWnd instanceof WndUseItem) {
-						owner = ((WndUseItem) parentWnd).owner;
+						Window owner = ((WndUseItem) parentWnd).owner;
+						parentWnd.hide();
+						GameScene.show(new WndUseItem(owner, item));
+					} else {
+						parentWnd.hide();
+						GameScene.show(new WndInfoItem(item));
 					}
-					parentWnd.hide();
-					GameScene.show(new WndUseItem(owner, item));
 				}
 			}
 		});
@@ -121,7 +127,14 @@ public class ItemJournalButton extends IconButton {
 					note.assignID();
 				}
 
-				addNote(parentWnd, note, Messages.get(CustomNoteButton.class, "new_inv"),
+				String title;
+				if (Dungeon.hero != null && Dungeon.hero.belongings.contains(item)){
+					title = Messages.get(CustomNoteButton.class, "new_inv");
+				} else {
+					title = Messages.get(CustomNoteButton.class, "new_type");
+				}
+
+				addNote(parentWnd, note, title,
 						Messages.get(CustomNoteButton.class, "new_item_title", Messages.titleCase(item.name())));
 			}
 		} else {
@@ -149,6 +162,8 @@ public class ItemJournalButton extends IconButton {
 					hide();
 					if (parentWindow instanceof WndUseItem){
 						GameScene.show(new WndUseItem(((WndUseItem) parentWindow).owner, ((WndUseItem) parentWindow).item));
+					} else if (parentWindow instanceof WndInfoItem){
+						GameScene.show(new WndInfoItem(((WndInfoItem) parentWindow).item));
 					}
 				}
 			}

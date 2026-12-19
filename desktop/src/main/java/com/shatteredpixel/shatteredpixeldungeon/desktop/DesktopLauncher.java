@@ -39,17 +39,7 @@ import com.watabou.noosa.Game;
 import com.watabou.utils.FileUtils;
 import com.watabou.utils.Point;
 
-import org.lwjgl.util.tinyfd.TinyFileDialogs;
-
-import java.awt.Desktop;
-import java.awt.Toolkit;
-import java.awt.datatransfer.StringSelection;
-import java.io.PrintWriter;
-import java.io.StringWriter;
-import java.net.URI;
 import java.util.Locale;
-import javax.swing.JOptionPane;
-import javax.swing.UIManager;
 
 public class DesktopLauncher {
 
@@ -58,6 +48,8 @@ public class DesktopLauncher {
 		if (!DesktopLaunchValidator.verifyValidJVMState(args)){
 			return;
 		}
+
+		Thread.setDefaultUncaughtExceptionHandler(new DesktopCrashHandler());
 
 		//detection for FreeBSD (which is equivalent to linux for us)
 		//TODO might want to merge request this to libGDX
@@ -75,56 +67,6 @@ public class DesktopLauncher {
 		} else {
 			title = DesktopLauncher.class.getPackage().getSpecificationTitle();
 		}
-		
-		Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
-			@Override
-			public void uncaughtException(Thread thread, Throwable throwable) {
-				Game.reportException(throwable);
-				StringWriter sw = new StringWriter();
-				PrintWriter pw = new PrintWriter(sw);
-				throwable.printStackTrace(pw);
-				pw.flush();
-				String exceptionMsg = sw.toString();
-
-				//shorten/simplify exception message to make it easier to fit into a message box
-				exceptionMsg = exceptionMsg.replaceAll("\\(.*:([0-9]*)\\)", "($1)");
-				exceptionMsg = exceptionMsg.replace("com.shatteredpixel.shatteredpixeldungeon.", "");
-				exceptionMsg = exceptionMsg.replace("com.watabou.", "");
-				exceptionMsg = exceptionMsg.replace("com.badlogic.gdx.", "");
-				exceptionMsg = exceptionMsg.replace("\t", "  "); //shortens length of tabs
-
-				//replace ' and " with similar equivalents as tinyfd hates them for some reason
-				exceptionMsg = exceptionMsg.replace('\'', '’');
-				exceptionMsg = exceptionMsg.replace('"', '”');
-
-				if (exceptionMsg.length() > 1000){
-					exceptionMsg = exceptionMsg.substring(0, 1000) + "...";
-				}
-
-				String fullLog = title + " Crash Log\n" +
-						"Version: " + Game.version + "\n" +
-						"OS: " + System.getProperty("os.name") + " (" + System.getProperty("os.arch") + ")\n\n" +
-						sw.toString();
-
-				String crashMsg;
-				if (exceptionMsg.contains("Couldn’t create window")){
-					crashMsg = title + " was not able to initialize its graphics display, sorry about that!\n\n" +
-							"This usually happens when your graphics card has misconfigured drivers or does not support openGL 2.0+.\n\n" +
-							"Please copy the log or take a screenshot and post it in #daltons-mod-spd on Discord:\n" +
-							"https://discord.com/channels/1376267529445572708/1476801970386767893\n\n" +
-							"version: " + Game.version + "\n" +
-							exceptionMsg;
-				} else {
-					crashMsg = title + " has run into an error it cannot recover from and has crashed, sorry about that!\n\n" +
-							"Please copy the log or take a screenshot and post it in #daltons-mod-spd on Discord:\n" +
-							"https://discord.com/channels/1376267529445572708/1476801970386767893\n\n" +
-							"version: " + Game.version + "\n" +
-							exceptionMsg;
-				}
-				showCrashDialog(title, crashMsg, fullLog);
-				System.exit(1);
-			}
-		});
 		
 		Game.version = DesktopLauncher.class.getPackage().getSpecificationVersion();
 		if (Game.version == null) {
@@ -236,75 +178,5 @@ public class DesktopLauncher {
 		}
 		com.shatteredpixel.shatteredpixeldungeon.utils.BroadcastViewport.setPresenter(new BroadcastPresenter());
 		new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport()), config);
-	}
-	private static void showCrashDialog(String title, String message, String fullLog) {
-		final String dialogTitle = title + " Has Crashed!";
-		final String discordUrl = "https://discord.com/channels/1376267529445572708/1476801970386767893";
-		String copyButton = "Copy Log";
-
-		try {
-			UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-			while (true) {
-				Object[] options = new Object[]{"OK", copyButton, "Discord"};
-				int choice = JOptionPane.showOptionDialog(
-						null,
-						message,
-						dialogTitle,
-						JOptionPane.DEFAULT_OPTION,
-						JOptionPane.ERROR_MESSAGE,
-						null,
-						options,
-						options[0]
-				);
-				if (choice == 1) { // User clicked Copy Log
-					copyToClipboard(fullLog);
-					copyButton = "Copied!";
-					continue;
-				} else if (choice == 2) { // User clicked Discord
-					openWebpage(discordUrl);
-					continue;
-				}
-				break;
-			}
-			return;
-		} catch (Throwable ignored) {
-			// Fallback to TinyFileDialogs if Swing fails or is unavailable
-		}
-
-		boolean openDiscord = TinyFileDialogs.tinyfd_messageBox(
-				dialogTitle,
-				message + "\n\nOpen #daltons-mod-spd on Discord?",
-				"yesno", "error", false
-		);
-		if (openDiscord) {
-			openWebpage(discordUrl);
-		}
-	}
-
-	private static void copyToClipboard(String text) {
-		try {
-			StringSelection selection = new StringSelection(text);
-			Toolkit.getDefaultToolkit().getSystemClipboard().setContents(selection, selection);
-		} catch (Throwable ignored) {}
-	}
-
-	private static void openWebpage(String url) {
-		try {
-			if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-				Desktop.getDesktop().browse(new URI(url));
-				return;
-			}
-		} catch (Throwable ignored) {}
-
-		try {
-			String os = System.getProperty("os.name").toLowerCase(Locale.ROOT);
-			if (os.contains("win")) {
-				new ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", url).start();
-			} else if (os.contains("mac")) {
-				new ProcessBuilder("open", url).start();
-			} else {
-				new ProcessBuilder("xdg-open", url).start();
-			}
-		} catch (Throwable ignored) {}
 	}
 }

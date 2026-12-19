@@ -42,6 +42,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Recharging;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RevealedArea;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ScrollEmpower;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.TargetActTriggerBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.WandEmpower;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify;
@@ -95,6 +96,15 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 
 public enum Talent {
+
+	/***********************
+	 * (we re-use the variable for this declared in Badges.java)
+	 * Talents added with icon IDs beyond CUSTOM_THRESHOLD use Assets.Custom.TALENT_ICONS_CUSTOM,
+	 * instead of Assets.Interface.TALENT_ICONS. This makes it easier for other devs to add new talents
+	 * to Shattered without having to mess with the base talent icons file, and manage upstream changes
+	 *
+	 * Note that the order of talents in the enum below doesn't need to relate to their sprite ID
+	 ***********************/
 
 	//Warrior T1
 	HEARTY_MEAL(0), VETERANS_INTUITION(1), PROVOKED_ANGER(2), IRON_WILL(3),
@@ -296,12 +306,7 @@ public enum Talent {
 		public void tintIcon(Image icon) { icon.hardlight(0.35f, 0f, 0.7f); }
 		public float iconFadePercent() { return Math.max(0, visualcooldown() / 50); }
 	};
-	public static class LiquidAgilEVATracker extends FlavourBuff{
-		{
-			//detaches after hero acts, not after mobs act
-			actPriority = HERO_PRIO+1;
-		}
-	};
+	public static class LiquidAgilEVATracker extends TargetActTriggerBuff {}
 	public static class LiquidAgilACCTracker extends FlavourBuff{
 		public int uses;
 
@@ -597,9 +602,7 @@ public enum Talent {
 			}
 		}
 		if (hero.hasTalent(IRON_STOMACH)){
-			if (hero.cooldown() > 0) {
-				Buff.affect(hero, WarriorFoodImmunity.class, hero.cooldown());
-			}
+			Buff.affect(hero, WarriorFoodImmunity.class);
 		}
 		if (hero.hasTalent(EMPOWERING_MEAL)){
 			//2/3 bonus wand damage for next 3 zaps
@@ -678,9 +681,7 @@ public enum Talent {
 		}
 	}
 
-	public static class WarriorFoodImmunity extends FlavourBuff{
-		{ actPriority = HERO_PRIO+1; }
-	}
+	public static class WarriorFoodImmunity extends TargetActTriggerBuff {}
 
 	public static float itemIDSpeedFactor( Hero hero, Item item ){
 		float factor = 1f;
@@ -754,7 +755,8 @@ public enum Talent {
 			Dungeon.observe();
 		}
 		if (hero.hasTalent(LIQUID_AGILITY)){
-			Buff.prolong(hero, LiquidAgilEVATracker.class, hero.cooldown() + Math.max(0, factor-1));
+			//if factor > 1 then we persist for a bit after hero acting
+			Buff.affect(hero, LiquidAgilEVATracker.class).addExtraTime(factor-1);
 			if (factor >= 0.5f){
 				Buff.prolong(hero, LiquidAgilACCTracker.class, 5f).uses = Math.round(factor);
 			}
