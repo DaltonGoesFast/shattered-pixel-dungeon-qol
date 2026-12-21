@@ -14,11 +14,12 @@ Every live component connects to **Stream Hub (`hub/`, FastAPI + SQLite on `127.
 1. **NO UDP bridges** — Do not bind, send, or listen on UDP sockets (v1 port `5100` is permanently dead).
 2. **NO file bridges or lock-file polling** — Do not exchange live state via `.txt`, `.jsonl`, `*_body.json`, `spend_disabled.txt`, `spawn_result.txt`, or `.lock` files. All persistent state lives in `runtime/data/hub.db` (SQLite); all live updates travel over WebSockets.
 3. **NO hardcoded machine/user paths** — Never hardcode `C:\Users\...`, `%APPDATA%`, or absolute install paths in tracked code, scripts, OBS blueprints, or Godot configs. Resolve paths relative to repo root (`{{ROOT}}` in `stack/obs/` templates, hydrated into `runtime/` by `scripts/setup.ps1`).
-4. **NO secrets in Git** — Never commit API keys, OAuth tokens, OBS WebSocket passwords, Casterlabs `authorization=` tokens, Play Along tokens, or Android keystores. All secrets live exclusively in gitignored `runtime/data/secrets.env` (using `{{CASTERLABS_AUTH}}` placeholders in tracked templates).
+4. **NO secrets in Git** — Never commit API keys, OAuth tokens, OBS WebSocket passwords, EulerStream API keys, Play Along tokens, or Android keystores. All secrets live exclusively in gitignored `runtime/data/secrets.env` (using `{{OBS_WS_PASSWORD}}` / `{{ROOT}}` placeholders in tracked templates).
 5. **Single wire per spoke** —
-   - **Godot Companion (`companion/`)**: Speaks **only** to `ws://127.0.0.1:5000/ws/companion` via `hub_client.gd`. Never add direct Game WS, OBS WS, Twitch/YouTube HTTP, Casterlabs WS, or HTTP polling back into Godot.
+   - **Godot Companion (`companion/`)**: Speaks **only** to `ws://127.0.0.1:5000/ws/companion` via `hub_client.gd`. Never add direct Game WS, OBS WS, Twitch/YouTube HTTP, TikTok WS, or HTTP polling back into Godot.
    - **Streamer.bot (`stack/streamerbot/`)**: Thin 2-action WS pipe to `ws://127.0.0.1:5000/ws/streamerbot` + native **Speaker.bot → Speak**. Never add economy logic, `curl.exe`, or temp body files to Streamer.bot.
-   - **Casterlabs KOI (`hub/app/bridges/casterlabs_ws.py`)**: Consumes `KOI_STATICS` viewer counts + **TikTok-only** `CHAT`/`DONATION`/`FOLLOW` events. Never process Twitch/YouTube chat or donations from KOI (prevents double-counting with Streamer.bot).
+   - **Native `TikTokLiveBridge` (`hub/app/bridges/tiktok_live.py`)**: Connects directly to TikTok Live (configured via `TIKTOK_USERNAME` and optional `EULERSTREAM_API_KEY` in `runtime/data/secrets.env`) for TikTok-only `CommentEvent`/`GiftEvent`/`FollowEvent`/`RoomUserSeqEvent`/`LiveEndEvent` ingestion. Never ingest Twitch/YouTube events through it (prevents double-counting with Streamer.bot).
+   - **Hub Chat Overlay (`/chat-overlay`, `/ws/chat`)**: Hub serves OBS browser source overlays (`?slot=main`, `?slot=vertical`) over `ws://127.0.0.1:5000/ws/chat`, replacing third-party Casterlabs browser widgets.
    - **Stream Deck (`stack/streamdeck/`)**: Silent HTTP calls to `http://127.0.0.1:5000/api/streamdeck/*`. Never spawn visible PowerShell/cmd windows or write duration text files.
 6. **Audio & TTS ownership** — All stream SFX (`!fard`, `!summon`, shatter, alerts) live in `companion/assets/sounds/` and play via Godot `CompanionAudio` on Hub `play_sfx` messages. All TTS is driven by Hub `tts_speak` → Streamer.bot → Speaker.bot.
 7. **Companion settings single source of truth** — Hub SQLite (`companion_profiles`) owns Companion settings and profiles. Both Godot **F2** and `/points-config` edit live over WebSocket (`settings_update` / `settings_sync`).
@@ -39,7 +40,7 @@ Every live component connects to **Stream Hub (`hub/`, FastAPI + SQLite on `127.
 | `scripts/` | Repo automation (`setup.ps1`, `migrate_v1.py`, `launch-stream.ps1`, `package-release.ps1`) |
 | `tools/vod/` | Post-stream VOD transcription / Gemini / DaVinci Resolve pipeline |
 | `docs/` | Living architecture, wire contract, and Java mod build/design docs |
-| `runtime/` | **GITIGNORED** local state (`data/hub.db`, `data/config.json`, `data/secrets.env`, `obs-portable/`, `streamerbot/`, `speakerbot/`, `casterlabs/`) |
+| `runtime/` | **GITIGNORED** local state (`data/hub.db`, `data/config.json`, `data/secrets.env`, `obs-portable/`, `streamerbot/`, `speakerbot/`) |
 
 ---
 

@@ -7,15 +7,16 @@ from typing import Any, Optional
 
 from fastapi import WebSocket
 
-from hub.app.bridges.casterlabs_ws import CasterlabsWSBridge
 from hub.app.bridges.companion_ws import CompanionWSBridge
 from hub.app.bridges.game_ws import GameWSBridge
 from hub.app.bridges.obs_ws import OBSWSBridge
 from hub.app.bridges.streamerbot_ws import StreamerbotWSBridge
+from hub.app.bridges.tiktok_live import TikTokLiveBridge
 from hub.app.bridges.viewer_counts import ViewerCountsService
 from hub.app.config import HubSettings, load_settings
 from hub.app.db import HubDatabase
 from hub.app.services.bestiary import BestiaryService
+from hub.app.services.chat_overlay import ChatOverlayService
 from hub.app.services.earnings import EarningsService
 from hub.app.services.economy import EconomyService
 from hub.app.services.hero_name import HeroNameService
@@ -78,6 +79,11 @@ class HubRuntime:
             on_tts_speak=self._on_tts_speak,
             get_donation_multiplier=self._get_donation_multiplier,
         )
+        self.chat_overlay = ChatOverlayService(
+            self.db,
+            self.bestiary,
+            bot_username=self.settings.bot_username,
+        )
         self.economy = EconomyService(
             self.db,
             self.promos,
@@ -89,6 +95,7 @@ class HubRuntime:
             send_game_command=self._send_game_command,
             on_companion_event=self._broadcast_companion,
             on_chat_reply=self._send_chat_reply,
+            on_bot_reply=self._on_bot_reply,
             on_tts_speak=self._on_tts_speak,
         )
         self.playalong = PlayAlongService(
@@ -118,9 +125,9 @@ class HubRuntime:
         )
         self.streamerbot_ws = StreamerbotWSBridge(
             on_connection_change=self._on_bridge_connection_change,
-            on_chat_message=self.economy.handle_chat_message,
+            on_chat_message=self._handle_inbound_chat,
             on_donation_event=self._handle_donation_payload,
-            on_community_event=self.economy.handle_community_event,
+            on_community_event=self._handle_community_event,
             on_passive_earn_batch=self.economy.handle_passive_earn_batch,
             on_stream_lifecycle=self.economy.handle_stream_lifecycle,
             on_poll_status=self._route_poll_status,
@@ -132,16 +139,16 @@ class HubRuntime:
             self.settings,
             on_counts_update=self._on_viewer_counts_update,
         )
-        self.casterlabs_ws = CasterlabsWSBridge(
-            self.settings.casterlabs_ws_url,
+        self.tiktok_live = TikTokLiveBridge(
+            self.settings.tiktok_username,
+            eulerstream_api_key=self.settings.eulerstream_api_key,
             tiktok_cents_per_coin=self.settings.tiktok_cents_per_coin,
+            poll_interval_sec=self.settings.tiktok_poll_interval_sec,
             on_connection_change=self._on_bridge_connection_change,
             on_tiktok_viewers=self.viewer_counts.update_tiktok,
-            on_koi_viewers=self.viewer_counts.update_from_koi,
-            on_youtube_stream_hint=self.viewer_counts.update_youtube_stream_hint,
-            on_chat_message=self.economy.handle_chat_message,
+            on_chat_message=self._handle_inbound_chat,
             on_donation_event=self._handle_donation_payload,
-            on_community_event=self.economy.handle_community_event,
+            on_community_event=self._handle_community_event,
             on_inspector_event=self.record_inspector_event,
         )
         self.companion_ws = CompanionWSBridge(
@@ -156,17 +163,18 @@ class HubRuntime:
 
     async def start(self) -> None:
         await self.db.connect()
+        await self.chat_overlay.update_crowns()
         if self.settings.enable_outbound_bridges:
             self.game_ws.start()
             self.obs_ws.start()
-            self.casterlabs_ws.start()
+            self.tiktok_live.start()
             self.viewer_counts.start()
 
     async def stop(self) -> None:
         await self.polls.stop()
         await self.hero_name.stop()
         await self.viewer_counts.stop()
-        await self.casterlabs_ws.stop()
+        await self.tiktok_live.stop()
         await self.obs_ws.stop()
         await self.game_ws.stop()
         await self.db.close()
@@ -180,7 +188,7 @@ class HubRuntime:
             "game_connected": self.game_ws.connected,
             "obs_connected": self.obs_ws.connected,
             "streamerbot_connected": self.streamerbot_ws.connected,
-            "casterlabs_connected": self.casterlabs_ws.connected,
+            "tiktok_connected": self.tiktok_live.connected,
         }
 
     async def build_state_sync(self) -> dict[str, Any]:
@@ -220,6 +228,7 @@ class HubRuntime:
 
     async def _on_bestiary_update(self, payload: dict[str, Any]) -> None:
         await self.companion_ws.broadcast("bestiary_update", payload)
+        await self.chat_overlay.update_crowns(payload)
 
     async def _on_summon_march(self, payload: dict[str, Any]) -> None:
         await self.companion_ws.broadcast("summon_march", payload)
@@ -329,8 +338,42 @@ class HubRuntime:
     async def _get_donation_multiplier(self, username: str, is_sub: bool, is_sponsor: bool) -> int:
         return await self.economy.get_donation_multiplier(username, is_sub, is_sponsor)
 
+    async def _handle_inbound_chat(self, payload: dict[str, Any]) -> dict[str, Any]:
+        await self.chat_overlay.publish_chat(payload)
+        return await self.economy.handle_chat_message(payload)
+
+    async def _on_bot_reply(self, platform: str, text: str, reply_cmd: str) -> None:
+        await self.chat_overlay.publish_bot_reply(platform, text, reply_cmd)
+
+    async def _handle_community_event(self, payload: dict[str, Any]) -> dict[str, Any]:
+        plat = str(payload.get("platform") or "twitch").strip().lower()
+        kind = str(payload.get("kind") or "follow").strip().lower()
+        username = str(payload.get("username") or "").strip()
+        months = int(payload.get("months", 0) or 0)
+        if plat == "youtube" and kind in ("youtube_member", "youtube_membership", "membership") and username:
+            await self.chat_overlay.record_youtube_member_months(username, max(0, months))
+        res = await self.economy.handle_community_event(payload)
+        if not res.get("ignored") and kind in (
+            "follow",
+            "youtube_subscriber",
+            "tiktok_follow",
+            "youtube_member",
+            "youtube_membership",
+        ):
+            await self.chat_overlay.publish_event(
+                {
+                    "kind": kind,
+                    "platform": plat,
+                    "username": username,
+                    "months": months,
+                    "message": str(payload.get("message") or ""),
+                }
+            )
+        return res
+
     async def _handle_donation_payload(self, payload: dict[str, Any]) -> dict[str, Any]:
-        return await self.earnings.record_donation(
+        is_test = bool(payload.get("is_test", False))
+        res = await self.earnings.record_donation(
             platform=str(payload.get("platform") or "youtube"),
             kind=str(payload.get("kind") or "superchat"),
             username=str(payload.get("username") or ""),
@@ -344,7 +387,30 @@ class HubRuntime:
             event_id=payload.get("event_id"),
             is_subscribed=bool(payload.get("is_subscribed", False)),
             is_sponsor=bool(payload.get("is_sponsor", False)),
+            is_test=is_test,
         )
+        plat = str(payload.get("platform") or "youtube").strip().lower()
+        kind = str(payload.get("kind") or "superchat").strip().lower()
+        username = str(payload.get("username") or "").strip()
+        months = int(payload.get("months", 0) or 0)
+        if not is_test and plat == "youtube" and kind in ("membership", "youtube_member", "youtube_membership", "resub") and username:
+            if months > 0:
+                await self.chat_overlay.record_youtube_member_months(username, months)
+        if not res.get("duplicate") and kind != "manual":
+            notice = res.get("paid_notice") or {}
+            await self.chat_overlay.publish_event(
+                {
+                    "kind": kind,
+                    "platform": plat,
+                    "username": username or str(notice.get("username") or "Anonymous"),
+                    "amount_display": str(notice.get("amount_display") or ""),
+                    "count": int(payload.get("count", 1) or 1),
+                    "months": months,
+                    "gift_name": str(payload.get("gift_name") or ""),
+                    "message": str(payload.get("message") or ""),
+                }
+            )
+        return res
 
     async def _handle_companion_settings_update(self, payload: dict[str, Any]) -> dict[str, Any]:
         return await self.settings_store.update_settings(

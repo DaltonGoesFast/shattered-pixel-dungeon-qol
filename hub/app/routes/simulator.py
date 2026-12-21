@@ -31,35 +31,20 @@ async def simulate_event(req: SimulateRequest, request: Request) -> JSONResponse
         result: Any = None
 
         if source == "streamerbot":
+            if ev_type == "donation_event":
+                payload.setdefault("is_test", True)
             frame = make_envelope(ev_type, payload)
             result = await hub.streamerbot_ws.handle_inbound(frame)
 
-        elif source == "casterlabs":
-            if ev_type == "koi_statics":
-                await hub.casterlabs_ws.handle_packet({"type": "KOI_STATICS", "data": payload})
-                result = {"ok": True}
-            elif ev_type in ("koi_chat", "koi_gift", "koi_donation", "koi_follow", "koi"):
-                koi_data = dict(payload)
-                if "event_type" not in koi_data:
-                    if ev_type == "koi_chat":
-                        koi_data["event_type"] = "CHAT"
-                    elif ev_type in ("koi_gift", "koi_donation"):
-                        koi_data["event_type"] = "DONATION"
-                    elif ev_type == "koi_follow":
-                        koi_data["event_type"] = "FOLLOW"
-                # Default simulator convenience: if caller didn't specify platform, keep explicit or set TIKTOK when koi_chat/gift/follow
-                if (
-                    ev_type in ("koi_chat", "koi_gift", "koi_donation", "koi_follow")
-                    and "platform" not in koi_data
-                    and "streamer" not in koi_data
-                    and not (isinstance(koi_data.get("sender"), dict) and "platform" in koi_data["sender"])
-                ):
-                    koi_data["streamer"] = {"platform": "TIKTOK"}
-                result = await hub.casterlabs_ws.handle_koi_event(koi_data)
+        elif source == "tiktok":
+            if ev_type in ("chat", "gift", "donation", "follow", "viewers", "live_end"):
+                if ev_type in ("gift", "donation"):
+                    payload.setdefault("is_test", True)
+                result = await hub.tiktok_live.handle_simulated_event(ev_type, payload)
             else:
                 return JSONResponse(
                     status_code=400,
-                    content={"ok": False, "error": f"Unsupported casterlabs event_type '{ev_type}'"},
+                    content={"ok": False, "error": f"Unsupported tiktok event_type '{ev_type}'"},
                 )
 
         elif source == "game":
@@ -122,7 +107,7 @@ async def simulate_event(req: SimulateRequest, request: Request) -> JSONResponse
                 status_code=400,
                 content={
                     "ok": False,
-                    "error": f"Unsupported source '{source}' (expected streamerbot|casterlabs|game|obs|streamdeck)",
+                    "error": f"Unsupported source '{source}' (expected streamerbot|tiktok|game|obs|streamdeck)",
                 },
             )
 

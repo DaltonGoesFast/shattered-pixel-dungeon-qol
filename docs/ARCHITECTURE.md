@@ -16,8 +16,8 @@ flowchart LR
     OBS["OBS Studio 32.2.2 Portable<br/>WS v5 :4455 (5 plugins)"] <-->|"Outbound WS (obs_ws.py)"| Hub
     SB["Streamer.bot (2-Action Pipe)<br/>ws://127.0.0.1:5000/ws/streamerbot"] <-->|"Inbound WS (streamerbot_ws.py)"| Hub
     SB -->|"Native Speak (:7580)"| Speaker["Speaker.bot TTS"]
-    Caster["Casterlabs Caffeinated<br/>KOI WS :8092"] -->|"TikTok Chat, Gifts, Follows, Viewers<br/>(casterlabs_ws.py)"| Hub
-    Caster -.->|"Browser Source"| OBS
+    Caster["Native TikTokLiveBridge<br/>(tiktok_live.py)"] -->|"TikTok Chat, Gifts, Follows, Viewers"| Hub
+    Hub -->|"Browser Sources (/chat-overlay<br/>+ WS /ws/chat)"| OBS
     APIs["Twitch Helix &amp; YouTube Data APIs"] -->|"Polling (viewer_counts.py)"| Hub
     SD["Stream Deck<br/>(Silent HTTP)"] -->|"POST/GET /api/streamdeck/*"| Hub
     Admin["Browser Admin UI<br/>/points-config · Inspector · Simulator"] <-->|"HTTP + /ws/inspector"| Hub
@@ -32,11 +32,12 @@ flowchart LR
 |---|---|---|---|
 | **Stream Hub** (`hub/`) | `127.0.0.1:5000` (`hub/app/main.py`, `hub/app/runtime.py`) | Owns SQLite `runtime/data/hub.db`, chat economy, Bestiary, earnings, promos, hero naming, Companion profiles, OBS rules, Event Simulator, and Admin UI | UDP `:5100`, file bridges, committed secrets |
 | **Game Mod** (`core/`, `desktop/`) | `ws://127.0.0.1:5001` (`StreamingServer.java` ← `hub/app/bridges/game_ws.py`) | Streams `GameStateSnapshot` (~1 Hz), `ui_state`, `ui_layout`, `hero_died`, `boss_slain`; executes flat-JSON commands with `request_id` correlation | Direct Godot/OBS/bot connections |
-| **Godot Companion** (`companion/`) | `ws://127.0.0.1:5000/ws/companion` (`companion/scripts/hub_client.gd` → `companion_ws.py`) | Renders Main (1920×1080) & Vertical (1080×1920) overlays, syncs **F2** settings live, plays all SFX via `CompanionAudio` (`companion_audio.gd`) | Direct Game/OBS/Casterlabs WS, HTTP polling, `.txt` files, local API secrets |
-| **OBS Portable** (`stack/obs/`) | `ws://127.0.0.1:4455` (`hub/app/bridges/obs_ws.py`) | OBS Studio 32.2.2 `--portable` with **5 plugins only** (`aitum-multistream`, `vertical-canvas`, `source-clone`, `jrdockie`, `streamdeck-obs`); Hub drives scene relay, inventory crop, and dynamic UI visibility/filters | `advanced-scene-switcher`, hardcoded user paths, committed stream keys (`service.json`) |
-| **Streamer.bot** (`stack/streamerbot/`) | `ws://127.0.0.1:5000/ws/streamerbot` (`streamerbot_ws.py`) | Thin 2-action pipe (`HubInboundForwarder.cs` + `HubOutboundExecutor.cs`) for Twitch/YouTube events, chat replies, and native **Speaker.bot → Speak** (`127.0.0.1:7580`) | Economy logic, `curl.exe`, temp `*_body.json` files, TikTok ingestion |
-| **Casterlabs Caffeinated** | `ws://127.0.0.1:8092/.../realtime` (`casterlabs_ws.py`) | Supplies `KOI_STATICS` TikTok viewer counts and **strictly TikTok-only** `CHAT`, `DONATION`, and `FOLLOW` events | Processing Twitch/YouTube KOI events (prevents double-counting with Streamer.bot) |
-| **Viewer Counts** | HTTPS polling (`hub/app/bridges/viewer_counts.py`) | Polls Twitch Helix and YouTube Data API v3 every `viewer_poll_interval_sec` (default `30s`) and merges TikTok counts from KOI | Storing API credentials in Godot or Git |
+| **Godot Companion** (`companion/`) | `ws://127.0.0.1:5000/ws/companion` (`companion/scripts/hub_client.gd` → `companion_ws.py`) | Renders Main (1920×1080) & Vertical (1080×1920) overlays, syncs **F2** settings live, plays all SFX via `CompanionAudio` (`companion_audio.gd`) | Direct Game/OBS/TikTok WS, HTTP polling, `.txt` files, local API secrets |
+| **OBS Portable** (`stack/obs/`) | `ws://127.0.0.1:4455` (`hub/app/bridges/obs_ws.py`) | OBS Studio 32.2.2 `--portable` with **5 plugins only** (`aitum-multistream`, `vertical-canvas`, `source-clone`, `jrdockie`, `streamdeck-obs`); Hub drives scene relay, inventory crop, dynamic UI visibility/filters, and displays `/chat-overlay?slot=main\|vertical` browser sources | `advanced-scene-switcher`, hardcoded user paths, committed stream keys (`service.json`) |
+| **Streamer.bot** (`stack/streamerbot/`) | `ws://127.0.0.1:5000/ws/streamerbot` (`streamerbot_ws.py`) | Thin 2-action pipe (`HubInboundForwarder.cs` + `HubOutboundExecutor.cs`) for Twitch/YouTube events (incl. optional `user_color`, `emotes`, `badges`), chat replies, and native **Speaker.bot → Speak** (`127.0.0.1:7580`) | Economy logic, `curl.exe`, temp `*_body.json` files, TikTok ingestion |
+| **TikTok Live (`TikTokLiveBridge`)** | Native `TikTokLive` client (`hub/app/bridges/tiktok_live.py`) | Direct TikTok Live ingestion (`CommentEvent`, streak-deduped `GiftEvent`, `FollowEvent`, `RoomUserSeqEvent`, `LiveEndEvent`) with live-status auto-polling and manual `/api/admin/tiktok/*` controls | Processing Twitch/YouTube events (prevents double-counting with Streamer.bot) |
+| **Hub Chat Overlay** (`hub/`) | `GET /chat-overlay?slot=main\|vertical` + `WS /ws/chat` (`chat_overlay.py`) | Multi-platform OBS browser source overlay with SPD Pixel font, outline/drop shadow, platform icons/colors, Bestiary crowns, YouTube custom emojis & member armor badges, and block-by-default `command_whitelist` + `reply_whitelist` | External third-party widget loaders (Casterlabs) |
+| **Viewer Counts** | HTTPS polling (`hub/app/bridges/viewer_counts.py`) | Polls Twitch Helix and YouTube Data API v3 every `viewer_poll_interval_sec` (default `30s`) and merges TikTok counts from `TikTokLiveBridge` | Storing API credentials in Godot or Git |
 | **Stream Deck** (`stack/streamdeck/`) | Silent HTTP `http://127.0.0.1:5000/api/streamdeck/*` (`hub/app/routes/streamdeck.py`) | Triggers promos, spend pause/resume, 2× points, profile switches, Companion SFX, and streamer debug actions | PowerShell/cmd flashes, `.bat` scripts, `.txt` duration files |
 
 ---
@@ -51,6 +52,7 @@ flowchart LR
 - **`promos.py` (`PromoService`)**: Manages timed free command/monster promos, `default_free_minutes`, global `double_points` countdown, and `spend_enabled` pause/resume.
 - **`hero_name.py` (`HeroNameService`)**: Collects `!name` submissions, enforces length/charset/blocklist validation, and runs the post-Goo 4-option naming poll.
 - **`settings_store.py` (`SettingsStore`)**: Single source of truth for Godot Companion profiles and settings (`companion_profiles`), stripping forbidden secret fields and broadcasting `settings_sync` with revision tracking to both Godot **F2** and `/points-config`.
+- **`chat_overlay.py` (`ChatOverlayService`)**: Persists `chat_overlay_config` in `economy_config` (deep-merged defaults), manages a 40-item history ring buffer, tracks Bestiary Sprint/Heat crowns, resolves YouTube custom emojis (`/static/assets/yt_emotes/`) and armor tenure badges (`/static/assets/yt_badges/` via `counters_state["youtube_member_months"]`), suppresses raw bot echoes so Hub-tagged replies are authoritative, and fans out updates over `WS /ws/chat`.
 
 ### Audio & TTS Split
 
@@ -79,9 +81,9 @@ Defined in `hub/app/db.py` with `PRAGMA journal_mode = WAL`, `PRAGMA foreign_key
 
 ## 4. Configuration, Secrets & Runtime Layout
 
-- **Tracked config defaults (`hub/app/config.py`)**: Reads `runtime/data/config.json` (or `HUB_DATA_DIR` override) for `host` (`127.0.0.1`), `port` (`5000`), `game_ws_url` (`ws://127.0.0.1:5001`), `obs_ws_url` (`ws://127.0.0.1:4455`), `casterlabs_port` (`8092`), `tiktok_cents_per_coin` (`0.5`), `game_command_timeout_sec` (`5.0`), `viewer_poll_interval_sec` (`30.0`), `enable_outbound_bridges` (`true`), `bot_username`, and `commands_doc_url`.
-- **Gitignored secrets (`runtime/data/secrets.env`)**: Holds `OBS_WS_PASSWORD`, `CASTERLABS_WIDGET_URL` / `CASTERLABS_PLUGIN_ID` / `CASTERLABS_WIDGET_ID` / `CASTERLABS_AUTH` / `CASTERLABS_PORT`, `TWITCH_CLIENT_ID` / `TWITCH_CLIENT_SECRET` / `TWITCH_CHANNEL`, `YOUTUBE_API_KEY` / `YOUTUBE_CHANNEL_ID`, and `PLAY_ALONG_TOKEN` (also supports environment variable overrides).
-- **OBS Template Hydration (`scripts/setup.ps1`)**: Hydrates `stack/obs/` templates into `runtime/obs-portable/config/obs-studio/` replacing `{{ROOT}}`, `{{CASTERLABS_AUTH}}`, and `{{OBS_WS_PASSWORD}}`, and skips `service.json` so stream keys are never committed.
+- **Tracked config defaults (`hub/app/config.py`)**: Reads `runtime/data/config.json` (or `HUB_DATA_DIR` override) for `host` (`127.0.0.1`), `port` (`5000`), `game_ws_url` (`ws://127.0.0.1:5001`), `obs_ws_url` (`ws://127.0.0.1:4455`), `tiktok_cents_per_coin` (`0.5`), `tiktok_poll_interval_sec` (`30.0`), `game_command_timeout_sec` (`5.0`), `viewer_poll_interval_sec` (`30.0`), `enable_outbound_bridges` (`true`), `bot_username`, and `commands_doc_url`.
+- **Gitignored secrets (`runtime/data/secrets.env`)**: Holds `OBS_WS_PASSWORD`, `TIKTOK_USERNAME`, `EULERSTREAM_API_KEY`, `TWITCH_CLIENT_ID` / `TWITCH_CLIENT_SECRET` / `TWITCH_CHANNEL`, `YOUTUBE_API_KEY` / `YOUTUBE_CHANNEL_ID`, and `PLAY_ALONG_TOKEN` (also supports environment variable overrides).
+- **OBS Template Hydration (`scripts/setup.ps1`)**: Hydrates `stack/obs/` templates into `runtime/obs-portable/config/obs-studio/` replacing `{{ROOT}}` and `{{OBS_WS_PASSWORD}}`, and skips `service.json` so stream keys are never committed.
 
 ---
 
@@ -94,7 +96,6 @@ Defined in `hub/app/db.py` with `PRAGMA journal_mode = WAL`, `PRAGMA foreign_key
 3. **OBS Studio 32.2.2 Portable** (`runtime/obs-portable/bin/64bit/obs64.exe --portable`).
 4. **Streamer.bot** (`runtime/streamerbot/Streamer.bot.exe`).
 5. **Speaker.bot** (`runtime/speakerbot/Speaker.bot.exe`).
-6. **Casterlabs Caffeinated** (`runtime/casterlabs/Casterlabs-Caffeinated.exe` or installed fallback).
 
 ### Failure & Mid-Stream Recovery
 
@@ -103,14 +104,14 @@ Defined in `hub/app/db.py` with `PRAGMA journal_mode = WAL`, `PRAGMA foreign_key
 - **Bridge Reconnect Loops**:
   - `GameWSBridge`: reconnects every `2.0s`; clears pending command futures with `"Game disconnected."` on drop so points are refunded cleanly.
   - `OBSWSBridge`: reconnects every `3.0s`, re-authenticates OBS WS v5, and fetches `GetCurrentProgramScene`.
-  - `CasterlabsWSBridge`: reconnects every `3.0s` and responds to `INIT` → `READY` and `PING` → `PONG`.
+  - `TikTokLiveBridge`: auto-polls TikTok live status every `tiktok_poll_interval_sec` while offline, connects automatically when live, and resets to polling on disconnect or `LiveEndEvent`.
   - **Streamer.bot**: `SPD Stream Hub` client auto-reconnects every `2s` and fires `hello`.
 
 ---
 
 ## 6. Offline Testing & Related Docs
 
-- **Offline Event Simulator**: `POST /api/debug/simulate` (`hub/app/routes/simulator.py`) injects synthetic `streamerbot`, `casterlabs`, `game`, `obs`, or `streamdeck` events (with optional `mock_game_result`) and captures all outbound `companion_messages`, `streamerbot_messages`, and `game_commands`.
+- **Offline Event Simulator**: `POST /api/debug/simulate` (`hub/app/routes/simulator.py`) injects synthetic `streamerbot`, `tiktok`, `game`, `obs`, or `streamdeck` events (with optional `mock_game_result`) and captures all outbound `companion_messages`, `streamerbot_messages`, and `game_commands`.
 - **Related Docs**:
   - [WIRE_CONTRACT.md](WIRE_CONTRACT.md) — Exact v2 JSON schemas & endpoint contracts
   - [QUICKSTART.md](QUICKSTART.md) — Clean setup, v1 migration, launch, and dry-run guide

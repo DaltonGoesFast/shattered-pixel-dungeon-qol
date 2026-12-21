@@ -583,7 +583,7 @@
             "id": "browser_source",
             "versioned_id": "browser_source",
             "settings": {
-                "url": "https://widgets.casterlabs.co/caffeinated/loader.html?pluginId=co.casterlabs.defaultwidgets&widgetId=86c3acbd-413b-4e92-aa80-127c891810f6&authorization={{CASTERLABS_AUTH}}&port=8092&mode=WIDGET&addresses=%5B0%3A0%3A0%3A0%3A0%3A0%3A0%3A1%5D%2C127.0.0.1",
+                "url": "http://127.0.0.1:5000/chat-overlay?slot=main",
                 "width": 290,
                 "height": 600
             },
@@ -643,7 +643,7 @@
             "id": "browser_source",
             "versioned_id": "browser_source",
             "settings": {
-                "url": "https://widgets.casterlabs.co/caffeinated/loader.html?pluginId=co.casterlabs.defaultwidgets&widgetId=43e39204-f489-40f1-a0de-93b96384a17f&authorization={{CASTERLABS_AUTH}}&port=8092&mode=WIDGET&addresses=%5B0%3A0%3A0%3A0%3A0%3A0%3A0%3A1%5D%2C127.0.0.1",
+                "url": "http://127.0.0.1:5000/chat-overlay?slot=vertical",
                 "width": 300
             },
             "mixers": 255,

@@ -9,7 +9,6 @@
       3. OBS Studio 32.2.2 Portable (--portable)
       4. Streamer.bot
       5. Speaker.bot
-      6. Casterlabs Caffeinated
 
     Built-in watchdog monitors the Stream Hub process, appends timestamped stdout/stderr/lifecycle
     logs to runtime/data/logs/hub.log, automatically restarts Hub in ~1s if it exits unexpectedly,
@@ -29,7 +28,7 @@
     Skip launching the Godot Companion.
 
 .PARAMETER NoBots
-    Skip launching Streamer.bot, Speaker.bot, and Casterlabs Caffeinated.
+    Skip launching Streamer.bot and Speaker.bot.
 
 .PARAMETER GodotExe
     Optional explicit path to the Godot 4 executable (otherwise checks $env:GODOT_EXE,
@@ -131,33 +130,6 @@ function Resolve-CompanionLaunch {
     return $null
 }
 
-function Resolve-CasterlabsExe {
-    $casterDir = Join-Path $RuntimeDir 'casterlabs'
-    $primary = Join-Path $casterDir 'Casterlabs-Caffeinated.exe'
-    if (Test-Path -LiteralPath $primary) {
-        return $primary
-    }
-    if (Test-Path -LiteralPath $casterDir) {
-        $alt = Get-ChildItem -LiteralPath $casterDir -Filter '*Caffeinated*.exe' -Recurse -Depth 2 -File -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($alt) {
-            return $alt.FullName
-        }
-    }
-    if (-not [string]::IsNullOrWhiteSpace($env:ProgramFiles)) {
-        $updater = Join-Path $env:ProgramFiles 'Casterlabs Caffeinated\Casterlabs-Caffeinated-Updater.exe'
-        if (Test-Path -LiteralPath $updater) {
-            return $updater
-        }
-    }
-    if (-not [string]::IsNullOrWhiteSpace($env:APPDATA)) {
-        $installed = Join-Path $env:APPDATA 'casterlabs-caffeinated\app\Casterlabs-Caffeinated.exe'
-        if (Test-Path -LiteralPath $installed) {
-            return $installed
-        }
-    }
-    return $primary
-}
-
 $HubPython     = Resolve-HubPython
 $HubArgs       = @('-m', 'uvicorn', 'hub.app.main:app', '--host', $HubHost, '--port', "$HubPort")
 $CompanionSpec = Resolve-CompanionLaunch -OverrideExe $GodotExe -LogFilePath $CompanionLogPath
@@ -167,8 +139,6 @@ $SbExe         = Join-Path $RuntimeDir 'streamerbot\Streamer.bot.exe'
 $SbWorkDir     = Join-Path $RuntimeDir 'streamerbot'
 $SpeakerExe    = Join-Path $RuntimeDir 'speakerbot\Speaker.bot.exe'
 $SpeakerWork   = Join-Path $RuntimeDir 'speakerbot'
-$CasterExe     = Resolve-CasterlabsExe
-$CasterWork    = Split-Path -Parent $CasterExe
 
 function Get-HubLogPath {
     return Join-Path $LogsDir ($HubLogPattern -f (Get-Date -Format 'yyyy-MM-dd'))
@@ -329,7 +299,7 @@ function Start-OptionalApp {
     $cmdLine = if ($argString) { '"{0}" {1}' -f $ExePath, $argString } else { '"{0}"' -f $ExePath }
     try {
         # Spawn detached via Win32_Process so closing the Hub console window (X)
-        # never terminates Godot Companion, OBS, Casterlabs, or bots.
+        # never terminates Godot Companion, OBS, or bots.
         $res = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
             CommandLine      = $cmdLine
             CurrentDirectory = $WorkDir
@@ -361,37 +331,34 @@ if ($DryRun) {
     Write-Host ""
 
     $hubStatus = if ($HubPython) { "[FOUND] $HubPython" } else { "[MISSING] run .\scripts\setup.ps1" }
-    Write-Host ("  [1/6] Stream Hub:        {0}" -f $hubStatus)
+    Write-Host ("  [1/5] Stream Hub:        {0}" -f $hubStatus)
     Write-Host ("        Command:           {0} {1}" -f $HubPython, ($HubArgs -join ' '))
     Write-Host ("        Wait for healthy:  GET {0} (timeout {1}s)" -f $HealthUrl, $HealthTimeoutSec)
 
     if ($NoCompanion) {
-        Write-Host "  [2/6] Godot Companion:   [SKIPPED] (-NoCompanion / -HubOnly)"
+        Write-Host "  [2/5] Godot Companion:   [SKIPPED] (-NoCompanion / -HubOnly)"
     } elseif ($CompanionSpec) {
-        Write-Host ("  [2/6] Godot Companion:   [FOUND:{0}] {1} {2}" -f $CompanionSpec.Mode, $CompanionSpec.Exe, ($CompanionSpec.Args -join ' '))
+        Write-Host ("  [2/5] Godot Companion:   [FOUND:{0}] {1} {2}" -f $CompanionSpec.Mode, $CompanionSpec.Exe, ($CompanionSpec.Args -join ' '))
     } else {
-        Write-Host "  [2/6] Godot Companion:   [MISSING] pass -GodotExe, set GODOT_EXE, export to companion\build\, or add godot4 to PATH"
+        Write-Host "  [2/5] Godot Companion:   [MISSING] pass -GodotExe, set GODOT_EXE, export to companion\build\, or add godot4 to PATH"
     }
 
     if ($NoObs) {
-        Write-Host "  [3/6] OBS 32.2.2:        [SKIPPED] (-NoObs / -HubOnly)"
+        Write-Host "  [3/5] OBS 32.2.2:        [SKIPPED] (-NoObs / -HubOnly)"
     } elseif (Test-Path -LiteralPath $ObsExe) {
-        Write-Host ("  [3/6] OBS 32.2.2:        [FOUND] {0} --portable" -f $ObsExe)
+        Write-Host ("  [3/5] OBS 32.2.2:        [FOUND] {0} --portable" -f $ObsExe)
     } else {
-        Write-Host ("  [3/6] OBS 32.2.2:        [MISSING] {0}" -f $ObsExe)
+        Write-Host ("  [3/5] OBS 32.2.2:        [MISSING] {0}" -f $ObsExe)
     }
 
     if ($NoBots) {
-        Write-Host "  [4/6] Streamer.bot:      [SKIPPED] (-NoBots / -HubOnly)"
-        Write-Host "  [5/6] Speaker.bot:       [SKIPPED] (-NoBots / -HubOnly)"
-        Write-Host "  [6/6] Casterlabs:        [SKIPPED] (-NoBots / -HubOnly)"
+        Write-Host "  [4/5] Streamer.bot:      [SKIPPED] (-NoBots / -HubOnly)"
+        Write-Host "  [5/5] Speaker.bot:       [SKIPPED] (-NoBots / -HubOnly)"
     } else {
         $sbStatus = if (Test-Path -LiteralPath $SbExe) { "[FOUND] $SbExe" } else { "[MISSING] $SbExe" }
         $spStatus = if (Test-Path -LiteralPath $SpeakerExe) { "[FOUND] $SpeakerExe" } else { "[MISSING] $SpeakerExe" }
-        $clStatus = if (Test-Path -LiteralPath $CasterExe) { "[FOUND] $CasterExe" } else { "[MISSING] $CasterExe" }
-        Write-Host ("  [4/6] Streamer.bot:      {0}" -f $sbStatus)
-        Write-Host ("  [5/6] Speaker.bot:       {0}" -f $spStatus)
-        Write-Host ("  [6/6] Casterlabs:        {0}" -f $clStatus)
+        Write-Host ("  [4/5] Streamer.bot:      {0}" -f $sbStatus)
+        Write-Host ("  [5/5] Speaker.bot:       {0}" -f $spStatus)
     }
 
     Write-Host ""
@@ -426,7 +393,7 @@ $recentCrashes = New-Object 'System.Collections.Generic.Queue[datetime]'
 try {
     # 1. Start Stream Hub (or reuse if already running & healthy)
     Write-Host ""
-    Write-Host "[1/6] Checking Stream Hub ($HubHost`:$HubPort)..." -ForegroundColor Cyan
+    Write-Host "[1/5] Checking Stream Hub ($HubHost`:$HubPort)..." -ForegroundColor Cyan
     if (Test-HubHealthy -Url $HealthUrl) {
         $hubAlreadyRunning = $true
         Write-Host ("    [OK] Stream Hub already running and healthy at {0}; reusing existing instance." -f $HealthUrl) -ForegroundColor Green
@@ -457,7 +424,7 @@ try {
 
     # 2. Godot Companion
     if (-not $NoCompanion) {
-        Write-Host "[2/6] Launching Godot Companion..." -ForegroundColor Cyan
+        Write-Host "[2/5] Launching Godot Companion..." -ForegroundColor Cyan
         if ($CompanionSpec) {
             $null = Start-OptionalApp -Label 'Godot Companion' -ExePath $CompanionSpec.Exe -Arguments $CompanionSpec.Args -WorkDir $CompanionSpec.WorkDir
         } else {
@@ -467,20 +434,17 @@ try {
 
     # 3. OBS Studio 32.2.2 Portable
     if (-not $NoObs) {
-        Write-Host "[3/6] Launching OBS Studio 32.2.2 Portable (--portable)..." -ForegroundColor Cyan
+        Write-Host "[3/5] Launching OBS Studio 32.2.2 Portable (--portable)..." -ForegroundColor Cyan
         $null = Start-OptionalApp -Label 'OBS Studio Portable' -ExePath $ObsExe -Arguments @('--portable') -WorkDir $ObsWorkDir
     }
 
-    # 4-6. Bots & Casterlabs
+    # 4-5. Bots
     if (-not $NoBots) {
-        Write-Host "[4/6] Launching Streamer.bot..." -ForegroundColor Cyan
+        Write-Host "[4/5] Launching Streamer.bot..." -ForegroundColor Cyan
         $null = Start-OptionalApp -Label 'Streamer.bot' -ExePath $SbExe -Arguments @() -WorkDir $SbWorkDir
 
-        Write-Host "[5/6] Launching Speaker.bot..." -ForegroundColor Cyan
+        Write-Host "[5/5] Launching Speaker.bot..." -ForegroundColor Cyan
         $null = Start-OptionalApp -Label 'Speaker.bot' -ExePath $SpeakerExe -Arguments @() -WorkDir $SpeakerWork
-
-        Write-Host "[6/6] Launching Casterlabs Caffeinated..." -ForegroundColor Cyan
-        $null = Start-OptionalApp -Label 'Casterlabs Caffeinated' -ExePath $CasterExe -Arguments @() -WorkDir $CasterWork -RunningProcessNames @('Casterlabs-Caffeinated')
     }
 
     if ($hubAlreadyRunning) {

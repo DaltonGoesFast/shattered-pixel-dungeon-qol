@@ -4,5 +4,6 @@ aiosqlite>=0.20.0
 websockets>=13.0
 httpx>=0.27.0
 pydantic>=2.9.0
+TikTokLive>=6.0.0
 pytest>=8.3.0
 pytest-asyncio>=0.24.0

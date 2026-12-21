@@ -7,9 +7,9 @@ import logging
 
 import pytest
 
-from hub.app.bridges.casterlabs_ws import CasterlabsWSBridge
 from hub.app.bridges.game_ws import GameWSBridge
 from hub.app.bridges.obs_ws import OBSWSBridge
+from hub.app.bridges.tiktok_live import TikTokLiveBridge
 from hub.app.logging_setup import _HANDLER_TAG, configure_hub_logging
 from hub.app.runtime import HubRuntime
 
@@ -158,18 +158,23 @@ async def test_bridge_disconnect_logs_warning_when_connected_else_debug(
 
     caplog.clear()
 
-    # 4. CasterlabsWSBridge: connected -> drops -> WARNING (secret redacted)
-    cl_bridge = CasterlabsWSBridge(ws_url="wss://example.test?authorization=SECRET_TOKEN_XYZ", reconnect_sec=0.01)
-
-    def _connect_cl_drop(*_args, **_kwargs):
-        cl_bridge._stop_event.set()
-        return _FakeConnectedWS()
-
-    monkeypatch.setattr("hub.app.bridges.casterlabs_ws.websockets.connect", _connect_cl_drop)
-    with caplog.at_level(logging.DEBUG, logger="hub.casterlabs_ws"):
-        await cl_bridge._run_loop()
+    # 4. TikTokLiveBridge: eulerstream_api_key redacted, duplicate errors suppressed, clean disconnect logged
+    tt_bridge = TikTokLiveBridge(
+        username="test_channel",
+        eulerstream_api_key="SECRET_EULER_XYZ",
+        poll_interval_sec=1.0,
+    )
+    with caplog.at_level(logging.DEBUG, logger="hub.tiktok_live"):
+        tt_bridge._set_error("Connection failed with key SECRET_EULER_XYZ")
+        tt_bridge._set_error("Connection failed with key SECRET_EULER_XYZ")
+        tt_bridge.connected = True
+        await tt_bridge._handle_disconnect_event(None)
+    warn_records = [r for r in caplog.records if r.levelno == logging.WARNING and "TikTokLive:" in r.message]
+    assert len(warn_records) == 1
+    assert "[REDACTED]" in warn_records[0].message
+    assert all("SECRET_EULER_XYZ" not in r.message for r in caplog.records)
+    assert "SECRET_EULER_XYZ" not in tt_bridge.get_status()["last_error"]
     assert any(
-        r.levelno == logging.WARNING and "Casterlabs KOI WS disconnected" in r.message
+        r.levelno == logging.INFO and "Disconnected from TikTok LIVE" in r.message
         for r in caplog.records
     )
-    assert all("SECRET_TOKEN_XYZ" not in r.message for r in caplog.records)

@@ -39,6 +39,13 @@ import {
   isObsCompanionDirty,
 } from "./js/obs_companion.js";
 import { initDevDebug, renderDevDebug, onInspectorEvent } from "./js/dev_debug.js";
+import {
+  initChatOverlayTab,
+  renderChatOverlayTab,
+  saveChatOverlay,
+  isChatOverlayDirty,
+  onChatTabActivated,
+} from "./js/chat_overlay_tab.js";
 
 let _state = null;
 const _dirtyMap = {};
@@ -53,6 +60,7 @@ function syncDirtyState() {
   _dirtyMap.economy = typeof isEconomyDirty === "function" ? Boolean(isEconomyDirty()) : Boolean(_dirtyMap.economy);
   _dirtyMap.tuning = typeof isTuningDirty === "function" ? Boolean(isTuningDirty()) : Boolean(_dirtyMap.tuning);
   _dirtyMap.bestiary = typeof isBestiaryDirty === "function" ? Boolean(isBestiaryDirty()) : Boolean(_dirtyMap.bestiary);
+  _dirtyMap.chat_overlay = typeof isChatOverlayDirty === "function" ? Boolean(isChatOverlayDirty()) : Boolean(_dirtyMap.chat_overlay);
   if (typeof isObsCompanionDirty === "function") {
     const obsDirty = Boolean(isObsCompanionDirty());
     if (!obsDirty) {
@@ -167,6 +175,7 @@ async function refreshAll(opts = {}) {
       safeRender(renderBestiary, st, force);
       safeRender(renderSession, st, force);
       safeRender(renderObsCompanion, st, force);
+      safeRender(renderChatOverlayTab, st, force);
       safeRender(renderDevDebug, st, force);
       syncDirtyState();
 
@@ -207,6 +216,9 @@ async function saveAllDirty() {
     (typeof isObsCompanionDirty === "function" && isObsCompanionDirty())
   ) {
     tasks.push({ key: "obs", label: "OBS / Companion", fn: saveObsCompanion });
+  }
+  if (_dirtyMap.chat_overlay || (typeof isChatOverlayDirty === "function" && isChatOverlayDirty())) {
+    tasks.push({ key: "chat_overlay", label: "Chat Overlay", fn: saveChatOverlay });
   }
 
   if (!tasks.length) {
@@ -299,6 +311,8 @@ function activateTab(tabId) {
   } else if (tabId === "session") {
     loadHeroNameFull();
     loadCustomPoll();
+  } else if (tabId === "chat") {
+    onChatTabActivated();
   }
 }
 
@@ -343,6 +357,7 @@ function boot() {
   try { initTuning(ctx); } catch (e) { console.error("initTuning failed:", e); }
   try { initBestiary(ctx); } catch (e) { console.error("initBestiary failed:", e); }
   try { initObsCompanion(ctx); } catch (e) { console.error("initObsCompanion failed:", e); }
+  try { initChatOverlayTab(ctx); } catch (e) { console.error("initChatOverlayTab failed:", e); }
   try { initDevDebug(ctx); } catch (e) { console.error("initDevDebug failed:", e); }
 
   // Restore last active tab

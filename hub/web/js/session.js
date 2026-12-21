@@ -144,12 +144,23 @@ export function initSession(ctx) {
           <button type="button" id="earnSetGoalBtn" class="btn btn-xs btn-secondary">Set Goal</button>
         </div>
         <div class="toolbar">
+          <label class="inline-label">Goal Progress ($)
+            <input type="number" id="earnSetProgressDollars" min="0" step="0.01" placeholder="0.00" class="input-sm" />
+          </label>
+          <button type="button" id="earnSetProgressBtn" class="btn btn-xs btn-primary">Set Total</button>
+        </div>
+        <p class="muted" style="margin:-4px 0 8px;font-size:12px;">
+          Sets total progress (e.g. to include ad revenue) without adding a donor.
+        </p>
+        <div class="toolbar">
           <input type="text" id="earnManualDonor" placeholder="Donor name" style="flex:1 1 130px;" />
           <input type="number" id="earnManualCents" placeholder="Cents (e.g. 500)" class="input-sm" />
-          <button type="button" id="earnAddManualBtn" class="btn btn-xs btn-primary">Add Manual</button>
+          <button type="button" id="earnAddManualBtn" class="btn btn-xs btn-secondary">Add Manual</button>
         </div>
         <h3>Top Donors</h3>
         <div id="earnTopDonors" class="list-box"><span class="muted">No donors yet this month.</span></div>
+        <h3 style="margin-top:10px;">Donations &amp; Adjustments</h3>
+        <div id="earnEventsList" class="list-box" style="max-height:220px;overflow-y:auto;"><span class="muted">No entries yet this month.</span></div>
       </div>
 
       <!-- Hero Name Poll -->
@@ -330,6 +341,54 @@ function bindSessionEvents(root) {
     } catch (e) {
       toast("Set goal failed: " + e.message, "err");
     }
+  });
+
+  $("earnSetProgressBtn")?.addEventListener("click", async () => {
+    const raw = ($("earnSetProgressDollars")?.value || "").trim();
+    const dollars = Number.parseFloat(raw);
+    if (!Number.isFinite(dollars) || dollars < 0) {
+      return toast("Enter a valid non-negative dollar amount (e.g. 125.50)", "err");
+    }
+    const total_cents = Math.round(dollars * 100);
+    try {
+      await api("/api/admin/earnings/progress", {
+        method: "PUT",
+        body: JSON.stringify({ total_cents }),
+      });
+      toast(`Updated monthly progress to $${(total_cents / 100).toFixed(2)}`, "ok");
+      await _ctx.refreshAll();
+    } catch (e) {
+      toast("Set progress failed: " + e.message, "err");
+    }
+  });
+
+  $("earnEventsList")?.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-delete-earning-id]");
+    if (!btn) return;
+    const id = parseInt(btn.dataset.deleteEarningId || "0", 10);
+    if (!id) return;
+    const label = btn.dataset.deleteEarningLabel || `entry #${id}`;
+    _ctx.openModal({
+      title: "Delete Earnings Entry",
+      bodyHtml: `<p class="text-danger">Remove <strong>${escapeHtml(label)}</strong> from monthly earnings?</p><p class="muted">This updates the goal progress bar and Top Donors immediately.</p>`,
+      actions: [
+        { label: "Cancel", cls: "btn-secondary", onClick: () => _ctx.closeModal() },
+        {
+          label: "Delete Entry",
+          cls: "btn-danger",
+          onClick: async () => {
+            _ctx.closeModal();
+            try {
+              await api(`/api/admin/earnings/events/${id}`, { method: "DELETE" });
+              toast(`Deleted ${label}`, "ok");
+              await _ctx.refreshAll();
+            } catch (e) {
+              toast("Delete failed: " + e.message, "err");
+            }
+          },
+        },
+      ],
+    });
   });
 
   $("earnAddManualBtn")?.addEventListener("click", async () => {
@@ -882,6 +941,10 @@ export function renderSession(state) {
   if (goalInp && document.activeElement !== goalInp) {
     goalInp.value = String(goal);
   }
+  const progInp = $("earnSetProgressDollars");
+  if (progInp && document.activeElement !== progInp) {
+    progInp.value = (total / 100).toFixed(2);
+  }
   const donors = Array.isArray(e.donors) ? e.donors : [];
   const donorBox = $("earnTopDonors");
   if (donorBox) {
@@ -897,6 +960,40 @@ export function renderSession(state) {
           )
           .join("")
       : `<span class="muted">No donors yet this month.</span>`;
+  }
+  const earnEvents = Array.isArray(state.earnings_events) ? state.earnings_events : [];
+  const eventsBox = $("earnEventsList");
+  if (eventsBox) {
+    eventsBox.innerHTML = earnEvents.length
+      ? earnEvents
+          .map((ev) => {
+            const isAdj = String(ev.kind || "").toLowerCase() === "manual_adjustment";
+            const who = isAdj
+              ? "Ad revenue / adjustment"
+              : (ev.donor_name || "").trim() || "Anonymous";
+            const plat = ev.platform || "manual";
+            const kind = isAdj ? "adjustment" : ev.kind || "manual";
+            const amt = `$${((Number(ev.amount_cents || 0)) / 100).toFixed(2)}`;
+            const when = ev.created_ts
+              ? new Date(Number(ev.created_ts) * 1000).toLocaleDateString(undefined, {
+                  month: "short",
+                  day: "numeric",
+                })
+              : "";
+            const delLabel = `${who} (${amt})`;
+            return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0;border-bottom:1px solid var(--border, rgba(255,255,255,0.06));">
+              <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                <strong>${escapeHtml(who)}</strong>
+                <span class="muted">(${escapeHtml(plat)} · ${escapeHtml(kind)}${when ? " · " + escapeHtml(when) : ""})</span>
+              </span>
+              <span style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0;">
+                <span class="mono">${amt}</span>
+                <button type="button" class="btn btn-xs btn-danger" data-delete-earning-id="${escapeAttr(String(ev.id))}" data-delete-earning-label="${escapeAttr(delLabel)}" title="Delete entry">×</button>
+              </span>
+            </div>`;
+          })
+          .join("")
+      : `<span class="muted">No entries yet this month.</span>`;
   }
 
   // Hero name summary (if full state wasn't loaded yet, render summary)

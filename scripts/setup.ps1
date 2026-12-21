@@ -10,7 +10,7 @@
     - Downloads and extracts OBS Studio 32.2.2 and auto-downloadable OBS plugins from
       stack/manifest.json (prints instructions for manual_check items).
     - Hydrates stack/obs/ templates into runtime/obs-portable/config/obs-studio/ replacing
-      {{ROOT}} (forward slashes), {{CASTERLABS_AUTH}}, and {{OBS_WS_PASSWORD}}, and writes
+      {{ROOT}} (forward slashes) and {{OBS_WS_PASSWORD}}, and writes
       runtime/obs-portable/portable_mode.txt.
     - Creates hub/.venv and installs hub/requirements.txt (unless -SkipPython or -HydrateOnly).
 
@@ -54,7 +54,6 @@ $ObsPortableDir = Join-Path $RuntimeDir 'obs-portable'
 $ObsConfigRoot  = Join-Path $ObsPortableDir 'config\obs-studio'
 $SbDir          = Join-Path $RuntimeDir 'streamerbot'
 $SpeakerDir     = Join-Path $RuntimeDir 'speakerbot'
-$CasterDir      = Join-Path $RuntimeDir 'casterlabs'
 
 $SecretsPath    = Join-Path $DataDir 'secrets.env'
 $ConfigPath     = Join-Path $DataDir 'config.json'
@@ -128,25 +127,6 @@ function Parse-SecretsEnv {
         }
     }
     return $map
-}
-
-function Extract-QueryParam {
-    param(
-        [string]$Url,
-        [string]$ParamName
-    )
-    if ([string]::IsNullOrWhiteSpace($Url)) { return '' }
-    $qIdx = $Url.IndexOf('?')
-    if ($qIdx -lt 0 -or $qIdx -ge ($Url.Length - 1)) { return '' }
-    $query = $Url.Substring($qIdx + 1)
-    $parts = $query.Split('&')
-    foreach ($p in $parts) {
-        $kv = $p.Split('=', 2)
-        if ($kv.Length -eq 2 -and $kv[0].Equals($ParamName, [System.StringComparison]::OrdinalIgnoreCase)) {
-            return [System.Uri]::UnescapeDataString($kv[1]).Trim()
-        }
-    }
-    return ''
 }
 
 function Expand-ZipSafe {
@@ -233,7 +213,6 @@ function Hydrate-TemplateFile {
         [string]$SourceFile,
         [string]$DestFile,
         [string]$RootForwardPath,
-        [string]$CasterlabsAuth,
         [string]$ObsWsPassword,
         [ref]$MissingSecretWarnings
     )
@@ -245,14 +224,6 @@ function Hydrate-TemplateFile {
     if ($textExts -contains $ext) {
         $content = [System.IO.File]::ReadAllText($SourceFile, [System.Text.Encoding]::UTF8)
         $content = $content.Replace('{{ROOT}}', $RootForwardPath)
-
-        if ($content.Contains('{{CASTERLABS_AUTH}}')) {
-            if (-not [string]::IsNullOrWhiteSpace($CasterlabsAuth)) {
-                $content = $content.Replace('{{CASTERLABS_AUTH}}', $CasterlabsAuth)
-            } else {
-                $MissingSecretWarnings.Value += "CASTERLABS_AUTH (referenced in $(Split-Path -Leaf $SourceFile))"
-            }
-        }
 
         if ($content.Contains('{{OBS_WS_PASSWORD}}')) {
             if (-not [string]::IsNullOrWhiteSpace($ObsWsPassword)) {
@@ -292,8 +263,7 @@ foreach ($dir in @(
     (Join-Path $ObsConfigRoot 'basic\scenes'),
     (Join-Path $ObsConfigRoot 'basic\profiles\SPD'),
     $SbDir,
-    $SpeakerDir,
-    $CasterDir
+    $SpeakerDir
 )) {
     Ensure-Directory -Path $dir
     Write-Info ("Ensured: {0}" -f $dir.Substring($RepoRoot.Length).TrimStart('\'))
@@ -311,18 +281,14 @@ if (-not (Test-Path -LiteralPath $SecretsPath)) {
 # ==============================================================================
 # Fill in your values below, then re-run:
 #   .\scripts\setup.ps1 -HydrateOnly
-# to hydrate OBS templates with {{CASTERLABS_AUTH}} and {{OBS_WS_PASSWORD}}.
+# to hydrate OBS templates with {{OBS_WS_PASSWORD}} and {{ROOT}}.
 
 # --- OBS WebSocket v5 (127.0.0.1:4455) ---
 OBS_WS_PASSWORD=
 
-# --- Casterlabs Caffeinated KOI WebSocket (TikTok chat, gifts, follows, viewers) ---
-# Paste either the full Caffeinated widget URL OR the individual fields below.
-CASTERLABS_WIDGET_URL=
-CASTERLABS_PLUGIN_ID=
-CASTERLABS_WIDGET_ID=
-CASTERLABS_AUTH=
-CASTERLABS_PORT=8092
+# --- Native TikTokLive Bridge (TikTok chat, gifts, follows, viewers) ---
+TIKTOK_USERNAME=
+EULERSTREAM_API_KEY=
 
 # --- Twitch Helix API (Viewer Counts) ---
 TWITCH_CLIENT_ID=
@@ -348,7 +314,6 @@ if ((-not (Test-Path -LiteralPath $ConfigPath)) -or $ForceConfig) {
         port                     = 5000
         game_ws_url              = 'ws://127.0.0.1:5001'
         obs_ws_url               = 'ws://127.0.0.1:4455'
-        casterlabs_port          = 8092
         tiktok_cents_per_coin    = 0.5
         game_command_timeout_sec = 5.0
         viewer_poll_interval_sec = 30.0
@@ -406,11 +371,6 @@ if (-not (Test-Path -LiteralPath $portableModeFile)) {
 }
 
 $secrets = Parse-SecretsEnv -Path $SecretsPath
-$casterAuth = ''
-if ($secrets.ContainsKey('CASTERLABS_AUTH')) { $casterAuth = $secrets['CASTERLABS_AUTH'] }
-if ([string]::IsNullOrWhiteSpace($casterAuth) -and $secrets.ContainsKey('CASTERLABS_WIDGET_URL')) {
-    $casterAuth = Extract-QueryParam -Url $secrets['CASTERLABS_WIDGET_URL'] -ParamName 'authorization'
-}
 $obsWsPass = ''
 if ($secrets.ContainsKey('OBS_WS_PASSWORD')) { $obsWsPass = $secrets['OBS_WS_PASSWORD'] }
 
@@ -423,7 +383,7 @@ if (Test-Path -LiteralPath $ObsTemplateDir) {
     foreach ($sceneFile in $topScenes) {
         $destScene = Join-Path $ObsConfigRoot ("basic\scenes\" + $sceneFile.Name)
         Hydrate-TemplateFile -SourceFile $sceneFile.FullName -DestFile $destScene `
-            -RootForwardPath $RootForward -CasterlabsAuth $casterAuth -ObsWsPassword $obsWsPass `
+            -RootForwardPath $RootForward -ObsWsPassword $obsWsPass `
             -MissingSecretWarnings ([ref]$missingWarnings)
         $hydratedCount++
         Write-Info ("Hydrated scene: {0} -> basic\scenes\{0}" -f $sceneFile.Name)
@@ -444,7 +404,7 @@ if (Test-Path -LiteralPath $ObsTemplateDir) {
             $relSub = $f.FullName.Substring($ObsTemplateDir.Length).TrimStart('\')
             $destPath = Join-Path $ObsConfigRoot $relSub
             Hydrate-TemplateFile -SourceFile $f.FullName -DestFile $destPath `
-                -RootForwardPath $RootForward -CasterlabsAuth $casterAuth -ObsWsPassword $obsWsPass `
+                -RootForwardPath $RootForward -ObsWsPassword $obsWsPass `
                 -MissingSecretWarnings ([ref]$missingWarnings)
             $hydratedCount++
             Write-Info ("Hydrated: {0}" -f $relSub)
@@ -508,5 +468,5 @@ if (-not $SkipPython) {
 Write-Step "Setup complete!"
 Write-Info "Next steps:"
 Write-Info "  1. Fill credentials in runtime\data\secrets.env (if not already done)."
-Write-Info "  2. Complete any [MANUAL] downloads listed above (Streamer.bot, Speaker.bot, Casterlabs, jrDockie, Stream Deck OBS)."
+Write-Info "  2. Complete any [MANUAL] downloads listed above (Streamer.bot, Speaker.bot, jrDockie, Stream Deck OBS)."
 Write-Info "  3. Launch the rig: .\scripts\launch-stream.ps1 (or test with -DryRun)."

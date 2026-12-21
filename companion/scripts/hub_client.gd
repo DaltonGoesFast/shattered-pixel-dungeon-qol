@@ -41,7 +41,7 @@ var connections: Dictionary = {
 	"game_connected": false,
 	"obs_connected": false,
 	"streamerbot_connected": false,
-	"casterlabs_connected": false,
+	"tiktok_connected": false,
 }
 var obs_scene_name: String = ""
 var obs_scene_kind: StringName = CompanionConfig.SCENE_UNKNOWN
@@ -95,8 +95,8 @@ func is_streamerbot_connected() -> bool:
 	return bool(connections.get("streamerbot_connected", false))
 
 
-func is_casterlabs_connected() -> bool:
-	return bool(connections.get("casterlabs_connected", false))
+func is_tiktok_connected() -> bool:
+	return bool(connections.get("tiktok_connected", false))
 
 
 func set_suppress_auto_push(suppress: bool) -> void:
@@ -220,7 +220,7 @@ func _on_disconnected_cleanup() -> void:
 		"game_connected": false,
 		"obs_connected": false,
 		"streamerbot_connected": false,
-		"casterlabs_connected": false,
+		"tiktok_connected": false,
 	}
 	obs_scene_known = false
 	obs_scene_kind = CompanionConfig.SCENE_UNKNOWN
@@ -468,8 +468,8 @@ func _handle_connection_status(payload: Dictionary) -> void:
 	connections["streamerbot_connected"] = bool(
 		payload.get("streamerbot_connected", connections.get("streamerbot_connected", false))
 	)
-	connections["casterlabs_connected"] = bool(
-		payload.get("casterlabs_connected", connections.get("casterlabs_connected", false))
+	connections["tiktok_connected"] = bool(
+		payload.get("tiktok_connected", connections.get("tiktok_connected", false))
 	)
 	connection_status_changed.emit(connections.duplicate(true))
 	var now_obs := is_obs_connected()

@@ -13,6 +13,9 @@ logger = logging.getLogger("hub.economy")
 _SUPPRESS_CHAT_REPLY: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "spd_suppress_chat_reply", default=False
 )
+_CURRENT_REPLY_CMD: contextvars.ContextVar[str] = contextvars.ContextVar(
+    "current_reply_cmd", default=""
+)
 
 from hub.app.db import DEFAULT_COUNTERS, HubDatabase
 from hub.app.services.bestiary import BestiaryService
@@ -147,6 +150,7 @@ class EconomyService:
         send_game_command: Optional[Callable[[str, dict[str, Any]], Awaitable[dict[str, Any]]]] = None,
         on_companion_event: Optional[Callable[[str, dict[str, Any]], Awaitable[None]]] = None,
         on_chat_reply: Optional[Callable[[str, str, Optional[str]], Awaitable[None]]] = None,
+        on_bot_reply: Optional[Callable[[str, str, str], Awaitable[None]]] = None,
         on_tts_speak: Optional[Callable[[str, Optional[str], str], Awaitable[None]]] = None,
         on_link_command: Optional[Callable[..., Awaitable[dict[str, Any]]]] = None,
     ):
@@ -160,6 +164,7 @@ class EconomyService:
         self._send_game_command = send_game_command
         self._on_companion_event = on_companion_event
         self._on_chat_reply = on_chat_reply
+        self._on_bot_reply = on_bot_reply
         self._on_tts_speak = on_tts_speak
         self._on_link_command = on_link_command
         self._kesha_last_global: int = 0
@@ -174,10 +179,12 @@ class EconomyService:
             await self._on_companion_event(msg_type, payload)
 
     async def _reply(self, platform: str, text: Optional[str], reply_to_id: Optional[str] = None) -> None:
-        """Send chat reply to Streamer.bot — STRICTLY suppressed for platform == 'tiktok' (KOI is read-only)."""
+        """Send chat reply to Streamer.bot — STRICTLY suppressed for platform == 'tiktok' (read-only)."""
         if not text or _SUPPRESS_CHAT_REPLY.get():
             return
         plat = (platform or "").strip().lower()
+        if self._on_bot_reply is not None:
+            await self._on_bot_reply(plat, text, _CURRENT_REPLY_CMD.get())
         if plat == "tiktok":
             return
         if self._on_chat_reply is not None:
@@ -279,13 +286,16 @@ class EconomyService:
             raise ValueError(f"Unsupported session flag: {flag!r}")
         ukey = (username or "").strip().lower().lstrip("@")
         session = await self._load_session()
-        bucket = session.setdefault(flag, {})
+        buckets = [session.setdefault(flag, {})]
+        if flag == "first_words":
+            buckets.append(session.setdefault("first_words_welcomed", {}))
         removed = False
-        if isinstance(bucket, dict):
-            for k in list(bucket.keys()):
-                if str(k).strip().lower().lstrip("@") == ukey:
-                    bucket.pop(k, None)
-                    removed = True
+        for bucket in buckets:
+            if isinstance(bucket, dict):
+                for k in list(bucket.keys()):
+                    if str(k).strip().lower().lstrip("@") == ukey:
+                        bucket.pop(k, None)
+                        removed = True
         if removed:
             await self._save_session(session)
         return removed, await self.get_session_state()
@@ -491,7 +501,7 @@ class EconomyService:
     # ------------------------------------------------------------------
 
     async def handle_chat_message(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """Process an inbound chat_message from Streamer.bot (Twitch/YouTube) or Casterlabs (TikTok)."""
+        """Process an inbound chat_message from Streamer.bot (Twitch/YouTube) or TikTokLiveBridge (TikTok)."""
         platform = str(payload.get("platform") or "twitch").strip().lower()
         username = str(payload.get("display_name") or payload.get("username") or "").strip()
         raw_message = str(payload.get("message") or "").strip()
@@ -512,28 +522,39 @@ class EconomyService:
         if is_sub:
             session.setdefault("members", {})[ukey] = True
 
-        # First words check (one-time per stream bonus + welcome_toast)
+        # First words check (bonus and welcome toast/SFX tracked independently
+        # because YouTubeMessage often arrives ~25ms before YouTubeFirstWords).
         first_words_map = session.setdefault("first_words", {})
-        if not first_words_map.get(ukey):
+        welcomed_map = session.setdefault("first_words_welcomed", {})
+        award_first_words = not first_words_map.get(ukey)
+        emit_welcome = is_first_words and not welcomed_map.get(ukey)
+        session_dirty = False
+        if award_first_words:
             first_words_map[ukey] = True
+            session_dirty = True
+        if emit_welcome:
+            welcomed_map[ukey] = True
+            session_dirty = True
+        if session_dirty:
             await self._save_session(session)
+        if award_first_words:
             fw_base = int(cfg.get("first_words_bonus", 50) or 0)
             if fw_base > 0:
                 mult = await self.get_chat_earn_multiplier(username, is_sub, False)
                 await self._award_chat_points(platform, username, fw_base * mult, cfg, update_activity=False)
-            if is_first_words:
-                await self._emit_companion(
-                    "welcome_toast",
-                    {
-                        "kind": "first_words",
-                        "platform": platform,
-                        "username": username,
-                        "ttl_sec": 7.0,
-                    },
-                )
-                await self._emit_companion(
-                    "play_sfx", {"sound_id": "welcome", "volume_scale": 1.0, "force": False}
-                )
+        if emit_welcome:
+            await self._emit_companion(
+                "welcome_toast",
+                {
+                    "kind": "first_words",
+                    "platform": platform,
+                    "username": username,
+                    "ttl_sec": 7.0,
+                },
+            )
+            await self._emit_companion(
+                "play_sfx", {"sound_id": "welcome", "volume_scale": 1.0, "force": False}
+            )
 
         cmd, args = parse_chat_command(raw_message)
         if cmd is None:
@@ -556,6 +577,7 @@ class EconomyService:
 
         # Route commands
         token = _SUPPRESS_CHAT_REPLY.set(bool(payload.get("suppress_reply", False)))
+        cmd_token = _CURRENT_REPLY_CMD.set(cmd)
         try:
             result = await self._dispatch_command(
                 cmd=cmd,
@@ -569,6 +591,7 @@ class EconomyService:
                 cfg=cfg,
             )
         finally:
+            _CURRENT_REPLY_CMD.reset(cmd_token)
             _SUPPRESS_CHAT_REPLY.reset(token)
         skipped = result.get("skipped")
         audit_payload: dict[str, Any] = {"cmd": cmd, "args": args, "ok": result.get("ok", True)}

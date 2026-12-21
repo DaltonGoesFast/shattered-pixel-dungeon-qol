@@ -1162,6 +1162,31 @@ class HubDatabase:
             out.append(d)
         return out
 
+    async def delete_earnings_event(self, row_id: int) -> Optional[dict[str, Any]]:
+        cur = await self.conn.execute(
+            "SELECT * FROM earnings_events WHERE id = ?",
+            (int(row_id),),
+        )
+        row = await cur.fetchone()
+        if row is None:
+            return None
+        d = dict(row)
+        try:
+            d["meta"] = json.loads(d.pop("meta_json", "{}"))
+        except json.JSONDecodeError:
+            d["meta"] = {}
+        await self.conn.execute("DELETE FROM earnings_events WHERE id = ?", (int(row_id),))
+        await self.conn.commit()
+        return d
+
+    async def delete_earnings_by_kind(self, month_key: str, kind: str) -> int:
+        cur = await self.conn.execute(
+            "DELETE FROM earnings_events WHERE month_key = ? AND kind = ?",
+            (month_key, kind.strip().lower()),
+        )
+        await self.conn.commit()
+        return cur.rowcount
+
     async def delete_earnings_month(self, month_key: str) -> int:
         cur = await self.conn.execute("DELETE FROM earnings_events WHERE month_key = ?", (month_key,))
         await self.conn.commit()

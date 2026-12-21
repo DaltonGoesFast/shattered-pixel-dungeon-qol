@@ -7,6 +7,12 @@
       "reason": "Unused in SPD Stream Ecosystem 2.0; OBS scene and UI automation are handled directly by Hub obs_ws.py over OBS WebSocket v5."
     }
   ],
+  "dropped_apps": [
+    {
+      "id": "casterlabs",
+      "reason": "Replaced by native Hub TikTokLiveBridge (hub/app/bridges/tiktok_live.py) and built-in Hub Chat Overlay (http://127.0.0.1:5000/chat-overlay?slot=main|vertical)."
+    }
+  ],
   "obs": {
     "id": "obs-studio",
     "name": "OBS Studio",
@@ -102,18 +108,6 @@
       "executable": "Speaker.bot.exe",
       "manual_check": true,
       "notes": "Manual download required: speaker.bot / streamer.bot downloads are gated against headless HTTP requests (HTTP 403). Download the Windows portable ZIP from https://speaker.bot/get-started/installation (or https://streamer.bot/downloads) and extract into runtime/speakerbot/."
-    },
-    {
-      "id": "casterlabs",
-      "name": "Casterlabs Caffeinated",
-      "version": "1.2-ecba4b1-stable",
-      "download_url": "https://casterlabs.co/",
-      "homepage": "https://github.com/Casterlabs/caffeinated/releases/tag/1.2-ecba4b1-stable",
-      "archive_type": "installer-or-portable",
-      "target_dir": "runtime/casterlabs",
-      "executable": "Casterlabs-Caffeinated.exe",
-      "manual_check": true,
-      "notes": "Manual download required: Casterlabs/caffeinated GitHub releases contain source archives only; Windows builds are distributed from https://casterlabs.co/. Place or extract the Windows build in runtime/casterlabs/ and configure CASTERLABS_WIDGET_URL in runtime/data/secrets.env."
     }
   ]
 }

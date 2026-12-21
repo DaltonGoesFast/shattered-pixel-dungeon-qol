@@ -4232,11 +4232,11 @@ func _refresh_hub_status() -> void:
 		_hub_status.text = "HubClient unavailable"
 		return
 	var conn_str := "connected (%s)" % HubClient.connected_url if HubClient.is_connected_to_hub else "disconnected"
-	var bridges := "Game:%s · OBS:%s · SB:%s · KOI:%s" % [
+	var bridges := "Game:%s · OBS:%s · SB:%s · TT:%s" % [
 		"OK" if HubClient.is_game_connected() else "off",
 		"OK" if HubClient.is_obs_connected() else "off",
 		"OK" if HubClient.is_streamerbot_connected() else "off",
-		"OK" if HubClient.is_casterlabs_connected() else "off",
+		"OK" if HubClient.is_tiktok_connected() else "off",
 	]
 	_hub_status.text = (
 		"Status: %s\nBridges: %s\nActive profile: %s · Settings revision: %d"

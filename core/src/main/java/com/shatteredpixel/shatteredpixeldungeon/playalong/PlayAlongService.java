@@ -73,6 +73,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -171,7 +172,7 @@ public final class PlayAlongService {
 	private static volatile String localUserId = UUID.randomUUID().toString();
 	private static volatile long runStartMs = 0L;
 
-	private static final ConcurrentHashMap<String, GhostState> remoteGhosts = new ConcurrentHashMap<>();
+	private static final ConcurrentMap<String, GhostState> remoteGhosts = new ConcurrentHashMap<>();
 	private static volatile GhostState hostGhost = null;
 	private static final CopyOnWriteArrayList<TombstoneState> tombstones = new CopyOnWriteArrayList<>();
 	private static final Map<Integer, Integer> depthCounts = new ConcurrentHashMap<>();
@@ -196,7 +197,7 @@ public final class PlayAlongService {
 	private static volatile int lastKillExpDepth = -1;
 
 	private static volatile StreamEconomyState cachedEconomy = null;
-	private static final ConcurrentHashMap<String, PlayAlongClient.WireMessageCallback> pendingStreamRequests = new ConcurrentHashMap<>();
+	private static final ConcurrentMap<String, PlayAlongClient.WireMessageCallback> pendingStreamRequests = new ConcurrentHashMap<>();
 	private static final CopyOnWriteArrayList<ChatCommandPayload> pendingChatCommands = new CopyOnWriteArrayList<>();
 	private static volatile boolean sessionMigrationPromptOpen = false;
 	private static volatile boolean sessionMigrationHandled = false;
@@ -3391,7 +3392,8 @@ public final class PlayAlongService {
 			depthCounts.clear();
 			for (GhostState g : ghosts) {
 				if (g != null) {
-					depthCounts.put(g.depth, depthCounts.getOrDefault(g.depth, 0) + 1);
+					Integer prev = depthCounts.get(g.depth);
+					depthCounts.put(g.depth, (prev == null ? 0 : prev) + 1);
 				}
 			}
 		}

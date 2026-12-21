@@ -48,6 +48,8 @@ Forwards every Twitch & YouTube platform event to Hub as a `v: 2` JSON envelope 
 | Twitch → Chat | **First Words** | `120` | `chat_message` (`is_first_words: true`) |
 | YouTube → Chat | **First Words** | `4016` | `chat_message` (`is_first_words: true`) |
 | YouTube → Super Chat | **Super Chat** | `4006` | `donation_event` (`kind: "superchat"`) |
+| YouTube → Super Sticker | **Super Sticker** | `4007` | `donation_event` (`kind: "supersticker"`) |
+| YouTube → Jewels | **Jewels Gifted** | `4030` | `donation_event` (`kind: "youtube_jewels"`) |
 | Twitch → Cheers | **Cheer** | `102` | `donation_event` (`kind: "cheer"`, `amount_cents = bits`) |
 | Twitch → Subscriptions | **Subscription** | `103` | `donation_event` (`kind: "sub"`) |
 | Twitch → Subscriptions | **Resubscription** | `104` | `donation_event` (`kind: "resub"`) |

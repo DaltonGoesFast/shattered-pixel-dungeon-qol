@@ -5,7 +5,7 @@
 
 > [!IMPORTANT]
 > All live components speak exclusively to the **Stream Hub** (`127.0.0.1:5000` by default) over WebSocket or silent localhost HTTP.  
-> **Forbidden in 2.0:** UDP broadcasts (`:5100`), temp file bridges (`spawn_result.txt`, `spend_disabled.txt`, `*_body.json`), direct Godot → Twitch/YouTube/Casterlabs API calls, and direct Godot → Game/OBS WebSockets.
+> **Forbidden in 2.0:** UDP broadcasts (`:5100`), temp file bridges (`spawn_result.txt`, `spend_disabled.txt`, `*_body.json`), direct Godot → Twitch/YouTube/TikTok API calls, and direct Godot → Game/OBS WebSockets.
 
 ---
 
@@ -91,7 +91,7 @@ Sent **immediately** on WebSocket connect (and on full resync). Hydrates the ent
       "game_connected": true,
       "obs_connected": true,
       "streamerbot_connected": true,
-      "casterlabs_connected": false
+      "tiktok_connected": false
     },
     "obs_scene": "LIVE - MAIN",
     "game_snapshot": {},
@@ -140,7 +140,7 @@ Pushed whenever any upstream Hub bridge connects or disconnects.
     "game_connected": true,
     "obs_connected": true,
     "streamerbot_connected": true,
-    "casterlabs_connected": true
+    "tiktok_connected": true
   }
 }
 ```
@@ -248,7 +248,7 @@ Canonical `sound_id` values:
 - `"level_up"` — Bestiary level-up fanfare
 
 #### `paid_notice`
-Triggers `PaidNoticeOverlay` (YouTube Super Chat, Twitch sub/resub/bits, YouTube membership/gifts, TikTok gifts).
+Triggers `PaidNoticeOverlay` (YouTube Super Chat/Super Sticker/Jewels, Twitch sub/resub/bits, YouTube membership/gifts, TikTok gifts).
 ```json
 {
   "v": 2,
@@ -270,7 +270,9 @@ Triggers `PaidNoticeOverlay` (YouTube Super Chat, Twitch sub/resub/bits, YouTube
   }
 }
 ```
-Allowed `kind` values: `"superchat" | "sub" | "resub" | "membership" | "gifted_subs" | "gifted_membership" | "cheer" | "tiktok_gift"`.
+Allowed `kind` values: `"superchat" | "supersticker" | "sub" | "resub" | "membership" | "gifted_subs" | "gifted_membership" | "cheer" | "tiktok_gift" | "youtube_jewels"`.
+- `"supersticker"` renders using the Super Chat notice style in Companion.
+- `"youtube_jewels"` displays `gift_name` (fallback `"YouTube Gift"`), optional `count`, and USD value from `amount_cents` (`2 Jewels = 1 Ruby = $0.01 USD`, i.e., `amount_cents = round(jewels * 0.5)`).
 
 #### `welcome_toast`
 Triggers `FirstWordsOverlay` / welcome queue.
@@ -401,7 +403,7 @@ Replaces `EarningsService` HTTP polling and local `earnings_ledger.json` replay 
 ```
 
 #### `viewer_counts`
-Replaces `ViewerCountsService` (all Twitch/YouTube/Casterlabs polling moves to Hub).
+Replaces `ViewerCountsService` (all Twitch/YouTube/TikTok polling moves to Hub).
 ```json
 {
   "v": 2,
@@ -560,6 +562,18 @@ Manual edits triggered from Godot **F2 → Earnings**. Hub updates SQLite and br
 {
   "v": 2,
   "type": "earnings_action",
+  "ts": 1765630025,
+  "payload": {
+    "action": "set_progress",
+    "total_cents": 15000,
+    "note": "Ad revenue / manual adjustment"
+  }
+}
+```
+```json
+{
+  "v": 2,
+  "type": "earnings_action",
   "ts": 1765630026,
   "payload": {
     "action": "reset_month"
@@ -591,7 +605,7 @@ Sent on WebSocket open.
 ```
 
 #### `chat_message`
-Forwarded for every Twitch and YouTube chat message (or command message + passive activity).
+Forwarded for every Twitch and YouTube chat message (or command message + passive activity). Optional visual metadata fields (`user_color`, `emotes`, `badges`) are forwarded when exposed by Streamer.bot and consumed by the Hub Chat Overlay (§9).
 ```json
 {
   "v": 2,
@@ -607,10 +621,18 @@ Forwarded for every Twitch and YouTube chat message (or command message + passiv
     "is_mod": false,
     "is_broadcaster": false,
     "is_subscriber": true,
-    "message_id": "msg-uuid-1"
+    "message_id": "msg-uuid-1",
+    "user_color": "#9146ff",
+    "emotes": [
+      {"name": "Kappa", "url": "https://static-cdn.jtvnw.net/...", "start": 0, "end": 4}
+    ],
+    "badges": [
+      {"name": "subscriber", "url": "https://static-cdn.jtvnw.net/..."}
+    ]
   }
 }
 ```
+*Note:* `user_color` defaults to `""`, and `emotes` / `badges` default to `[]` if absent or unavailable.
 
 #### `donation_event`
 Forwarded once per paid Twitch/YouTube event. Hub updates `earnings_events`, awards `donor_points`, pushes `paid_notice` + `earnings_update` to Godot, and emits `tts_speak` back to Streamer.bot.
@@ -628,14 +650,17 @@ Forwarded once per paid Twitch/YouTube event. Hub updates `earnings_events`, awa
     "tier": "",
     "months": 0,
     "bits": 0,
+    "gift_name": "",
     "message": "Good luck on floor 5!",
     "event_id": "yt-sc-9981"
   }
 }
 ```
-Allowed `kind` values: `"superchat" | "sub" | "resub" | "membership" | "gifted_subs" | "gifted_membership" | "cheer"`.
+Allowed `kind` values: `"superchat" | "supersticker" | "sub" | "resub" | "membership" | "gifted_subs" | "gifted_membership" | "cheer" | "youtube_jewels"`.
 - For Twitch cheers: set `bits` (e.g. `500`) and `amount_cents` (`500`, 1 bit = 1 cent).
 - For Twitch/YouTube gifted subs/memberships: set `count` (number of gifts) and `tier` (`"1" | "2" | "3"`).
+- For YouTube Jewels gifts (`"youtube_jewels"`): set `gift_name`, `count` (combo count, min `1`), and `amount_cents = round(jewels * 0.5)` (2 Jewels = 1 Ruby = `$0.01 USD`).
+- For YouTube Super Stickers (`"supersticker"`): set `amount_cents` and optional `message` (same fields as `"superchat"`).
 - `event_id` is used by Hub for idempotency (ignoring exact duplicate retries within 60s).
 
 #### `community_event`
@@ -825,55 +850,39 @@ Directs Streamer.bot to close active native platform poll(s) (used automatically
 
 ---
 
-## 3. Hub ← Casterlabs Caffeinated KOI WebSocket (`:8092`)
+## 3. Hub ← Native `TikTokLiveBridge` (`hub/app/bridges/tiktok_live.py`)
 
-Hub's `casterlabs_ws.py` connects outbound to Casterlabs Caffeinated's local realtime widget socket. Credentials live **only** in `runtime/data/secrets.env` (`CASTERLABS_WIDGET_URL` or `CASTERLABS_PLUGIN_ID` / `CASTERLABS_WIDGET_ID` / `CASTERLABS_AUTH` / `CASTERLABS_PORT=8092`).
+Hub's `TikTokLiveBridge` connects directly to TikTok Live using the `TikTokLive` Python library (`>=6.0.0`). Credentials live **only** in `runtime/data/secrets.env`:
 
-### 3.1 Connection URL
+- `TIKTOK_USERNAME` — TikTok handle to monitor (leading `@` stripped automatically).
+- `EULERSTREAM_API_KEY` — Optional EulerStream signing API key assigned to `WebDefaults.tiktok_sign_api_key` before constructing `TikTokLiveClient`.
 
-```text
-ws://127.0.0.1:{port}/api/plugin/{pluginId}/widget/{widgetId}/realtime?authorization={authorization}
-```
-If `CASTERLABS_WIDGET_URL` is provided (standard Caffeinated browser source URL containing `?pluginId=...&widgetId=...&authorization=...&port=8092`), Hub parses those query parameters and builds the WebSocket URL automatically.
+Runtime settings in `runtime/data/config.json`:
 
-### 3.2 Handshake & Keepalive (Casterlabs Wire Format)
+- `tiktok_cents_per_coin` (default `0.5`) — USD cents per TikTok gift coin/diamond.
+- `tiktok_poll_interval_sec` (default `30.0`) — Live-status polling interval while offline with auto-connect enabled.
 
-- On inbound `{"type": "INIT", ...}` → Hub MUST reply `{"type": "READY", "data": {}}`
-- On inbound `{"type": "PING", ...}` → Hub MUST reply `{"type": "PONG", "data": {}}`
+### 3.1 Lifecycle & Manual Controls
 
-### 3.3 Inbound Packets Consumed by Hub
+- While offline and `auto_connect` is `true`, Hub polls TikTok live status every `tiktok_poll_interval_sec` (`status: "waiting"`). When the room goes live, Hub connects automatically (`status: "connected"`) and pauses polling until disconnect/`LiveEndEvent`.
+- Exposed status payload (`get_status()`):
+  `{"connected": bool, "status": "connected" | "waiting" | "connecting" | "disconnected" | "unconfigured", "username": str, "auto_connect": bool, "has_euler_key": bool, "last_error": str}`.
+- Controlled from `/points-config` via `POST /api/admin/tiktok/connect`, `POST /api/admin/tiktok/disconnect`, and `POST /api/admin/tiktok/auto-connect` (§7.2).
 
-#### `KOI_STATICS` (Viewer Counts & Live Status)
-```json
-{
-  "type": "KOI_STATICS",
-  "data": {
-    "viewerCounts": {
-      "TIKTOK": 88
-    },
-    "streamStates": {
-      "TIKTOK": {
-        "is_live": true
-      }
-    }
-  }
-}
-```
-- Hub extracts the TikTok viewer count (supporting nested `viewerCounts.TIKTOK` int or dict with `viewer_count`/`viewers`/`count`/`value`) and checks `streamStates.TIKTOK.is_live`.
-- If `is_live == false`, TikTok viewer count resets to `0`. Hub publishes updated `viewer_counts` to `/ws/companion`.
-
-#### `KOI` (TikTok Live Events Only)
-Casterlabs wraps KOI events as `{"type": "KOI", "data": { ... }}` (or `event_type` directly inside `data`).
+### 3.2 Inbound Events Normalized by Hub
 
 > [!IMPORTANT]
-> **Deduplication Rule:** `casterlabs_ws.py` MUST filter KOI `CHAT`, `DONATION`, and `FOLLOW` events strictly to `platform == "TIKTOK"` (checking `streamer.platform` or `sender.platform`, case-insensitive). Twitch and YouTube events arrive exclusively via `/ws/streamerbot`.
+> **Single-Platform Rule:** `TikTokLiveBridge` ingests **TikTok-only** events (`platform="tiktok"`). Twitch and YouTube events arrive exclusively via `/ws/streamerbot`.
 
-| KOI `event_type` | Key Fields in `data` | Hub Internal Normalization |
-|---|---|---|
-| `RICH_MESSAGE` | `sender.displayname` (fallback `sender.username`), `raw` / `message` / `fragments[].text`, optional `donations[]`, `id` | Modern Casterlabs KOI v2 unified TikTok chat + gift packet (strictly `TIKTOK`-only). Routes chat text into `economy.py` (`platform="tiktok"`, chat replies suppressed) and any attached `donations[]` into `earnings.py` as `tiktok_gift` + `paid_notice` + `tts_speak`. |
-| `CHAT` | `sender.displayname` (fallback `sender.username`), `message` (or `raw` / joined `fragments[].text`), `id`, `sender.roles` | Legacy KOI chat event routed identically to `RICH_MESSAGE` into `economy.py` as `chat_message(platform="tiktok", ...)`. **Read-only:** Hub suppresses `chat_reply` for `platform == "tiktok"` (visual/SFX confirmation plays on Godot Vertical/Main overlay). |
-| `DONATION` | `sender.displayname`, `donations[]` (`name`, `amount`, `currency`, `count`), `message`, `id` | Converted to `amount_cents` (`coins * tiktok_cents_per_coin` or USD amount if already fiat), routed as `donation_event(platform="tiktok", kind="tiktok_gift", ...)`: writes `earnings_events`, grants `donor_points`, pushes `paid_notice` + `earnings_update` to Godot, and sends `tts_speak` to Streamer.bot → Speaker.bot. |
-| `FOLLOW` | `follower.displayname` (fallback `sender.displayname`), `id` | Routed as `community_event(platform="tiktok", kind="tiktok_follow", ...)` → pushes `welcome_toast` to Godot. |
+| `TikTokLive` Event | Hub Internal Normalization |
+|---|---|
+| `CommentEvent` | Normalized to `chat_message(platform="tiktok", username, display_name, user_id, message, is_first_words, is_mod, is_broadcaster, is_subscriber, message_id, user_color, emotes, badges)`. Routes into `economy.py` (**read-only**: `chat_reply` to Streamer.bot is suppressed for TikTok) and `chat_overlay.py` (`/ws/chat`). |
+| `GiftEvent` | Deduplicates streakable gifts (`gift.streakable && event.streaking` ignored until final streak event). Computes `amount_cents = round(diamond_count * repeat_count * tiktok_cents_per_coin)` and routes as `donation_event(platform="tiktok", kind="tiktok_gift", amount_cents, count, gift_name, message, event_id)` → `earnings.py`, `paid_notice`, `tts_speak`, and `chat_overlay.py`. |
+| `FollowEvent` | Routed as `community_event(platform="tiktok", kind="tiktok_follow", username)` → Companion `welcome_toast` and `chat_overlay.py`. |
+| `RoomUserSeqEvent` | Calls `on_tiktok_viewers(count, True)` → updates `viewer_counts.tiktok`. |
+| `LiveEndEvent` | Calls `on_tiktok_viewers(0, False)` → resets TikTok viewer count to `0` and returns bridge to polling when auto-connect is enabled. |
+
+Every inbound event also emits an inspector trace via `on_inspector_event({"direction": "in", "channel": "tiktok", "frame": ...})`.
 
 ---
 
@@ -1002,8 +1011,8 @@ Used by automated tests and the `/points-config` **Simulator** tab to dry-run th
 
 | Field | Required | Allowed Values / Notes |
 |---|---|---|
-| `source` | Yes | `"streamerbot" | "casterlabs" | "game" | "obs" | "streamdeck"` |
-| `event_type` | Yes | Any canonical event type for `source` (e.g. `chat_message`, `donation_event`, `community_event`, `koi_chat`, `koi_gift`, `koi_follow`, `koi_statics`, `hero_died`, `boss_slain`, `obs_scene_changed`) |
+| `source` | Yes | `"streamerbot" | "tiktok" | "game" | "obs" | "streamdeck"` |
+| `event_type` | Yes | Any canonical event type for `source` (e.g. `chat_message`, `donation_event`, `community_event`, `chat`, `gift`, `donation`, `follow`, `viewers`, `live_end`, `hero_died`, `boss_slain`, `obs_scene_changed`) |
 | `payload` | Yes | Matches the exact schema defined in Sections 1–5 for that source & event type |
 | `mock_game_result` | No | When set and Game WS is disconnected, Hub resolves the dispatched command locally with this mock result so full end-to-end Godot + Streamer.bot flows can be verified offline |
 
@@ -1027,11 +1036,12 @@ Powers the `/points-config` web dashboard and live administration workflows. All
 
 ### 7.1 Hydrated State (`GET /api/admin/state`)
 
-Returns the full `state_sync` object (§1.1) plus `economy_config`, `obs_rules`, `companion_clients`, and:
+Returns the full `state_sync` object (§1.1) plus `economy_config`, `obs_rules`, `companion_clients`, `tiktok` (`TikTokLiveBridge.get_status()`), `chat_overlay_urls`, and:
 - `death_cost`: `{"enabled": bool, "deaths": int, "multiplier": float, "display": str}`
 - `session`: `{"stream_started_at": int, "stream_offline_at": int|null, "pending_end": bool, "retry_after_sec": int|null, "debounce_hours": float, "fard_used": string[], "fard_used_count": int, "first_words": string[], "first_words_count": int}`
 - `spawn_cost_preview`: `{"depth": int|null, "base": {mob: int}, "costs": {mob: int}, "champion": {mob: int}}`
 - `bestiary_config`: full `bestiary_config` object
+- `earnings_events`: list of individual `earnings_events` rows for the active month (newest first)
 - `viewer_undo_meta`: `{"available": bool, "ts": int, "label": str, "count": int}`
 
 ### 7.2 Endpoints
@@ -1060,6 +1070,12 @@ Returns the full `state_sync` object (§1.1) plus `economy_config`, `obs_rules`,
 | `POST /api/admin/session/schedule-end` | *(none)* | Schedules debounced stream end (`handle_stream_lifecycle(offline)`); returns `{"ok": true, "session": {...}}`. |
 | `POST /api/admin/session/force-end` | *(none)* | Saves viewer undo snapshot and executes `execute_session_end_autobank()`; returns `{"ok": true, "result": {...}, "session": {...}, "viewer_undo_meta": {...}}`. |
 | `POST /api/admin/session/clear-flag` | `{"flag": "fard_used"\|"first_words", "username": str}` | Clears per-user session flag; returns `{"ok": true, "removed": bool, "session": {...}}`. |
+| `GET /api/admin/earnings` | `?month=YYYY-MM` (optional) | Returns `{"earnings": {...}, "config": {...}, "events": [...]}` (individual ledger rows newest first). |
+| `PUT /api/admin/earnings/config` | `{"goal_cents"?, "auto_rollover"?, "active_month"?, "pricing"?, "tiktok_cents_per_coin"?}` | Updates `earnings_config` and broadcasts `earnings_update`; returns `{"ok": true, "earnings": {...}}`. |
+| `PUT /api/admin/earnings/progress` | `{"total_cents": int, "month"?: str, "note"?: str}` | Sets the month's total goal progress by maintaining a single anonymous `manual_adjustment` row (`400` if below sum of recorded donations) and broadcasts `earnings_update`; returns `{"ok": true, "earnings": {...}, "events": [...]}`. |
+| `POST /api/admin/earnings/manual` | `{"username"?, "platform"?, "amount_cents": int, "note"?}` | Inserts a manual earning entry and broadcasts `earnings_update`; returns `{"ok": true, "earnings": {...}}`. |
+| `DELETE /api/admin/earnings/events/{event_row_id}` | *(none)* | Deletes a single `earnings_events` row by ID (`404` if missing) and broadcasts `earnings_update`; returns `{"ok": true, "deleted": {...}, "earnings": {...}, "events": [...]}`. |
+| `POST /api/admin/earnings/reset` | `{}` or `{"month"?: str}` | Deletes all `earnings_events` rows for the target month and broadcasts `earnings_update`; returns `{"ok": true, "earnings": {...}}`. |
 | `PUT /api/admin/bestiary/config` | Partial or full `bestiary_config` object | Persists to `economy_config["bestiary_config"]` and broadcasts `bestiary_update`; returns `{"ok": true, "config": {...}, "bestiary": {...}}`. |
 | `GET /api/admin/play-along/linked` | *(none)* | Returns `{"ok": true, "clients": [...]}` from live snapshot `play_along_clients` or `counters_state["play_along_linked"]` (defaults to `[]`). |
 | `POST /api/admin/play-along/catchup/validate` | `{"all_regions_bonus_items": str, "regions": {"goo", "tengu", "dm300", "king"}}` | Validates `name[+N][xM]` token syntax (`+0..+5`, `x1..x20`, no empty/malformed tokens); returns `{"ok": bool, "errors": string[], "parsed_count": int}`. |
@@ -1077,6 +1093,14 @@ Returns the full `state_sync` object (§1.1) plus `economy_config`, `obs_rules`,
 | `GET /api/admin/polls` | *(none)* | Returns `custom_poll_state` (`poll_active`, active `poll` with per-platform status/votes, `last_result`). |
 | `POST /api/admin/polls/start` | `{"title": str, "options": string[], "duration_sec"?: 60, "platforms"?: ["twitch", "youtube"], "channel_points_per_vote"?: 0, "announce_winner"?: true, "force"?: false}` | Starts a custom cross-platform Twitch + YouTube poll (`poll_create` over `/ws/streamerbot`) and arms YouTube close + fallback finalize timers. |
 | `POST /api/admin/polls/end` | `{}` or `{"announce_winner"?: bool}` | Immediately ends active custom poll (`poll_end` for open platforms), computes combined winner, and optionally announces winner via `chat_reply`. |
+| `GET /api/admin/chat-overlay` | *(none)* | Returns `{"ok": true, "config": {...}, "crowns": {...}, "yt_emotes": [...], "yt_badges": [...], "tiktok": {...}, "urls": {"main": "http://127.0.0.1:5000/chat-overlay?slot=main", "vertical": "http://127.0.0.1:5000/chat-overlay?slot=vertical"}}`. |
+| `PUT /api/admin/chat-overlay` | `{"config": {...}}` or flat partial config object | Deep-merges into SQLite `economy_config["chat_overlay_config"]` (normalizing `command_whitelist` and `reply_whitelist`), broadcasts `config_sync` to `/ws/chat`, and returns `{"ok": true, "config": {...}}`. |
+| `POST /api/admin/chat-overlay/reset` | `{}` | Resets `chat_overlay_config` to defaults, broadcasts `config_sync`, returns `{"ok": true, "config": {...}}`. |
+| `POST /api/admin/chat-overlay/test` | `{"kind": "chat"\|"crown"\|"command"\|"bot_reply"\|"gift"\|"donation"\|"follow"\|"first_words"\|"yt_emote", "platform"?: str, "command_name"?: str}` | Injects a synthetic overlay message/event on `/ws/chat` for live styling preview. |
+| `POST /api/admin/chat-overlay/clear` | `{}` | Clears the Hub chat overlay history ring buffer and broadcasts `clear_chat`. |
+| `POST /api/admin/tiktok/connect` | `{}` | Triggers `TikTokLiveBridge.connect_now()`. |
+| `POST /api/admin/tiktok/disconnect` | `{}` | Triggers `TikTokLiveBridge.disconnect_now()`. |
+| `POST /api/admin/tiktok/auto-connect` | `{"enabled": bool}` | Enables or disables automatic TikTok Live polling/reconnect (`TikTokLiveBridge.set_auto_connect`). |
 
 ---
 
@@ -1093,3 +1117,40 @@ Called locally by the host's Java game (`PlayAlongServer.java`) to bridge instal
 | `POST /api/playalong/kill-exp-reward` | `{"sessionId": str, "token": str, "username": str, "exp": int, "depth": int}` | Awards donor points (`floor(exp * kill_donor_per_exp)`) when `kill_rewards_enabled` is true. Returns `{"ok": true, "awarded": int, "username": str, "exp": int, "depth": int, "pts": int}`. |
 | `GET /api/playalong/linked-clients` | *(none)* | Lists linked clients (`token_prefix`, `username`, `platform`, `linked_at`). |
 | `DELETE /api/playalong/linked-clients/{target}` | *(none)* | Unlinks client(s) matching `target` (token or username). Returns `{"ok": true, "removed": int}`. |
+
+---
+
+## 9. Hub Chat Overlay (`GET /chat-overlay` & `WS /ws/chat`)
+
+Replaces Casterlabs browser sources with a Hub-served, live-configurable multi-platform chat overlay.
+
+### 9.1 OBS Browser Source URLs
+
+- **Main overlay (`CHAT` source):** `http://127.0.0.1:5000/chat-overlay?slot=main`
+- **Vertical overlay (`Browser` source):** `http://127.0.0.1:5000/chat-overlay?slot=vertical`
+
+### 9.2 `chat_overlay_config` Schema (SQLite `economy_config["chat_overlay_config"]`)
+
+Deep-merged with defaults on read and partial `PUT /api/admin/chat-overlay` updates:
+
+- **`shared`**:
+  - Typography & layout: `font_family` (default `"SPD Pixel"` backed by `/static/assets/fonts/pixel_font.ttf`), `custom_font_family`, `text_color`, `line_height`, `message_gap_px`, `message_bg_color`, `message_radius_px`, `animation` (`"slide"`), `custom_css`.
+  - Readability outlines & shadows: `text_outline_mode` (default `"thin"`), `text_outline_color`, `drop_shadow_mode` (default `"pixel"`), `drop_shadow_color`.
+  - Identity & platform styling: `show_platform_icons`, `platform_icon_color_mode` (`"brand"`), `username_color_mode` (`"user"`), `custom_username_color`, `platform_colors` (`twitch`, `youtube`, `tiktok`), `use_role_colors`, `broadcaster_color`, `mod_color`, `sub_color`, `show_role_badges`.
+  - SPD & YouTube flair: `show_crowns` (Bestiary Sprint ranks 1–3 → `gold`/`silver`/`bronze` + Heat leader → `heat` PNGs from `/static/assets/crowns/`), `show_emotes`, `yt_emote_prefix` (custom YouTube emojis scanned from `/static/assets/yt_emotes/`). YouTube member armor badges are resolved from SQLite `counters_state["youtube_member_months"]` using `/static/assets/yt_badges/` (`member_0m_cloth.png`, `member_1m_leather.png`, `member_2m_chain.png`, `member_6m_scale.png`, `member_12m_plate.png`).
+  - Block-by-default command/reply filtering: `commands_mode` (`"whitelist"`), `command_whitelist` (`string[]`, normalized lowercase with leading `!` stripped; empty = hide all commands), `bot_replies_mode` (`"whitelist"`), `reply_whitelist` (`string[]`, normalized; empty = hide all bot replies).
+  - Event visibility: `show_donations`, `show_follows`, `show_first_words`.
+- **`slots.main` / `slots.vertical`**: Per-slot overrides for `fade_sec` (`0` main, `20` vertical), `font_size_px` (`16` main, `18` vertical), `max_messages` (`30` main, `12` vertical), `align`, `direction` (`"bottom-up"`), `message_bg_opacity`, and `platforms` (`{"twitch": true, "youtube": true, "tiktok": true}`).
+
+### 9.3 WebSocket `/ws/chat` Frames
+
+Unlike `/ws/companion` and `/ws/streamerbot`, `/ws/chat` uses flat JSON frames with a top-level `type`:
+
+| `type` | Payload Fields | Purpose |
+|---|---|---|
+| `init` | `config`, `crowns` (`{username_lower: ["gold"\|"silver"\|"bronze"\|"heat"]}`), `yt_emotes` (`[{name, url}]`), `history` (up to 40 items) | Sent immediately on connect so clients hydrate and apply live slot/whitelist filters even to history items. |
+| `chat_message` | `item`: `{id, ts, platform, username, display_name, message, user_color, is_mod, is_broadcaster, is_subscriber, is_first_words, is_command, command_name, is_bot, reply_cmd, emotes, badges, member_badge_url, crowns}` | Broadcast for every Twitch, YouTube, and TikTok message plus Hub-tagged bot replies (raw bot echoes matching `bot_username` are suppressed). |
+| `chat_event` | `item`: `{id, ts, kind, platform, username, title, subtitle, amount_display, message, crowns}` | Broadcast for donations, gifts, follows, and `first_words` notices. |
+| `config_sync` | `config` | Live config update pushed immediately after `PUT /api/admin/chat-overlay` or `/reset`. |
+| `crowns_update` | `crowns` | Live Bestiary Sprint/Heat crown holder map pushed on Bestiary updates. |
+| `clear_chat` | *(none)* | Clears rendered messages after `POST /api/admin/chat-overlay/clear`. |

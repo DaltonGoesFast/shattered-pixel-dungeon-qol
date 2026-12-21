@@ -11,6 +11,7 @@ const KIND_MEMBERSHIP := "membership"
 const KIND_SUB := "sub"
 const KIND_CHEER := "cheer"
 const KIND_TIKTOK_GIFT := "tiktok_gift"
+const KIND_YOUTUBE_JEWELS := "youtube_jewels"
 const KIND_HIGHLIGHT := "highlight"
 
 var _slot: Control
@@ -242,7 +243,7 @@ func _normalize_kind(data: Dictionary) -> String:
 	if raw.is_empty():
 		raw = str(data.get("ui", "")).strip_edges().to_lower()
 	match raw:
-		"superchat", "super_chat", "yt_superchat", "youtube_superchat":
+		"superchat", "super_chat", "yt_superchat", "youtube_superchat", "supersticker", "super_sticker", "yt_supersticker":
 			return KIND_SUPERCHAT
 		"gifted_membership", "gift_membership", "membership_gift", "gifted", "yt_gift":
 			var plat_g := str(data.get("platform", data.get("eventSource", ""))).strip_edges().to_lower()
@@ -262,6 +263,8 @@ func _normalize_kind(data: Dictionary) -> String:
 			return KIND_CHEER
 		"tiktok_gift", "gift", "tiktok_donation":
 			return KIND_TIKTOK_GIFT
+		"youtube_jewels", "jewels", "yt_jewels", "youtube_gift":
+			return KIND_YOUTUBE_JEWELS
 		"highlight", "highlighted_message", "highlight_my_message", "twitch_highlight":
 			return KIND_HIGHLIGHT
 		"paid_notice", "notice":
@@ -272,7 +275,7 @@ func _normalize_kind(data: Dictionary) -> String:
 
 func _kind_enabled(kind: String) -> bool:
 	match kind:
-		KIND_SUPERCHAT, KIND_CHEER, KIND_TIKTOK_GIFT:
+		KIND_SUPERCHAT, KIND_CHEER, KIND_TIKTOK_GIFT, KIND_YOUTUBE_JEWELS:
 			return CompanionConfig.paid_notice_enable_superchat
 		KIND_GIFTED, KIND_GIFTED_SUBS:
 			return CompanionConfig.paid_notice_enable_gifted_membership
@@ -337,6 +340,16 @@ func _build_item(kind: String, data: Dictionary) -> Dictionary:
 				title = "%s sent %s" % [user, gift_desc]
 			else:
 				title = "%s sent %s (%s)" % [user, gift_desc, amount]
+		KIND_YOUTUBE_JEWELS:
+			var yt_gift_desc := gift_name if not gift_name.is_empty() else "YouTube Gift"
+			if count_int > 1:
+				yt_gift_desc = "%dx %s" % [count_int, yt_gift_desc]
+			if user.is_empty():
+				title = yt_gift_desc
+			elif amount.is_empty():
+				title = "%s sent %s" % [user, yt_gift_desc]
+			else:
+				title = "%s sent %s (%s)" % [user, yt_gift_desc, amount]
 		KIND_GIFTED:
 			if user.is_empty():
 				title = "Gifted membership"
@@ -396,6 +409,8 @@ func _kind_banner(kind: String) -> String:
 			return "CHEER"
 		KIND_TIKTOK_GIFT:
 			return "TIKTOK GIFT"
+		KIND_YOUTUBE_JEWELS:
+			return "YOUTUBE GIFT"
 		KIND_GIFTED:
 			return "GIFTED MEMBERSHIP"
 		KIND_GIFTED_SUBS:

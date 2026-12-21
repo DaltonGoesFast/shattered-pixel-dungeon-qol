@@ -6,7 +6,6 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlparse
 
 REPO_ROOT: Path = Path(__file__).resolve().parents[2]
 HUB_ROOT: Path = REPO_ROOT / "hub"
@@ -17,8 +16,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "port": 5000,
     "game_ws_url": "ws://127.0.0.1:5001",
     "obs_ws_url": "ws://127.0.0.1:4455",
-    "casterlabs_port": 8092,
     "tiktok_cents_per_coin": 0.5,
+    "tiktok_poll_interval_sec": 30.0,
     "game_command_timeout_sec": 5.0,
     "viewer_poll_interval_sec": 30.0,
     "youtube_search_interval_sec": 300.0,
@@ -66,40 +65,6 @@ def parse_env_file(path: Path) -> dict[str, str]:
     return result
 
 
-def build_casterlabs_ws_url(secrets: dict[str, str], default_port: int = 8092) -> str:
-    """Build outbound Casterlabs Caffeinated KOI WebSocket URL from secrets.env keys."""
-    widget_url = secrets.get("CASTERLABS_WIDGET_URL", "").strip()
-    plugin_id = secrets.get("CASTERLABS_PLUGIN_ID", "").strip()
-    widget_id = secrets.get("CASTERLABS_WIDGET_ID", "").strip()
-    auth = secrets.get("CASTERLABS_AUTH", "").strip()
-    port_raw = secrets.get("CASTERLABS_PORT", "").strip()
-    port = default_port
-
-    if widget_url:
-        parsed = urlparse(widget_url)
-        if parsed.scheme in ("ws", "wss") and "/realtime" in parsed.path:
-            return widget_url
-        qs = parse_qs(parsed.query)
-        plugin_id = (qs.get("pluginId") or qs.get("plugin_id") or [plugin_id])[0].strip()
-        widget_id = (qs.get("widgetId") or qs.get("widget_id") or [widget_id])[0].strip()
-        auth = (qs.get("authorization") or qs.get("auth") or [auth])[0].strip()
-        q_port = (qs.get("port") or [port_raw])[0].strip()
-        if q_port.isdigit():
-            port = int(q_port)
-        elif parsed.port:
-            port = parsed.port
-
-    if port_raw.isdigit():
-        port = int(port_raw)
-
-    if plugin_id and widget_id and auth:
-        return (
-            f"ws://127.0.0.1:{port}/api/plugin/{plugin_id}"
-            f"/widget/{widget_id}/realtime?authorization={auth}"
-        )
-    return ""
-
-
 @dataclass
 class HubSettings:
     """Resolved runtime configuration and secrets for the Stream Hub."""
@@ -112,8 +77,8 @@ class HubSettings:
     port: int = 5000
     game_ws_url: str = "ws://127.0.0.1:5001"
     obs_ws_url: str = "ws://127.0.0.1:4455"
-    casterlabs_port: int = 8092
     tiktok_cents_per_coin: float = 0.5
+    tiktok_poll_interval_sec: float = 30.0
     game_command_timeout_sec: float = 5.0
     viewer_poll_interval_sec: float = 30.0
     youtube_search_interval_sec: float = 300.0
@@ -127,8 +92,12 @@ class HubSettings:
         return self.secrets.get("OBS_WS_PASSWORD", "").strip()
 
     @property
-    def casterlabs_ws_url(self) -> str:
-        return build_casterlabs_ws_url(self.secrets, self.casterlabs_port)
+    def tiktok_username(self) -> str:
+        return self.secrets.get("TIKTOK_USERNAME", "").strip().lstrip("@").strip()
+
+    @property
+    def eulerstream_api_key(self) -> str:
+        return self.secrets.get("EULERSTREAM_API_KEY", "").strip()
 
     @property
     def twitch_client_id(self) -> str:
@@ -181,11 +150,8 @@ def load_settings(
     # Allow explicit environment overrides for container/CI/testing without writing files
     for key in (
         "OBS_WS_PASSWORD",
-        "CASTERLABS_WIDGET_URL",
-        "CASTERLABS_PLUGIN_ID",
-        "CASTERLABS_WIDGET_ID",
-        "CASTERLABS_AUTH",
-        "CASTERLABS_PORT",
+        "TIKTOK_USERNAME",
+        "EULERSTREAM_API_KEY",
         "TWITCH_CLIENT_ID",
         "TWITCH_CLIENT_SECRET",
         "TWITCH_CHANNEL",
@@ -214,8 +180,8 @@ def load_settings(
         port=int(cfg.get("port", 5000)),
         game_ws_url=str(cfg.get("game_ws_url", "ws://127.0.0.1:5001")),
         obs_ws_url=str(cfg.get("obs_ws_url", "ws://127.0.0.1:4455")),
-        casterlabs_port=int(cfg.get("casterlabs_port", 8092)),
         tiktok_cents_per_coin=float(cfg.get("tiktok_cents_per_coin", 0.5)),
+        tiktok_poll_interval_sec=float(cfg.get("tiktok_poll_interval_sec", 30.0)),
         game_command_timeout_sec=float(cfg.get("game_command_timeout_sec", 5.0)),
         viewer_poll_interval_sec=float(cfg.get("viewer_poll_interval_sec", 30.0)),
         youtube_search_interval_sec=float(cfg.get("youtube_search_interval_sec", 300.0)),

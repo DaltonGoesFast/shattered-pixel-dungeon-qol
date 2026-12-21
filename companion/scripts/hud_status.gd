@@ -78,7 +78,7 @@ func _refresh_bridges() -> void:
 	var parts: PackedStringArray = [
 		"Game:%s" % ("OK" if HubClient.is_game_connected() else "off"),
 		"SB:%s" % ("OK" if HubClient.is_streamerbot_connected() else "off"),
-		"KOI:%s" % ("OK" if HubClient.is_casterlabs_connected() else "off"),
+		"TT:%s" % ("OK" if HubClient.is_tiktok_connected() else "off"),
 	]
 	_bridges.text = " · ".join(parts)
 

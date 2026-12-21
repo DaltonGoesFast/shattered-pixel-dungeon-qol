@@ -159,3 +159,75 @@ async def test_bank_givepoints_info_and_hero_name(hub_runtime: HubRuntime):
     await hub_runtime.hero_name.record_vote("voter1", 2)
     ok_f, fin = await hub_runtime.hero_name.finalize_poll()
     assert ok_f is True and fin["winner"] == poll["options"][1]["name"]
+
+
+@pytest.mark.asyncio
+async def test_first_words_decoupled_welcome_for_youtube_ordering(hub_runtime: HubRuntime):
+    cfg = await hub_runtime.db.get_economy_config()
+    fw_base = int(cfg.get("first_words_bonus", 50) or 0)
+    msg_base = int(cfg.get("points_per_message", 5) or 0)
+
+    # 1. YouTubeMessage arrives first with is_first_words=False
+    with capture_dispatches() as cap1:
+        await hub_runtime.economy.handle_chat_message(
+            {"platform": "youtube", "username": "YtViewer", "message": "hello!", "is_first_words": False}
+        )
+    v1 = await hub_runtime.db.get_viewer("youtube", "YtViewer")
+    assert v1["chat_points"] == fw_base + msg_base
+    assert not any(m["type"] == "welcome_toast" for m in cap1.companion_messages)
+    assert not any(
+        m["type"] == "play_sfx" and m["payload"]["sound_id"] == "welcome"
+        for m in cap1.companion_messages
+    )
+
+    # 2. YouTubeFirstWords arrives ~25ms later with is_first_words=True
+    with capture_dispatches() as cap2:
+        await hub_runtime.economy.handle_chat_message(
+            {"platform": "youtube", "username": "YtViewer", "message": "hello!", "is_first_words": True}
+        )
+    v2 = await hub_runtime.db.get_viewer("youtube", "YtViewer")
+    # Bonus NOT awarded a second time (cooldown blocks passive message earn too)
+    assert v2["chat_points"] == fw_base + msg_base
+    toasts2 = [m for m in cap2.companion_messages if m["type"] == "welcome_toast"]
+    sfx2 = [
+        m for m in cap2.companion_messages
+        if m["type"] == "play_sfx" and m["payload"]["sound_id"] == "welcome"
+    ]
+    assert len(toasts2) == 1
+    assert toasts2[0]["payload"]["kind"] == "first_words"
+    assert toasts2[0]["payload"]["platform"] == "youtube"
+    assert toasts2[0]["payload"]["username"] == "YtViewer"
+    assert toasts2[0]["payload"]["ttl_sec"] == 7.0
+    assert len(sfx2) == 1
+
+    # 3. Subsequent is_first_words=True does NOT duplicate toast/SFX or bonus
+    with capture_dispatches() as cap3:
+        await hub_runtime.economy.handle_chat_message(
+            {"platform": "youtube", "username": "YtViewer", "message": "again!", "is_first_words": True}
+        )
+    v3 = await hub_runtime.db.get_viewer("youtube", "YtViewer")
+    assert v3["chat_points"] == fw_base + msg_base
+    assert not any(m["type"] == "welcome_toast" for m in cap3.companion_messages)
+    assert not any(
+        m["type"] == "play_sfx" and m["payload"]["sound_id"] == "welcome"
+        for m in cap3.companion_messages
+    )
+
+    # 4. clear_session_flag("first_words", ...) clears both buckets so both fire again
+    removed, _ = await hub_runtime.economy.clear_session_flag("first_words", "@ytviewer")
+    assert removed is True
+    sess = await hub_runtime.economy._load_session()
+    assert "ytviewer" not in sess.get("first_words", {})
+    assert "ytviewer" not in sess.get("first_words_welcomed", {})
+
+    with capture_dispatches() as cap4:
+        await hub_runtime.economy.handle_chat_message(
+            {"platform": "youtube", "username": "YtViewer", "message": "back!", "is_first_words": True}
+        )
+    v4 = await hub_runtime.db.get_viewer("youtube", "YtViewer")
+    assert v4["chat_points"] == (fw_base * 2) + msg_base
+    assert len([m for m in cap4.companion_messages if m["type"] == "welcome_toast"]) == 1
+    assert len([
+        m for m in cap4.companion_messages
+        if m["type"] == "play_sfx" and m["payload"]["sound_id"] == "welcome"
+    ]) == 1

@@ -33,6 +33,11 @@ public class Mod_Changes {
 
 	public static void addAllChanges( ArrayList<ChangeInfo> changeInfos ){
 		addOverview(changeInfos);
+		add_v4_0_4_QoL_46(changeInfos);
+		add_v4_0_4_QoL_45(changeInfos);
+		add_v4_0_3_QoL_44(changeInfos);
+		add_v4_0_3_QoL_43(changeInfos);
+		add_v4_0_3_QoL_42(changeInfos);
 		add_v4_0_3_QoL_41(changeInfos);
 		add_v4_0_3_QoL_40(changeInfos);
 		add_v4_0_3_QoL_39(changeInfos);
@@ -143,6 +148,88 @@ public class Mod_Changes {
 		changes.addButton( new ChangeButton(Icons.get(Icons.PREFS), "Focus Highlight",
 				"**-** Keyboard focus is a thin outline on the control\n" +
 				"**-** It no longer grows into a yellow box on the map after opening several windows"));
+	}
+
+	private static void add_v4_0_4_QoL_46( ArrayList<ChangeInfo> changeInfos ) {
+		ChangeInfo changes = new ChangeInfo("4.0.4-QoL-46", true, "");
+		changes.hardlight(Window.TITLE_COLOR);
+		changeInfos.add(changes);
+
+		changes = new ChangeInfo(Messages.get(ChangesScene.class, "changes"), false, null);
+		changes.hardlight(CharSprite.WARNING);
+		changeInfos.add(changes);
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.ENTER), "Android Play Along Fix",
+				"**-** Fixed a crash on older Android versions when hosting or joining Play Along rooms\n" +
+				"**-** Replaced Java 8+ concurrent map methods in Play Along networking with Android-safe calls"));
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.DISPLAY), "Stream Stack & Chat Overlay",
+				"**-** Added native TikTok Live bridge and built-in OBS chat overlays in Stream Hub 2.0\n" +
+				"**-** Added YouTube Jewels and Super Sticker paid notices plus new Companion sound effects"));
+	}
+
+	private static void add_v4_0_4_QoL_45( ArrayList<ChangeInfo> changeInfos ) {
+		ChangeInfo changes = new ChangeInfo("4.0.4-QoL-45", true, "");
+		changes.hardlight(Window.TITLE_COLOR);
+		changeInfos.add(changes);
+
+		changes = new ChangeInfo(Messages.get(ChangesScene.class, "changes"), false, null);
+		changes.hardlight(CharSprite.WARNING);
+		changeInfos.add(changes);
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.CHANGES), "Shattered v4.0.4 Merge",
+				"**-** Merged upstream Shattered Pixel Dungeon **v4.0.4** bug fixes and polish\n" +
+				"**-** Ground potions, scrolls, and rings now show the Item Journal / Note button while keeping QoL inventory renaming\n" +
+				"**-** Integrated desktop and Android crash handlers pointing to **#daltons-mod-spd** on Discord"));
+	}
+
+	private static void add_v4_0_3_QoL_44( ArrayList<ChangeInfo> changeInfos ) {
+		ChangeInfo changes = new ChangeInfo("4.0.3-QoL-44", true, "");
+		changes.hardlight(Window.TITLE_COLOR);
+		changeInfos.add(changes);
+
+		changes = new ChangeInfo(Messages.get(ChangesScene.class, "new"), false, null);
+		changes.hardlight(Window.TITLE_COLOR);
+		changeInfos.add(changes);
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.ENTER), "Play Along Voting Lobby",
+				"**-** Separated voting lobby rooms from the reserved stream room\n" +
+				"**-** Added **Host Voting Lobby** option while already hosting a stream room\n" +
+				"**-** New runs and dailies automatically target the stream host room"));
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.DISPLAY), "Companion Settings v2",
+				"**-** Added tabbed Settings Window v2 in Godot Companion with per-element layer ordering"));
+	}
+
+	private static void add_v4_0_3_QoL_43( ArrayList<ChangeInfo> changeInfos ) {
+		ChangeInfo changes = new ChangeInfo("4.0.3-QoL-43", true, "");
+		changes.hardlight(Window.TITLE_COLOR);
+		changeInfos.add(changes);
+
+		changes = new ChangeInfo(Messages.get(ChangesScene.class, "new"), false, null);
+		changes.hardlight(Window.TITLE_COLOR);
+		changeInfos.add(changes);
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.ENTER), "Shatter Bag",
+				"**-** Added a dedicated free **Shatter Bag** holding quickslottable Shatter Command tokens\n" +
+				"**-** Improved Play Along lobby, catch-up kit, and ascent handling"));
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.PREFS), "QoL Setting Descriptions",
+				"**-** Added in-game descriptions for QoL settings toggles and Aim Trajectory Preview"));
+	}
+
+	private static void add_v4_0_3_QoL_42( ArrayList<ChangeInfo> changeInfos ) {
+		ChangeInfo changes = new ChangeInfo("4.0.3-QoL-42", true, "");
+		changes.hardlight(Window.TITLE_COLOR);
+		changeInfos.add(changes);
+
+		changes = new ChangeInfo(Messages.get(ChangesScene.class, "new"), false, null);
+		changes.hardlight(Window.TITLE_COLOR);
+		changeInfos.add(changes);
+
+		changes.addButton( new ChangeButton(Icons.get(Icons.DISPLAY), "Stream Ecosystem 2.0",
+				"**-** Unified Hub-and-Spoke Stream Hub 2.0 replacing legacy file/UDP bridges with WebSockets\n" +
+				"**-** Configurable Play Along relay URL, reserved room, and direct address while keeping the public relay working out of the box"));
 	}
 
 	private static void add_v4_0_3_QoL_41( ArrayList<ChangeInfo> changeInfos ) {

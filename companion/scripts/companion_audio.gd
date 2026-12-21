@@ -14,6 +14,10 @@ const SOUND_POOLS: Dictionary = {
 		"res://assets/sounds/secret.mp3",
 		"res://assets/sounds/lullaby.mp3",
 		"res://assets/sounds/mastery.mp3",
+		"res://assets/sounds/beacon.mp3",
+		"res://assets/sounds/levelup.mp3",
+		"res://assets/sounds/read.mp3",
+		"res://assets/sounds/sheep.mp3",
 	],
 	"alert": [
 		"res://assets/sounds/alert.mp3",
@@ -21,12 +25,21 @@ const SOUND_POOLS: Dictionary = {
 		"res://assets/sounds/item.mp3",
 		"res://assets/sounds/unlock.mp3",
 		"res://assets/sounds/scan.mp3",
+		"res://assets/sounds/levelup.mp3",
+		"res://assets/sounds/mastery.mp3",
+		"res://assets/sounds/read.mp3",
+		"res://assets/sounds/secret.mp3",
+		"res://assets/sounds/sheep.mp3",
 	],
 	"paid_notice": [
 		"res://assets/sounds/gold.mp3",
 		"res://assets/sounds/badge.mp3",
 		"res://assets/sounds/secret.mp3",
 		"res://assets/sounds/mastery.mp3",
+		"res://assets/sounds/beacon.mp3",
+		"res://assets/sounds/levelup.mp3",
+		"res://assets/sounds/read.mp3",
+		"res://assets/sounds/sheep.mp3",
 	],
 }
 

@@ -182,9 +182,10 @@ class EarningsService:
         award_donor_points: bool = True,
         emit_notice: bool = True,
         emit_tts: bool = True,
+        is_test: bool = False,
     ) -> dict[str, Any]:
         """Process a paid Twitch/YouTube/TikTok/manual donation event end-to-end."""
-        if self._is_duplicate_event_id(event_id):
+        if not is_test and self._is_duplicate_event_id(event_id):
             return {"ok": True, "duplicate": True, "donor_points_awarded": 0}
 
         plat = (platform or "manual").strip().lower()
@@ -203,43 +204,46 @@ class EarningsService:
             pricing=pricing,
         )
         month_key = cfg["active_month"]
-        inserted, row_id = await self.db.insert_earnings_event(
-            month_key=month_key,
-            platform=plat,
-            kind=k,
-            donor_name=donor,
-            amount_cents=cents,
-            meta={
-                "count": max(1, int(count or 1)),
-                "tier": tier,
-                "months": int(months or 0),
-                "bits": int(bits or 0),
-                "gift_name": gift_name,
-                "message": message,
-            },
-            event_id=event_id,
-        )
-        if not inserted:
-            return {"ok": True, "duplicate": True, "donor_points_awarded": 0}
-
-        # Award donor points (donor_points_per_cent * cents * capped multiplier)
+        row_id: Optional[int] = None
         donor_pts_awarded = 0
-        if award_donor_points and donor and donor.lower() != "anonymous" and cents > 0:
-            ppc = max(1, int(econ.get("donor_points_per_cent", 10) or 10))
-            base_pts = cents * ppc
-            mult = 1
-            if self._get_donation_multiplier is not None:
-                mult = await self._get_donation_multiplier(donor, is_subscribed, is_sponsor)
-            cap = max(1, int(econ.get("donation_multiplier_cap", 4) or 4))
-            mult = min(cap, max(1, mult))
-            donor_pts_awarded = base_pts * mult
-            viewer = await self.db.get_or_create_viewer(plat, donor)
-            viewer["donor_points"] = int(viewer["donor_points"]) + donor_pts_awarded
-            viewer["last_activity_ts"] = int(time.time())
-            await self.db.upsert_viewer(viewer)
+
+        if not is_test:
+            inserted, row_id = await self.db.insert_earnings_event(
+                month_key=month_key,
+                platform=plat,
+                kind=k,
+                donor_name=donor,
+                amount_cents=cents,
+                meta={
+                    "count": max(1, int(count or 1)),
+                    "tier": tier,
+                    "months": int(months or 0),
+                    "bits": int(bits or 0),
+                    "gift_name": gift_name,
+                    "message": message,
+                },
+                event_id=event_id,
+            )
+            if not inserted:
+                return {"ok": True, "duplicate": True, "donor_points_awarded": 0}
+
+            # Award donor points (donor_points_per_cent * cents * capped multiplier)
+            if award_donor_points and donor and donor.lower() != "anonymous" and cents > 0:
+                ppc = max(1, int(econ.get("donor_points_per_cent", 10) or 10))
+                base_pts = cents * ppc
+                mult = 1
+                if self._get_donation_multiplier is not None:
+                    mult = await self._get_donation_multiplier(donor, is_subscribed, is_sponsor)
+                cap = max(1, int(econ.get("donation_multiplier_cap", 4) or 4))
+                mult = min(cap, max(1, mult))
+                donor_pts_awarded = base_pts * mult
+                viewer = await self.db.get_or_create_viewer(plat, donor)
+                viewer["donor_points"] = int(viewer["donor_points"]) + donor_pts_awarded
+                viewer["last_activity_ts"] = int(time.time())
+                await self.db.upsert_viewer(viewer)
 
         snap = await self.get_snapshot(month_key)
-        if self._on_earnings_update is not None:
+        if not is_test and self._on_earnings_update is not None:
             await self._on_earnings_update(snap)
 
         amount_display = format_cents_usd(cents)
@@ -278,19 +282,21 @@ class EarningsService:
             if tts_text and self._on_tts_speak is not None:
                 await self._on_tts_speak(tts_text, None, "high")
 
+        prefix = "[TEST] " if is_test else ""
         await self.db.append_audit(
             category="donation",
             source=plat,
-            event_type=k,
+            event_type=f"{k}_test" if is_test else k,
             platform=plat,
             username=donor,
-            summary=f"{donor or 'Anonymous'} {k} {amount_display} (+{donor_pts_awarded} donor pts)",
-            payload=notice_payload,
+            summary=f"{prefix}{donor or 'Anonymous'} {k} {amount_display} (+{donor_pts_awarded} donor pts)",
+            payload={**notice_payload, "is_test": bool(is_test)},
         )
 
         return {
             "ok": True,
             "duplicate": False,
+            "is_test": bool(is_test),
             "event_row_id": row_id,
             "amount_cents": cents,
             "donor_points_awarded": donor_pts_awarded,
@@ -314,6 +320,11 @@ class EarningsService:
         suffix = f": {msg}" if msg else "!"
         if kind == "superchat":
             return f"{donor} sent a {amount_display} Super Chat{suffix}"
+        if kind == "supersticker":
+            return f"{donor} sent a {amount_display} Super Sticker{suffix}"
+        if kind == "youtube_jewels":
+            label = f"{count} {gift_name}" if gift_name and count > 1 else (gift_name or amount_display)
+            return f"{donor} sent a YouTube gift ({label}){suffix}"
         if kind == "cheer":
             return f"{donor} cheered {amount_display}{suffix}"
         if kind == "tiktok_gift":
@@ -332,12 +343,111 @@ class EarningsService:
             return f"{donor} subscribed{suffix}"
         return f"{donor} tipped {amount_display}{suffix}"
 
+    async def list_events(self, month: Optional[str] = None) -> list[dict[str, Any]]:
+        """List individual earnings ledger rows for a month, newest first."""
+        cfg = await self.get_config()
+        target_month = normalize_month_key(month, cfg["active_month"]) if month else cfg["active_month"]
+        events = await self.db.list_earnings_events(target_month)
+        return list(reversed(events))
+
+    async def delete_event(self, row_id: int) -> Optional[dict[str, Any]]:
+        """Delete a single earnings event by row ID and broadcast updated totals."""
+        deleted = await self.db.delete_earnings_event(int(row_id))
+        if deleted is None:
+            return None
+        cfg = await self.get_config()
+        target_month = str(deleted.get("month_key") or cfg["active_month"])
+        snap = await self.get_snapshot(target_month)
+        if self._on_earnings_update is not None and target_month == cfg["active_month"]:
+            await self._on_earnings_update(snap)
+        donor = str(deleted.get("donor_name") or "").strip()
+        amt = format_cents_usd(int(deleted.get("amount_cents", 0) or 0))
+        await self.db.append_audit(
+            category="donation",
+            source="admin",
+            event_type="delete_event",
+            platform=str(deleted.get("platform") or ""),
+            username=donor,
+            summary=f"Deleted earnings #{row_id}: {donor or 'Manual/Anon'} ({deleted.get('kind')}) {amt}",
+            payload=deleted,
+        )
+        return {
+            "deleted": deleted,
+            "earnings": snap,
+            "events": await self.list_events(target_month),
+        }
+
+    async def set_progress(
+        self,
+        total_cents: int,
+        *,
+        month: Optional[str] = None,
+        note: str = "Ad revenue / manual adjustment",
+    ) -> dict[str, Any]:
+        """Set the month's total goal progress without creating a donor entry.
+
+        Maintains a single anonymous `manual_adjustment` row equal to
+        `target_total - sum(recorded non-adjustment donations)`.
+        """
+        target_total = max(0, int(total_cents))
+        cfg = await self.get_config()
+        target_month = normalize_month_key(month, cfg["active_month"]) if month else cfg["active_month"]
+        events = await self.db.list_earnings_events(target_month)
+        recorded_cents = sum(
+            int(ev.get("amount_cents", 0) or 0)
+            for ev in events
+            if str(ev.get("kind") or "").strip().lower() != "manual_adjustment"
+        )
+        delta = target_total - recorded_cents
+        if delta < 0:
+            raise ValueError(
+                f"Cannot set total ({format_cents_usd(target_total)}) below recorded donations "
+                f"({format_cents_usd(recorded_cents)}). Delete individual donations first."
+            )
+        await self.db.delete_earnings_by_kind(target_month, "manual_adjustment")
+        if delta > 0:
+            await self.db.insert_earnings_event(
+                month_key=target_month,
+                platform="manual",
+                kind="manual_adjustment",
+                donor_name="",
+                amount_cents=delta,
+                meta={"note": str(note or "Ad revenue / manual adjustment")},
+            )
+        snap = await self.get_snapshot(target_month)
+        if self._on_earnings_update is not None and target_month == cfg["active_month"]:
+            await self._on_earnings_update(snap)
+        await self.db.append_audit(
+            category="donation",
+            source="admin",
+            event_type="set_progress",
+            platform="manual",
+            username="",
+            summary=(
+                f"Set {target_month} goal progress to {format_cents_usd(target_total)} "
+                f"(adjustment {format_cents_usd(delta)})"
+            ),
+            payload={
+                "month": target_month,
+                "target_total_cents": target_total,
+                "recorded_cents": recorded_cents,
+                "adjustment_cents": delta,
+            },
+        )
+        return snap
+
     async def handle_companion_action(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """Handle Godot F2 `earnings_action` (`set_goal`, `add_manual`, `reset_month`)."""
+        """Handle Godot F2 `earnings_action` (`set_goal`, `set_progress`, `add_manual`, `reset_month`)."""
         action = str(payload.get("action") or "").strip().lower()
         if action == "set_goal":
             goal = max(0, int(payload.get("goal_cents", DEFAULT_GOAL_CENTS)))
             return await self.update_config({"goal_cents": goal})
+        if action == "set_progress":
+            return await self.set_progress(
+                int(payload.get("total_cents", 0)),
+                month=payload.get("month"),
+                note=str(payload.get("note") or "Ad revenue / manual adjustment"),
+            )
         if action == "add_manual":
             res = await self.record_donation(
                 platform=str(payload.get("platform") or "manual"),

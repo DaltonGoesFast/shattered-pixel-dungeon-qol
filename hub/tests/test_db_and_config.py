@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from hub.app.config import build_casterlabs_ws_url, load_settings, parse_env_file
+from hub.app.config import load_settings, parse_env_file
 from hub.app.db import (
     DEFAULT_OBS_UI_ACTIONS,
     OBS_UI_MIGRATION_KEY,
@@ -46,22 +46,27 @@ def test_init_db_sync_creates_all_9_tables(tmp_path: Path):
     assert tables == EXPECTED_TABLES
 
 
-def test_secrets_env_and_casterlabs_url(tmp_path: Path):
+def test_secrets_env_and_tiktok_config(tmp_path: Path):
     env_file = tmp_path / "secrets.env"
     env_file.write_text(
         '# comment\n'
         'OBS_WS_PASSWORD="my-secret-pw"\n'
-        'CASTERLABS_WIDGET_URL=http://127.0.0.1:8092/widget?pluginId=p1&widgetId=w2&authorization=tok123&port=8092\n',
+        'TIKTOK_USERNAME = @DaltonGoesFast \n'
+        'EULERSTREAM_API_KEY="euler_test_key"\n',
         encoding="utf-8",
     )
     parsed = parse_env_file(env_file)
     assert parsed["OBS_WS_PASSWORD"] == "my-secret-pw"
-    ws_url = build_casterlabs_ws_url(parsed)
-    assert ws_url == "ws://127.0.0.1:8092/api/plugin/p1/widget/w2/realtime?authorization=tok123"
+    assert parsed["TIKTOK_USERNAME"] == "@DaltonGoesFast"
+    assert parsed["EULERSTREAM_API_KEY"] == "euler_test_key"
 
     settings = load_settings(data_dir=tmp_path, enable_outbound_bridges=False)
     assert settings.obs_ws_password == "my-secret-pw"
-    assert settings.casterlabs_ws_url == ws_url
+    assert settings.tiktok_username == "DaltonGoesFast"
+    assert settings.eulerstream_api_key == "euler_test_key"
+    assert settings.tiktok_poll_interval_sec == 30.0
+    assert not hasattr(settings, "casterlabs_port")
+    assert not hasattr(settings, "casterlabs_ws_url")
 
 
 @pytest.mark.asyncio

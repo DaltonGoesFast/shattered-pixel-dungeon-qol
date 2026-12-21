@@ -1,4 +1,4 @@
-"""Tests for Casterlabs TikTok-only dedup, OBS rules, /ws/companion, and /ws/streamerbot."""
+"""Tests for TikTokLive runtime integration, OBS rules, /ws/companion, and /ws/streamerbot."""
 from __future__ import annotations
 
 import pytest
@@ -18,88 +18,45 @@ from hub.app.runtime import HubRuntime
 
 
 @pytest.mark.asyncio
-async def test_casterlabs_handshake_and_strict_tiktok_dedup(hub_runtime: HubRuntime):
-    # Handshake & keepalive
-    assert await hub_runtime.casterlabs_ws.handle_packet({"type": "INIT", "data": {}}) == {"type": "READY", "data": {}}
-    assert await hub_runtime.casterlabs_ws.handle_packet({"type": "PING", "data": {}}) == {"type": "PONG", "data": {}}
-
-    # KOI_STATICS updates TikTok viewer count and resets to 0 when offline
-    await hub_runtime.casterlabs_ws.handle_packet(
-        {
-            "type": "KOI_STATICS",
-            "data": {"viewerCounts": {"TIKTOK": 88}, "streamStates": {"TIKTOK": {"is_live": True}}},
-        }
-    )
+async def test_tiktok_live_bridge_runtime_integration(hub_runtime: HubRuntime):
+    # Viewer count updates and resets cleanly on live_end
+    await hub_runtime.tiktok_live.handle_simulated_event("viewers", {"count": 88})
     assert hub_runtime.viewer_counts.get_payload()["tiktok"] == 88
-    await hub_runtime.casterlabs_ws.handle_packet(
-        {
-            "type": "KOI_STATICS",
-            "data": {"viewerCounts": {"TIKTOK": 88}, "streamStates": {"TIKTOK": {"is_live": False}}},
-        }
-    )
+    await hub_runtime.tiktok_live.handle_simulated_event("live_end", {})
     assert hub_runtime.viewer_counts.get_payload()["tiktok"] == 0
 
-    # STRICT DEDUP: Twitch and YouTube KOI events MUST be dropped
-    twitch_res = await hub_runtime.casterlabs_ws.handle_koi_event(
-        {
-            "event_type": "CHAT",
-            "streamer": {"platform": "TWITCH"},
-            "sender": {"username": "tw_user", "displayname": "TwUser"},
-            "message": "!fard",
-        }
-    )
-    assert twitch_res.get("ignored") is True
-    yt_res = await hub_runtime.casterlabs_ws.handle_koi_event(
-        {
-            "event_type": "DONATION",
-            "streamer": {"platform": "YOUTUBE"},
-            "sender": {"displayname": "YtUser"},
-            "donations": [{"amount": 5, "currency": "USD", "count": 1}],
-        }
-    )
-    assert yt_res.get("ignored") is True
-    assert (await hub_runtime.earnings.get_snapshot())["total_cents"] == 0
-
-    # TikTok CHAT: runs economy, fires Companion SFX/alerts, SUPPRESSES chat_reply!
+    # TikTok chat runs economy, fires Companion SFX, SUPPRESSES Streamer.bot chat_reply!
     with capture_dispatches() as cap:
-        tt_chat = await hub_runtime.casterlabs_ws.handle_koi_event(
-            {
-                "event_type": "CHAT",
-                "streamer": {"platform": "TIKTOK"},
-                "sender": {"username": "tt_fan", "displayname": "TikTokFan"},
-                "message": "!fard",
-            }
+        tt_chat = await hub_runtime.tiktok_live.handle_simulated_event(
+            "chat",
+            {"username": "tt_fan", "display_name": "TikTokFan", "message": "!fard"},
         )
     assert tt_chat["ok"] is True
     assert any(m["type"] == "play_sfx" and m["payload"]["sound_id"] == "fard" for m in cap.companion_messages)
     assert not any(m["type"] == "chat_reply" for m in cap.streamerbot_messages)
 
-    # TikTok DONATION: writes earnings + donor points + paid_notice + Speaker.bot TTS!
+    # TikTok gift writes earnings + donor points + paid_notice + Speaker.bot TTS!
     with capture_dispatches() as cap_gift:
-        tt_gift = await hub_runtime.casterlabs_ws.handle_koi_event(
+        tt_gift = await hub_runtime.tiktok_live.handle_simulated_event(
+            "gift",
             {
-                "event_type": "DONATION",
-                "streamer": {"platform": "TIKTOK"},
-                "sender": {"displayname": "GiftQueen"},
-                "donations": [{"name": "Lion", "amount": 200, "currency": "TIKTOK_COINS", "count": 1}],
+                "username": "GiftQueen",
+                "gift_name": "Lion",
+                "diamond_count": 200,
+                "repeat_count": 1,
                 "message": "Let's go!",
-                "id": "tt-gift-1",
-            }
+                "event_id": "tt-gift-1",
+            },
         )
     assert tt_gift["ok"] is True
-    assert tt_gift["amount_cents"] == 100
     assert any(m["type"] == "paid_notice" and m["payload"]["platform"] == "tiktok" for m in cap_gift.companion_messages)
     assert any(m["type"] == "tts_speak" and "GiftQueen" in m["payload"]["text"] for m in cap_gift.streamerbot_messages)
 
-    # TikTok FOLLOW -> welcome_toast
+    # TikTok follow -> welcome_toast
     with capture_dispatches() as cap_fol:
-        await hub_runtime.casterlabs_ws.handle_koi_event(
-            {
-                "event_type": "FOLLOW",
-                "streamer": {"platform": "TIKTOK"},
-                "follower": {"displayname": "NewFollower"},
-                "id": "tt-fol-1",
-            }
+        await hub_runtime.tiktok_live.handle_simulated_event(
+            "follow",
+            {"username": "NewFollower", "event_id": "tt-fol-1"},
         )
     assert any(m["type"] == "welcome_toast" and m["payload"]["kind"] == "tiktok_follow" for m in cap_fol.companion_messages)
 

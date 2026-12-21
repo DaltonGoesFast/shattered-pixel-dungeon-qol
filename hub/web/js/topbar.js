@@ -81,9 +81,21 @@ export function renderTopbar(state) {
   // Connection pills
   const conns = state.connections || {};
   document.querySelectorAll("#statusPills .pill[data-conn]").forEach((pill) => {
-    const ok = Boolean(conns[pill.dataset.conn]);
+    const key = pill.dataset.conn;
+    const ok = Boolean(conns[key]);
     pill.classList.toggle("on", ok);
     pill.classList.toggle("off", !ok);
+    pill.classList.remove("warn");
+    if (key === "tiktok_connected" && state.tiktok && typeof state.tiktok === "object") {
+      const ttStatus = String(state.tiktok.status || "").toLowerCase();
+      if (!ok && (ttStatus === "waiting" || ttStatus === "connecting")) {
+        pill.classList.remove("off");
+        pill.classList.add("warn");
+      }
+      const user = state.tiktok.username ? `@${String(state.tiktok.username).replace(/^@/, "")}` : "unconfigured";
+      const err = state.tiktok.last_error ? ` — ${state.tiktok.last_error}` : "";
+      pill.title = `TikTok Live Bridge (${user}): ${ttStatus || (ok ? "connected" : "disconnected")}${err}`;
+    }
   });
 
   const compCount = Number(state.companion_clients || 0);

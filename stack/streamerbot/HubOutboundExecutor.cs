@@ -224,6 +224,7 @@ public class CPHInline
                 CPH.SetArgument("hubPollOpt3", ytOpts.Count > 2 ? ytOpts[2] : "");
                 CPH.SetArgument("hubPollOpt4", ytOpts.Count > 3 ? ytOpts[3] : "");
                 CPH.SetArgument("hubYtPollAction", "create");
+                CPH.LogInfo("SPD2 HubOutboundExecutor: armed YouTube poll create (pollId=" + pollId + ", title=\"" + ytTitle + "\", options=" + ytOpts.Count + ").");
 
                 SendPollStatus(pollId, "youtube", "created", "", ytTitle, "");
             }
@@ -257,6 +258,7 @@ public class CPHInline
             {
                 // Gate for the conditional YouTube -> Polls -> End Poll sub-action (type 4012).
                 CPH.SetArgument("hubYtPollAction", "end");
+                CPH.LogInfo("SPD2 HubOutboundExecutor: armed YouTube poll end (pollId=" + pollId + ").");
                 SendPollStatus(pollId, "youtube", "ended", "", "", "");
             }
             else

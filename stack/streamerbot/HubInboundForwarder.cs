@@ -8,8 +8,10 @@
 // - No external NuGet / Newtonsoft dependencies (compiles with default .NET framework refs).
 
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Reflection;
 using System.Text;
 
 public class CPHInline
@@ -109,11 +111,21 @@ public class CPHInline
             msgType = "chat_message";
             payloadJson = BuildChatMessagePayload(platform, false);
         }
-        // 7. Donations & Paid Support (Super Chat, Cheer, Sub, ReSub, GiftSub, GiftBomb, YT Member/Gift)
+        // 7. Donations & Paid Support (YouTube Jewels, Super Sticker, Super Chat, Cheer, Sub, ReSub, GiftSub, GiftBomb, YT Member/Gift)
+        else if (trigLower.Contains("jewel") || trigLower == "youtubejewelsgifted" || HasArg("gift.jewelsAmount"))
+        {
+            msgType = "donation_event";
+            payloadJson = BuildYouTubeJewelsPayload();
+        }
+        else if (trigLower.Contains("super sticker") || trigLower.Contains("supersticker") || trigLower == "youtubesupersticker")
+        {
+            msgType = "donation_event";
+            payloadJson = BuildSuperChatPayload("supersticker");
+        }
         else if (trigLower.Contains("super chat") || trigLower.Contains("superchat") || HasArg("microAmount"))
         {
             msgType = "donation_event";
-            payloadJson = BuildSuperChatPayload();
+            payloadJson = BuildSuperChatPayload("superchat");
         }
         else if (trigLower.Contains("cheer") || (HasArg("bits") && ArgInt("bits", 0) > 0))
         {
@@ -368,8 +380,11 @@ public class CPHInline
         bool isMod = ArgBool("isModerator") || ArgBool("userIsModerator") || ArgBool("isMod");
         bool isBroadcaster = ArgBool("isBroadcaster") || ArgBool("userIsOwner");
         bool isSub = ArgBool("isSubscribed") || ArgBool("userIsSponsor") || ArgBool("isMember");
+        string userColor = FirstArg("color", "userColor");
+        string emotesJson = isFirstWords ? "[]" : ExtractEmotesJson();
+        string badgesJson = ExtractBadgesJson();
 
-        var sb = new StringBuilder(256);
+        var sb = new StringBuilder(384);
         sb.Append("{");
         sb.Append("\"platform\":\"").Append(JsonEsc(platform)).Append("\",");
         sb.Append("\"username\":\"").Append(JsonEsc(username)).Append("\",");
@@ -380,12 +395,364 @@ public class CPHInline
         sb.Append("\"is_mod\":").Append(isMod ? "true" : "false").Append(",");
         sb.Append("\"is_broadcaster\":").Append(isBroadcaster ? "true" : "false").Append(",");
         sb.Append("\"is_subscriber\":").Append(isSub ? "true" : "false").Append(",");
-        sb.Append("\"message_id\":\"").Append(JsonEsc(msgId)).Append("\"");
+        sb.Append("\"message_id\":\"").Append(JsonEsc(msgId)).Append("\",");
+        sb.Append("\"user_color\":\"").Append(JsonEsc(userColor)).Append("\",");
+        sb.Append("\"emotes\":").Append(emotesJson).Append(",");
+        sb.Append("\"badges\":").Append(badgesJson);
         sb.Append("}");
         return sb.ToString();
     }
 
-    private string BuildSuperChatPayload()
+    private string ExtractEmotesJson()
+    {
+        try
+        {
+            var sb = new StringBuilder(128);
+            sb.Append("[");
+            int count = 0;
+
+            // 1. Primary: `emotes` enumerable object arg (prefer `args` dict over CPH.TryGetArg).
+            object raw;
+            if (TryGetRawArg("emotes", out raw) && raw != null && !(raw is string))
+            {
+                IEnumerable items = raw as IEnumerable;
+                if (items != null)
+                {
+                    foreach (object item in items)
+                    {
+                        if (item == null)
+                            continue;
+                        try
+                        {
+                            string name = GetMemberString(item, "Name", "name");
+                            string url = GetMemberString(item, "ImageUrl", "imageUrl", "Url", "url");
+                            string id = GetMemberString(item, "Id", "id");
+                            int start = GetMemberInt(item, -1, "StartIndex", "startIndex", "Start", "start");
+                            int end = GetMemberInt(item, -1, "EndIndex", "endIndex", "End", "end");
+                            AppendEmoteJson(sb, ref count, name, url, id, start, end);
+                        }
+                        catch
+                        {
+                            // Skip malformed emote entry without breaking chat forwarding.
+                        }
+                    }
+                }
+            }
+
+            // 2. Fallback: flattened indexed args (`emotes[i].*` / `emote[i].*`).
+            if (count == 0)
+            {
+                for (int i = 0; i < 64; i++)
+                {
+                    string name = FirstArg(
+                        "emotes[" + i + "].name", "emotes[" + i + "].Name",
+                        "emote[" + i + "].name", "emote[" + i + "].Name");
+                    string url = FirstArg(
+                        "emotes[" + i + "].imageUrl", "emotes[" + i + "].ImageUrl",
+                        "emotes[" + i + "].url", "emotes[" + i + "].Url",
+                        "emote[" + i + "].imageUrl", "emote[" + i + "].ImageUrl",
+                        "emote[" + i + "].url", "emote[" + i + "].Url");
+                    string id = FirstArg(
+                        "emotes[" + i + "].id", "emotes[" + i + "].Id",
+                        "emote[" + i + "].id", "emote[" + i + "].Id");
+
+                    if (string.IsNullOrEmpty(name) && string.IsNullOrEmpty(url) && string.IsNullOrEmpty(id))
+                        break;
+
+                    int start = FirstArgInt(-1,
+                        "emotes[" + i + "].startIndex", "emotes[" + i + "].StartIndex",
+                        "emotes[" + i + "].start", "emotes[" + i + "].Start",
+                        "emote[" + i + "].startIndex", "emote[" + i + "].StartIndex",
+                        "emote[" + i + "].start", "emote[" + i + "].Start");
+                    int end = FirstArgInt(-1,
+                        "emotes[" + i + "].endIndex", "emotes[" + i + "].EndIndex",
+                        "emotes[" + i + "].end", "emotes[" + i + "].End",
+                        "emote[" + i + "].endIndex", "emote[" + i + "].EndIndex",
+                        "emote[" + i + "].end", "emote[" + i + "].End");
+
+                    AppendEmoteJson(sb, ref count, name, url, id, start, end);
+                }
+            }
+
+            // 3. Fallback: `parts` enumerable object arg (entries with type == "emote").
+            if (count == 0)
+            {
+                object partsRaw;
+                if (TryGetRawArg("parts", out partsRaw) && partsRaw != null && !(partsRaw is string))
+                {
+                    IEnumerable parts = partsRaw as IEnumerable;
+                    if (parts != null)
+                    {
+                        foreach (object item in parts)
+                        {
+                            if (item == null)
+                                continue;
+                            try
+                            {
+                                string partType = GetMemberString(item, "Type", "type");
+                                if (!string.Equals(partType, "emote", StringComparison.OrdinalIgnoreCase))
+                                    continue;
+
+                                string name = GetMemberString(item, "Text", "text", "Name", "name");
+                                string url = GetMemberString(item, "ImageUrl", "imageUrl", "Url", "url", "Source", "source");
+                                string id = GetMemberString(item, "Id", "id");
+                                int start = GetMemberInt(item, -1, "StartIndex", "startIndex", "Start", "start");
+                                int end = GetMemberInt(item, -1, "EndIndex", "endIndex", "End", "end");
+                                AppendEmoteJson(sb, ref count, name, url, id, start, end);
+                            }
+                            catch
+                            {
+                                // Skip malformed part entry.
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. Fallback: flattened `parts[i].*` args (entries with type == "emote").
+            if (count == 0)
+            {
+                for (int i = 0; i < 64; i++)
+                {
+                    string partType = FirstArg("parts[" + i + "].type", "parts[" + i + "].Type");
+                    string name = FirstArg(
+                        "parts[" + i + "].text", "parts[" + i + "].Text",
+                        "parts[" + i + "].name", "parts[" + i + "].Name");
+                    string url = FirstArg(
+                        "parts[" + i + "].imageUrl", "parts[" + i + "].ImageUrl",
+                        "parts[" + i + "].url", "parts[" + i + "].Url",
+                        "parts[" + i + "].source", "parts[" + i + "].Source");
+                    string id = FirstArg("parts[" + i + "].id", "parts[" + i + "].Id");
+
+                    if (string.IsNullOrEmpty(partType) && string.IsNullOrEmpty(name)
+                        && string.IsNullOrEmpty(url) && string.IsNullOrEmpty(id))
+                        break;
+
+                    if (!string.Equals(partType, "emote", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    int start = FirstArgInt(-1,
+                        "parts[" + i + "].startIndex", "parts[" + i + "].StartIndex",
+                        "parts[" + i + "].start", "parts[" + i + "].Start");
+                    int end = FirstArgInt(-1,
+                        "parts[" + i + "].endIndex", "parts[" + i + "].EndIndex",
+                        "parts[" + i + "].end", "parts[" + i + "].End");
+
+                    AppendEmoteJson(sb, ref count, name, url, id, start, end);
+                }
+            }
+
+            sb.Append("]");
+            return sb.ToString();
+        }
+        catch
+        {
+            return "[]";
+        }
+    }
+
+    private static void AppendEmoteJson(
+        StringBuilder sb, ref int count, string name, string url, string id, int start, int end)
+    {
+        string normUrl = NormalizeMediaUrl(url);
+        if (string.IsNullOrEmpty(normUrl) && !string.IsNullOrEmpty(id))
+            normUrl = "https://static-cdn.jtvnw.net/emoticons/v2/" + id.Trim() + "/default/dark/2.0";
+
+        if (string.IsNullOrEmpty(name) && string.IsNullOrEmpty(normUrl))
+            return;
+
+        if (count > 0) sb.Append(",");
+        sb.Append("{\"name\":\"").Append(JsonEsc(name))
+          .Append("\",\"url\":\"").Append(JsonEsc(normUrl))
+          .Append("\",\"start\":").Append(start)
+          .Append(",\"end\":").Append(end)
+          .Append("}");
+        count++;
+    }
+
+    private string ExtractBadgesJson()
+    {
+        try
+        {
+            var sb = new StringBuilder(128);
+            sb.Append("[");
+            int count = 0;
+
+            object raw;
+            if (TryGetRawArg("badges", out raw) && raw != null && !(raw is string))
+            {
+                IEnumerable items = raw as IEnumerable;
+                if (items != null)
+                {
+                    foreach (object item in items)
+                    {
+                        if (item == null)
+                            continue;
+                        try
+                        {
+                            string name = GetMemberString(item, "Name", "name");
+                            string url = NormalizeMediaUrl(GetMemberString(item, "ImageUrl", "imageUrl", "Url", "url"));
+
+                            if (string.IsNullOrEmpty(name) && string.IsNullOrEmpty(url))
+                                continue;
+
+                            if (count > 0) sb.Append(",");
+                            sb.Append("{\"name\":\"").Append(JsonEsc(name))
+                              .Append("\",\"url\":\"").Append(JsonEsc(url))
+                              .Append("\"}");
+                            count++;
+                        }
+                        catch
+                        {
+                            // Skip malformed badge entry without breaking chat forwarding.
+                        }
+                    }
+                }
+            }
+
+            if (count == 0)
+            {
+                for (int i = 0; i < 64; i++)
+                {
+                    string name = FirstArg("badges[" + i + "].name", "badges[" + i + "].Name");
+                    string url = NormalizeMediaUrl(FirstArg(
+                        "badges[" + i + "].imageUrl", "badges[" + i + "].ImageUrl",
+                        "badges[" + i + "].url", "badges[" + i + "].Url"));
+
+                    if (string.IsNullOrEmpty(name) && string.IsNullOrEmpty(url))
+                        break;
+
+                    if (count > 0) sb.Append(",");
+                    sb.Append("{\"name\":\"").Append(JsonEsc(name))
+                      .Append("\",\"url\":\"").Append(JsonEsc(url))
+                      .Append("\"}");
+                    count++;
+                }
+            }
+
+            sb.Append("]");
+            return sb.ToString();
+        }
+        catch
+        {
+            return "[]";
+        }
+    }
+
+    private static string NormalizeMediaUrl(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+            return "";
+        string u = url.Trim();
+        if (u.StartsWith("//", StringComparison.Ordinal))
+            u = "https:" + u;
+        else if (u.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+            u = "https://" + u.Substring(7);
+        return u;
+    }
+
+    private static object GetMemberValue(object target, string memberName)
+    {
+        if (target == null || string.IsNullOrEmpty(memberName))
+            return null;
+
+        try
+        {
+            IDictionary dict = target as IDictionary;
+            if (dict != null)
+            {
+                if (dict.Contains(memberName))
+                    return dict[memberName];
+                foreach (object key in dict.Keys)
+                {
+                    if (key != null && string.Equals(key.ToString(), memberName, StringComparison.OrdinalIgnoreCase))
+                        return dict[key];
+                }
+                return null;
+            }
+
+            Type t = target.GetType();
+            const BindingFlags exactFlags = BindingFlags.Public | BindingFlags.Instance;
+            const BindingFlags anyCaseFlags = exactFlags | BindingFlags.IgnoreCase;
+
+            PropertyInfo prop = t.GetProperty(memberName, exactFlags) ?? t.GetProperty(memberName, anyCaseFlags);
+            if (prop != null && prop.CanRead && prop.GetIndexParameters().Length == 0)
+                return prop.GetValue(target, null);
+
+            FieldInfo field = t.GetField(memberName, exactFlags) ?? t.GetField(memberName, anyCaseFlags);
+            if (field != null)
+                return field.GetValue(target);
+        }
+        catch
+        {
+            return null;
+        }
+
+        return null;
+    }
+
+    private static string GetMemberString(object target, params string[] names)
+    {
+        if (target == null || names == null)
+            return "";
+
+        foreach (string n in names)
+        {
+            object val = GetMemberValue(target, n);
+            if (val != null)
+            {
+                string s = val.ToString();
+                if (!string.IsNullOrWhiteSpace(s))
+                    return s.Trim();
+            }
+        }
+        return "";
+    }
+
+    private static int GetMemberInt(object target, int fallback, params string[] names)
+    {
+        if (target == null || names == null)
+            return fallback;
+
+        foreach (string n in names)
+        {
+            object val = GetMemberValue(target, n);
+            if (val == null)
+                continue;
+            try
+            {
+                if (val is int)
+                    return (int)val;
+                if (val is long)
+                    return (int)(long)val;
+                int parsed;
+                if (int.TryParse(val.ToString().Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed))
+                    return parsed;
+            }
+            catch
+            {
+                // Ignore unconvertible member value.
+            }
+        }
+        return fallback;
+    }
+
+    private string BuildYouTubeJewelsPayload()
+    {
+        string user = FirstArg("userName", "user", "displayName");
+        string giftName = FirstArg("gift.name", "giftName", "gift.altText");
+        long jewels = ArgLong("gift.jewelsAmount", ArgLong("jewelsAmount", ArgLong("jewels", 0)));
+        int count = ArgInt("gift.comboCount", ArgInt("comboCount", ArgInt("count", 1)));
+        if (count < 1) count = 1;
+        // YouTube creator payout rate: 2 Jewels = 1 Ruby = $0.01 USD (0.5 cents per Jewel).
+        int amountCents = jewels > 0 ? (int)Math.Round(jewels * 0.5, MidpointRounding.AwayFromZero) : 0;
+        string message = jewels > 0 ? (jewels + " Jewels") : "";
+        string eventId = ResolveEventId("youtube", "youtube_jewels");
+
+        return BuildDonationJson("youtube", "youtube_jewels", user, amountCents, count, "", 0, 0, message, eventId, giftName);
+    }
+
+    private string BuildSuperChatPayload(string kind)
     {
         string user = FirstArg("userName", "user", "displayName");
         string message = FirstArg("message", "comment", "rawMessage", "msg");
@@ -393,9 +760,9 @@ public class CPHInline
         int amountCents = micro > 0
             ? (int)Math.Round(micro / 10000.0, MidpointRounding.AwayFromZero)
             : ParseCurrencyToCents(FirstArg("amount", "amountFormatted"));
-        string eventId = ResolveEventId("youtube", "superchat");
+        string eventId = ResolveEventId("youtube", kind);
 
-        return BuildDonationJson("youtube", "superchat", user, amountCents, 1, "", 0, 0, message, eventId);
+        return BuildDonationJson("youtube", kind, user, amountCents, 1, "", 0, 0, message, eventId);
     }
 
     private string BuildCheerPayload()
@@ -439,7 +806,8 @@ public class CPHInline
 
     private static string BuildDonationJson(
         string platform, string kind, string username, int amountCents,
-        int count, string tier, int months, int bits, string message, string eventId)
+        int count, string tier, int months, int bits, string message, string eventId,
+        string giftName = "")
     {
         var sb = new StringBuilder(256);
         sb.Append("{");
@@ -452,6 +820,7 @@ public class CPHInline
         sb.Append("\"months\":").Append(months).Append(",");
         sb.Append("\"bits\":").Append(bits).Append(",");
         sb.Append("\"message\":\"").Append(JsonEsc(message)).Append("\",");
+        sb.Append("\"gift_name\":\"").Append(JsonEsc(giftName)).Append("\",");
         sb.Append("\"event_id\":\"").Append(JsonEsc(eventId)).Append("\"");
         sb.Append("}");
         return sb.ToString();
@@ -587,6 +956,37 @@ public class CPHInline
         if (decimal.TryParse(cleaned.ToString(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out dollars))
             return (int)Math.Round(dollars * 100m, MidpointRounding.AwayFromZero);
         return 0;
+    }
+
+    private bool TryGetRawArg(string name, out object raw)
+    {
+        raw = null;
+        if (args != null && args.TryGetValue(name, out raw) && raw != null)
+            return true;
+        raw = null;
+        if (CPH.TryGetArg(name, out raw) && raw != null)
+            return true;
+        raw = null;
+        return false;
+    }
+
+    private int FirstArgInt(int fallback, params string[] names)
+    {
+        foreach (string n in names)
+        {
+            object raw;
+            if (TryGetRawArg(n, out raw) && raw != null)
+            {
+                if (raw is int)
+                    return (int)raw;
+                if (raw is long)
+                    return (int)(long)raw;
+                int parsed;
+                if (int.TryParse(raw.ToString().Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed))
+                    return parsed;
+            }
+        }
+        return fallback;
     }
 
     private bool HasArg(string name)

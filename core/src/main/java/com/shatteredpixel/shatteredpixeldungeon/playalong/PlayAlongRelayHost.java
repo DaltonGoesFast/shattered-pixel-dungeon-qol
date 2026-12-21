@@ -39,6 +39,7 @@ import java.nio.ByteBuffer;
 import java.util.Collection;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.net.ssl.SSLSession;
@@ -80,7 +81,7 @@ public final class PlayAlongRelayHost {
 
 	private final PlayAlongServer server;
 	private final Listener listener;
-	private final ConcurrentHashMap<String, VirtualClient> virtuals = new ConcurrentHashMap<>();
+	private final ConcurrentMap<String, VirtualClient> virtuals = new ConcurrentHashMap<>();
 
 	private volatile WebSocketClient socket;
 	private volatile String roomCode = "";

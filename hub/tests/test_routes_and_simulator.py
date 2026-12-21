@@ -114,7 +114,7 @@ def test_offline_event_simulator_end_to_end(client: TestClient):
     assert any(m["type"] == "command_result" and m["payload"]["success"] is True for m in dispatched["companion_messages"])
     assert any(m["type"] == "chat_reply" for m in dispatched["streamerbot_messages"])
 
-    # Simulate Casterlabs TikTok chat !spawn crab -> NO chat_reply, YES companion_messages + game_command!
+    # Simulate TikTok chat !spawn crab -> NO chat_reply, YES companion_messages + game_command!
     client.post(
         "/api/admin/viewers/adjust",
         json={"platform": "tiktok", "username": "tt_hero", "chat_points": 200},
@@ -122,11 +122,11 @@ def test_offline_event_simulator_end_to_end(client: TestClient):
     r_tt = client.post(
         "/api/debug/simulate",
         json={
-            "source": "casterlabs",
-            "event_type": "koi_chat",
+            "source": "tiktok",
+            "event_type": "chat",
             "payload": {
-                "streamer": {"platform": "TIKTOK"},
-                "sender": {"username": "tt_hero", "displayname": "TikTokHero"},
+                "username": "tt_hero",
+                "display_name": "TikTokHero",
                 "message": "!spawn crab",
             },
             "mock_game_result": {"success": True, "monster": "crab"},
@@ -135,6 +135,13 @@ def test_offline_event_simulator_end_to_end(client: TestClient):
     assert r_tt["ok"] is True
     assert any(m["type"] == "command_result" and m["payload"]["monster"] == "crab" for m in r_tt["dispatched"]["companion_messages"])
     assert r_tt["dispatched"]["streamerbot_messages"] == []
+
+    # Legacy casterlabs source is rejected cleanly
+    r_legacy = client.post(
+        "/api/debug/simulate",
+        json={"source": "casterlabs", "event_type": "koi_chat", "payload": {}},
+    )
+    assert r_legacy.status_code == 400
 
     # Simulate OBS scene change
     r_obs = client.post(

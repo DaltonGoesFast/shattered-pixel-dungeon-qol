@@ -1,4 +1,4 @@
-"""Viewer counts aggregator: Twitch Helix + YouTube Data API + Casterlabs KOI."""
+"""Viewer counts aggregator: Twitch Helix + YouTube Data API + TikTokLive."""
 from __future__ import annotations
 
 import asyncio
@@ -61,7 +61,7 @@ def _normalize_twitch_channel(raw: str) -> str:
 
 
 class ViewerCountsService:
-    """Polls Twitch & YouTube live viewer counts and merges Casterlabs KOI counts."""
+    """Polls Twitch & YouTube live viewer counts and merges TikTokLive counts."""
 
     def __init__(
         self,
@@ -82,12 +82,9 @@ class ViewerCountsService:
         self._twitch_token_exp: float = 0.0
         self._youtube_video_ids: list[str] = []
         self._youtube_last_search_ts: float = 0.0
-        self._koi_youtube_video_id: str = ""
-        self._koi_youtube_live: Optional[bool] = None
         self._youtube_watch_active: bool = False
         self._task: Optional[asyncio.Task[None]] = None
         self._stop_event = asyncio.Event()
-        self._wake_event = asyncio.Event()
 
     def _missing_twitch_keys(self) -> list[str]:
         missing: list[str] = []
@@ -147,89 +144,14 @@ class ViewerCountsService:
         if changed and self._on_counts_update is not None:
             await self._on_counts_update(self.get_payload())
 
-    async def update_youtube_stream_hint(
-        self, video_id: Optional[str], is_live: Optional[bool] = None
-    ) -> None:
-        """Track live YouTube video ID from Casterlabs KOI streamStates for watch-page fallback."""
-        if is_live is False:
-            self._koi_youtube_video_id = ""
-            self._koi_youtube_live = False
-            self._youtube_watch_active = False
-            return
-        if is_live is not None:
-            self._koi_youtube_live = is_live
-        vid = (video_id or "").strip()
-        if vid and vid != self._koi_youtube_video_id:
-            self._koi_youtube_video_id = vid
-            self._wake_event.set()
-
-    async def update_from_koi(
-        self, platform: str, count: int, is_live: Optional[bool] = None
-    ) -> None:
-        """Accept viewer count from Casterlabs KOI_STATICS / VIEWER_COUNT.
-
-        TikTok is always authoritative via KOI. For Twitch and YouTube, KOI acts as a
-        non-authoritative fallback when direct API credentials are missing or the direct
-        API poll is currently stale/errored.
-        """
-        plat = str(platform or "").strip().lower()
-        if plat == "tiktok":
-            await self.update_tiktok(count, is_live)
-            return
-        if plat not in ("twitch", "youtube"):
-            return
-
-        direct_configured = (
-            self._twitch_direct_configured() if plat == "twitch" else self._youtube_direct_configured()
-        )
-        cur_count = self._twitch_count if plat == "twitch" else self._youtube_count
-        if direct_configured and not self._stale.get(plat, False) and cur_count >= 0:
-            # Direct Helix / YouTube Data API is healthy — keep it authoritative.
-            return
-
-        new_val = 0 if is_live is False else max(0, int(count))
-        if (
-            plat == "youtube"
-            and self._youtube_watch_active
-            and is_live is not False
-            and new_val == 0
-        ):
-            # Casterlabs KOI sometimes reports 0 for an active YouTube live stream;
-            # keep the live watch-page fallback count until KOI reports offline.
-            return
-        if plat == "youtube" and is_live is False:
-            self._youtube_watch_active = False
-        changed = (
-            (cur_count != new_val)
-            or self._stale.get(plat, False)
-            or (plat in self._errors)
-        )
-        if plat == "twitch":
-            self._twitch_count = new_val
-        else:
-            self._youtube_count = new_val
-        self._stale[plat] = False
-        self._errors.pop(plat, None)
-        if changed and self._on_counts_update is not None:
-            await self._on_counts_update(self.get_payload())
-
     async def _poll_loop(self) -> None:
         interval = max(10.0, float(self.settings.viewer_poll_interval_sec))
         while not self._stop_event.is_set():
-            self._wake_event.clear()
             await self.poll_once()
-            stop_task = asyncio.create_task(self._stop_event.wait())
-            wake_task = asyncio.create_task(self._wake_event.wait())
             try:
-                await asyncio.wait(
-                    {stop_task, wake_task},
-                    timeout=interval,
-                    return_when=asyncio.FIRST_COMPLETED,
-                )
-            finally:
-                for t in (stop_task, wake_task):
-                    if not t.done():
-                        t.cancel()
+                await asyncio.wait_for(self._stop_event.wait(), timeout=interval)
+            except asyncio.TimeoutError:
+                pass
 
     def _record_missing_config(self, platform: str, missing_keys: list[str]) -> None:
         msg = f"Missing {', '.join(missing_keys)} in secrets.env"
@@ -241,7 +163,7 @@ class ViewerCountsService:
                 msg,
             )
         cur_count = self._twitch_count if platform == "twitch" else self._youtube_count
-        # Only surface the missing-config note if no KOI fallback has populated a count yet
+        # Only surface the missing-config note if no count has been populated yet
         if cur_count < 0:
             self._errors[platform] = msg
 
@@ -259,22 +181,17 @@ class ViewerCountsService:
         missing_tw = self._missing_twitch_keys()
         missing_yt = self._missing_youtube_keys()
 
-        use_yt_watch = bool(
-            missing_yt and self._koi_youtube_video_id and self._koi_youtube_live is not False
-        )
         if missing_tw:
             self._record_missing_config("twitch", missing_tw)
-        if missing_yt and not use_yt_watch:
+        if missing_yt:
             self._record_missing_config("youtube", missing_yt)
 
-        if not missing_tw or not missing_yt or use_yt_watch:
+        if not missing_tw or not missing_yt:
             async with httpx.AsyncClient(timeout=8.0) as client:
                 if not missing_tw:
                     await self._poll_twitch(client)
                 if not missing_yt:
                     await self._poll_youtube(client)
-                elif use_yt_watch:
-                    await self._poll_youtube_watch_page(client, self._koi_youtube_video_id)
 
         after = self.get_payload()
         if after != before and self._on_counts_update is not None:
@@ -425,7 +342,7 @@ class ViewerCountsService:
             self._record_poll_error("youtube", exc)
 
     async def _poll_youtube_watch_page(self, client: httpx.AsyncClient, video_id: str) -> None:
-        """Fallback when YOUTUBE_API_KEY is unset and KOI supplies a live video ID."""
+        """Fallback to scrape live concurrent viewer count from a YouTube watch page."""
         try:
             resp = await client.get(
                 f"https://www.youtube.com/watch?v={video_id}",

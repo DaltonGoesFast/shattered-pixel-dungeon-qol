@@ -17,8 +17,8 @@ allprojects {
 
         //Full releases gets +2 on version code, needed for an F-Droid quirk
         //Stay above official v4.0.4 (937) and prior QoL builds.
-        appVersionCode = 991
-        appVersionName = '4.0.4-QoL-45'
+        appVersionCode = 993
+        appVersionName = '4.0.4-QoL-46'
 
         appJavaCompatibility = JavaVersion.VERSION_11
 

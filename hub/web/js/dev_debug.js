@@ -74,11 +74,11 @@ const SIM_PRESETS = [
   {
     id: "tiktok_spawn",
     label: "TikTok !spawn crab",
-    source: "casterlabs",
-    event_type: "koi_chat",
+    source: "tiktok",
+    event_type: "chat",
     payload: () => ({
-      streamer: { platform: "TIKTOK" },
-      sender: { username: "tt_fan", displayname: "TikTokFan" },
+      username: "tt_fan",
+      display_name: "TikTokFan",
       message: "!spawn crab",
     }),
     mock: { success: true, monster: "crab" },
@@ -101,14 +101,15 @@ const SIM_PRESETS = [
   {
     id: "tiktok_gift",
     label: "TikTok Gift (200c)",
-    source: "casterlabs",
-    event_type: "koi_gift",
+    source: "tiktok",
+    event_type: "gift",
     payload: () => ({
-      streamer: { platform: "TIKTOK" },
-      sender: { displayname: "GiftHero" },
-      donations: [{ name: "Rose", amount: 100, currency: "TIKTOK_COINS", count: 2 }],
+      username: "GiftHero",
+      gift_name: "Rose",
+      diamond_count: 100,
+      repeat_count: 2,
       message: "Go!",
-      id: "sim-tt-" + Date.now(),
+      event_id: "sim-tt-" + Date.now(),
     }),
     mock: null,
   },
@@ -674,7 +675,7 @@ function buildMarkup() {
           <label>Source
             <select id="simSource">
               <option value="streamerbot">streamerbot</option>
-              <option value="casterlabs">casterlabs</option>
+              <option value="tiktok">tiktok</option>
               <option value="game">game</option>
               <option value="obs">obs</option>
               <option value="streamdeck">streamdeck</option>

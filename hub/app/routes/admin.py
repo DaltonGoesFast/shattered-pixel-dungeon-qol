@@ -113,8 +113,13 @@ async def admin_state(request: Request) -> dict[str, Any]:
     sync["session"] = await hub.economy.get_session_state()
     sync["spawn_cost_preview"] = await hub.economy.get_spawn_cost_preview()
     sync["bestiary_config"] = await hub.bestiary.get_config()
+    sync["earnings_events"] = await hub.earnings.list_events()
     sync["viewer_undo_meta"] = await hub.db.get_viewer_undo_meta()
     sync["custom_poll"] = await hub.polls.get_state()
+    sync["tiktok"] = hub.tiktok_live.get_status()
+    sync["chat_overlay_urls"] = hub.chat_overlay.get_urls(
+        host=hub.settings.host, port=hub.settings.port
+    )
     return sync
 
 
@@ -792,6 +797,7 @@ async def get_earnings(request: Request, month: Optional[str] = Query(default=No
     return {
         "earnings": await hub.earnings.get_snapshot(month=month),
         "config": await hub.earnings.get_config(),
+        "events": await hub.earnings.list_events(month=month),
     }
 
 
@@ -799,6 +805,42 @@ async def get_earnings(request: Request, month: Optional[str] = Query(default=No
 async def update_earnings_config(request: Request, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
     snap = await _hub(request).earnings.update_config(body)
     return {"ok": True, "earnings": snap}
+
+
+@router.put("/earnings/progress")
+async def set_earnings_progress(request: Request, body: dict[str, Any] = Body(...)) -> JSONResponse:
+    hub = _hub(request)
+    raw_total = body.get("total_cents")
+    if raw_total is None or isinstance(raw_total, bool):
+        return JSONResponse(status_code=400, content={"ok": False, "error": "total_cents is required"})
+    try:
+        total_cents = int(raw_total)
+    except (TypeError, ValueError):
+        return JSONResponse(status_code=400, content={"ok": False, "error": "total_cents must be an integer"})
+    try:
+        snap = await hub.earnings.set_progress(
+            total_cents,
+            month=body.get("month"),
+            note=str(body.get("note") or "Ad revenue / manual adjustment"),
+        )
+    except ValueError as exc:
+        return JSONResponse(status_code=400, content={"ok": False, "error": str(exc)})
+    return JSONResponse(
+        status_code=200,
+        content={
+            "ok": True,
+            "earnings": snap,
+            "events": await hub.earnings.list_events(month=snap["month"]),
+        },
+    )
+
+
+@router.delete("/earnings/events/{event_row_id}")
+async def delete_earnings_event(event_row_id: int, request: Request) -> JSONResponse:
+    res = await _hub(request).earnings.delete_event(event_row_id)
+    if res is None:
+        return JSONResponse(status_code=404, content={"ok": False, "error": "Earnings event not found"})
+    return JSONResponse(status_code=200, content={"ok": True, **res})
 
 
 @router.post("/earnings/manual")

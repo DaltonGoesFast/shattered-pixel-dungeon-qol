@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from hub.app.config import WEB_ROOT, HubSettings, load_settings
 from hub.app.logging_setup import configure_hub_logging
 from hub.app.routes.admin import router as admin_router
+from hub.app.routes.chat_overlay import router as chat_overlay_router
 from hub.app.routes.playalong import router as playalong_router
 from hub.app.routes.simulator import router as simulator_router
 from hub.app.routes.streamdeck import router as streamdeck_router
@@ -52,6 +53,7 @@ def create_app(settings: Optional[HubSettings] = None) -> FastAPI:
 
     # REST routers
     app.include_router(admin_router)
+    app.include_router(chat_overlay_router)
     app.include_router(playalong_router)
     app.include_router(streamdeck_router)
     app.include_router(simulator_router)
@@ -108,6 +110,19 @@ def create_app(settings: Optional[HubSettings] = None) -> FastAPI:
             logger.warning("Unexpected error in /ws/inspector handler: %s", exc)
         finally:
             runtime.disconnect_inspector(ws)
+
+    @app.websocket("/ws/chat")
+    async def ws_chat(ws: WebSocket) -> None:
+        await runtime.chat_overlay.connect(ws)
+        try:
+            while True:
+                await ws.receive_text()
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+        except Exception as exc:
+            logger.warning("Unexpected error in /ws/chat handler: %s", exc)
+        finally:
+            runtime.chat_overlay.disconnect(ws)
 
     # --- Admin Web UI (/points-config) ---
 

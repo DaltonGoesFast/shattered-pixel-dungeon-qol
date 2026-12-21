@@ -1,0 +1,314 @@
+/* SPD Stream Hub 2.0 — Transparent Chat Overlay */
+@font-face {
+  font-family: "SPD Pixel";
+  src: url("/static/assets/fonts/pixel_font.ttf") format("truetype");
+  font-display: block;
+}
+
+:root {
+  color-scheme: dark;
+  --chat-font: "SPD Pixel", "Courier New", monospace;
+  --chat-font-size: 16px;
+  --chat-line-height: 1.35;
+  --chat-text-color: #f4f6fb;
+  --chat-gap: 6px;
+  --chat-msg-bg: rgba(13, 17, 23, 0);
+  --chat-msg-radius: 6px;
+  --chat-msg-pad-y: 0px;
+  --chat-msg-pad-x: 0px;
+  --chat-text-shadow: none;
+  --chat-icon-size: 1em;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background: transparent;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.chat-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-family: var(--chat-font);
+  font-size: var(--chat-font-size);
+  line-height: var(--chat-line-height);
+  color: var(--chat-text-color);
+  text-shadow: var(--chat-text-shadow);
+  background: transparent;
+  border: none;
+}
+
+.chat-root.dir-bottom-up {
+  justify-content: flex-end;
+}
+
+.chat-root.dir-top-down {
+  justify-content: flex-start;
+}
+
+.chat-list {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  gap: var(--chat-gap);
+  width: 100%;
+}
+
+.chat-root.dir-top-down .chat-list {
+  flex-direction: column-reverse;
+}
+
+.chat-root.align-left .chat-list {
+  align-items: flex-start;
+  text-align: left;
+}
+
+.chat-root.align-center .chat-list {
+  align-items: center;
+  text-align: center;
+}
+
+.chat-root.align-right .chat-list {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.chat-entry {
+  max-width: 100%;
+  padding: var(--chat-msg-pad-y) var(--chat-msg-pad-x);
+  border-radius: var(--chat-msg-radius);
+  background: var(--chat-msg-bg);
+  word-wrap: break-word;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.chat-entry.is-dimmed {
+  opacity: 0.48;
+}
+
+.chat-entry.is-fading {
+  opacity: 0 !important;
+  transform: translate3d(0, -6px, 0);
+  transition: opacity 0.6s ease, transform 0.6s ease;
+  pointer-events: none;
+}
+
+/* ---------------- Inline Elements ---------------- */
+.chat-prefix {
+  display: inline;
+  vertical-align: baseline;
+}
+
+.chat-plat-icon {
+  display: inline-block;
+  width: 0.95em;
+  height: 0.95em;
+  margin-right: 0.32em;
+  vertical-align: -0.13em;
+  flex-shrink: 0;
+  filter: drop-shadow(1px 1px 0 rgba(0, 0, 0, 0.75));
+}
+
+.chat-badge-img,
+.chat-member-badge,
+.chat-crown-img {
+  display: inline-block;
+  width: 1.05em;
+  height: 1.05em;
+  margin-right: 0.24em;
+  vertical-align: -0.17em;
+  object-fit: contain;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  filter: drop-shadow(1px 1px 0 rgba(0, 0, 0, 0.65));
+}
+
+.chat-role-icon {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 0.24em;
+  vertical-align: -0.11em;
+  filter: drop-shadow(1px 1px 0 rgba(0, 0, 0, 0.75));
+}
+
+.chat-username {
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.chat-bot-tag {
+  display: inline-block;
+  font-size: 0.72em;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.05em 0.32em;
+  margin-right: 0.3em;
+  border-radius: 3px;
+  background: rgba(88, 148, 255, 0.26);
+  color: #9dc2ff;
+  vertical-align: 0.08em;
+}
+
+.chat-sep {
+  margin-right: 0.34em;
+  opacity: 0.85;
+}
+
+.chat-body {
+  display: inline;
+}
+
+.chat-emote {
+  display: inline-block;
+  height: 1.35em;
+  width: auto;
+  max-width: 3em;
+  margin: -0.18em 0.1em;
+  vertical-align: -0.32em;
+  object-fit: contain;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* ---------------- Inline Events ---------------- */
+.chat-event-line {
+  display: inline;
+}
+
+.chat-event-tag {
+  display: inline-block;
+  font-size: 0.76em;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.06em 0.38em;
+  margin-right: 0.38em;
+  border-radius: 3px;
+  vertical-align: 0.06em;
+  background: rgba(242, 183, 73, 0.26);
+  color: #f7c768;
+}
+
+.chat-event-amount {
+  font-weight: 700;
+  color: #f7c768;
+  margin-right: 0.28em;
+}
+
+.chat-event-title {
+  font-weight: 700;
+}
+
+.chat-event-subtitle {
+  opacity: 0.9;
+}
+
+.chat-event-msg {
+  opacity: 0.95;
+}
+
+.chat-event.kind-donation .chat-event-tag,
+.chat-event.kind-superchat .chat-event-tag,
+.chat-event.kind-tip .chat-event-tag,
+.chat-event.kind-kofi .chat-event-tag,
+.chat-event.kind-bits .chat-event-tag,
+.chat-event.kind-cheer .chat-event-tag {
+  background: rgba(242, 183, 73, 0.3);
+  color: #ffd875;
+}
+
+.chat-event.kind-gift .chat-event-tag,
+.chat-event.kind-tiktok_gift .chat-event-tag {
+  background: rgba(254, 44, 85, 0.28);
+  color: #ff8ea4;
+}
+
+.chat-event.kind-follow .chat-event-tag,
+.chat-event.kind-tiktok_follow .chat-event-tag,
+.chat-event.kind-twitch_follow .chat-event-tag,
+.chat-event.kind-youtube_follow .chat-event-tag {
+  background: rgba(52, 211, 153, 0.26);
+  color: #79f2c0;
+}
+
+.chat-event.kind-sub .chat-event-tag,
+.chat-event.kind-resub .chat-event-tag,
+.chat-event.kind-giftsub .chat-event-tag,
+.chat-event.kind-member .chat-event-tag,
+.chat-event.kind-membership .chat-event-tag,
+.chat-event.kind-youtube_member .chat-event-tag,
+.chat-event.kind-youtube_membership .chat-event-tag {
+  background: rgba(169, 112, 255, 0.28);
+  color: #d2b4ff;
+}
+
+.chat-event.kind-first_words .chat-event-tag {
+  background: rgba(88, 148, 255, 0.26);
+  color: #a9cbff;
+}
+
+/* ---------------- Entry Animations ---------------- */
+.anim-slide {
+  animation: co-slide-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.anim-fade {
+  animation: co-fade-in 240ms ease-out both;
+}
+
+.anim-pop {
+  animation: co-pop-in 240ms cubic-bezier(0.18, 1.35, 0.32, 1) both;
+}
+
+.anim-none {
+  animation: none;
+}
+
+@keyframes co-slide-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-14px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes co-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes co-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}

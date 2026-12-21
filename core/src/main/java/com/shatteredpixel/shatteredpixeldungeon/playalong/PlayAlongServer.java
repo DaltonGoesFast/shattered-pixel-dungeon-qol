@@ -65,6 +65,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -123,11 +124,11 @@ public class PlayAlongServer extends WebSocketServer {
 	}
 
 	private final HostCallbacks callbacks;
-	private final ConcurrentHashMap<String, ClientRecord> clientsByUserId = new ConcurrentHashMap<>();
-	private final ConcurrentHashMap<WebSocket, ClientRecord> connToClient = new ConcurrentHashMap<>();
-	private final ConcurrentHashMap<String, LobbyRecord> lobbyByUserId = new ConcurrentHashMap<>();
-	private final ConcurrentHashMap<WebSocket, LobbyRecord> connToLobby = new ConcurrentHashMap<>();
-	private final ConcurrentHashMap<WebSocket, long[]> anonRateLimits = new ConcurrentHashMap<>();
+	private final ConcurrentMap<String, ClientRecord> clientsByUserId = new ConcurrentHashMap<>();
+	private final ConcurrentMap<WebSocket, ClientRecord> connToClient = new ConcurrentHashMap<>();
+	private final ConcurrentMap<String, LobbyRecord> lobbyByUserId = new ConcurrentHashMap<>();
+	private final ConcurrentMap<WebSocket, LobbyRecord> connToLobby = new ConcurrentHashMap<>();
+	private final ConcurrentMap<WebSocket, long[]> anonRateLimits = new ConcurrentHashMap<>();
 	private final CopyOnWriteArrayList<TombstoneState> tombstones = new CopyOnWriteArrayList<>();
 
 	private volatile boolean lobbyOpen = false;
